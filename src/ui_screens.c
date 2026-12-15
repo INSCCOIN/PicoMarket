@@ -111,7 +111,7 @@ void scr_market(void) {
         else sprintf(vs, "%.0fK", dv / 1e3);
         float pos = G.acc[0].pos[i];
         if (pos) fmt_qty(ps, a, pos); else strcpy(ps, "");
-        gfx_text(1, row, a->tk, (a->halted || a->distress) ? C_ORANGE : (a->crypto ? C_CYAN : C_FG), bg);
+        gfx_text(1, row, a->tk, asset_color(a), bg);
         pr[9] = 0; ch[7] = 0; m20[7] = 0; vs[6] = 0; ps[7] = 0;   /* never spill into the next column */
         gfx_textf(6, row, C_FG, bg, "%9s", pr);
         gfx_textf(16, row, pct_color(dc), bg, "%7s", ch);
@@ -194,7 +194,9 @@ void scr_asset(void) {
     char b1[24], b2[24], b3[24];
     gfx_text(0, 2, a->tk, a->crypto ? C_CYAN : C_HI, -1);
     gfx_textf(6, 2, C_FG, -1, "%s", a->name);
-    gfx_textf(29, 2, C_DIM, -1, "[%s]", sector_name(a->sector));
+    if (a->etf) gfx_textf(29, 2, C_DIM, -1, "[%s ETF]", a->etf_sec == 255 ? "Market" : sector_name(a->sector));
+    else if (a->bond) gfx_text(29, 2, "[Bond fund]", C_DIM, -1);
+    else gfx_textf(29, 2, C_DIM, -1, "[%s]", sector_name(a->sector));
     if (a->delisted) {
         gfx_text(0, 4, "This company is no longer listed.", C_ORANGE, -1);
         gfx_text(0, 5, "A new company will IPO in its place soon.", C_DIM, -1);
@@ -408,16 +410,17 @@ void scr_port(void) {
     char b[24];
     double eq = equity_of(0), lv = long_value(0), sv = short_value(0);
     double day = eq - me->eq_prev;
-    gfx_text(0, 2, "Equity", C_DIM, -1); fmt_money(b, eq); gfx_text(8, 2, b, C_HI, -1);
+    /* two aligned columns: label at 0 / 27, value at 9 / 36 */
+#define KV(col, row, label, val, c) do { gfx_text(col, row, label, C_DIM, -1); gfx_text((col) + 9, row, val, c, -1); } while (0)
+    fmt_money(b, eq); KV(0, 2, "Equity", b, C_HI);
     float tr = (float)(eq / G.start_cash - 1); char p[12]; fmt_pct(p, tr);
-    gfx_text(21, 2, p, pct_color(tr), -1);
-    gfx_text(31, 2, "Day", C_DIM, -1); fmt_money(b, day); gfx_text(35, 2, b, pct_color((float)day), -1);
-    gfx_text(0, 3, "Cash", C_DIM, -1); fmt_money(b, me->cash); gfx_text(8, 3, b, C_FG, -1);
-    gfx_text(26, 3, "Free", C_DIM, -1); fmt_money(b, free_cash(0)); gfx_text(31, 3, b, C_FG, -1);
-    gfx_text(0, 4, "Long", C_DIM, -1); fmt_money(b, lv); gfx_text(8, 4, b, C_FG, -1);
-    gfx_text(26, 4, "Short", C_DIM, -1); fmt_money(b, sv); gfx_text(32, 4, b, C_FG, -1);
-    gfx_text(0, 5, "Realzd", C_DIM, -1); fmt_money(b, me->realized); gfx_text(8, 5, b, pct_color((float)me->realized), -1);
-    gfx_text(26, 5, "Fees", C_DIM, -1); fmt_money(b, me->fees); gfx_text(31, 5, b, C_FG, -1);
+    KV(27, 2, "Return", p, pct_color(tr));
+    fmt_money(b, me->cash); KV(0, 3, "Cash", b, C_FG);
+    fmt_money(b, day); KV(27, 3, "Today", b, pct_color((float)day));
+    fmt_money(b, lv); KV(0, 4, "Long", b, C_FG);
+    fmt_money(b, free_cash(0)); KV(27, 4, "Free", b, C_FG);
+    fmt_money(b, sv); KV(0, 5, "Short", b, C_FG);
+    fmt_money(b, me->realized); KV(27, 5, "Realized", b, pct_color((float)me->realized));
     if (sv > 0) {
         float ml = (float)(eq / sv);
         gfx_textf(0, 6, ml < 0.45f ? C_DN : C_DIM, -1, "Margin level %.0f%% (call below 30%%)", ml * 100);
@@ -425,6 +428,8 @@ void scr_port(void) {
         float dd = (float)(eq / G.peak_eq - 1);
         gfx_textf(0, 6, C_DIM, -1, "Drawdown from peak %.1f%%", dd * 100);
     }
+    fmt_money(b, me->fees); KV(27, 6, "Fees", b, C_DIM);
+#undef KV
     static int list[MAX_ASSETS + MAX_OPTS];
     if (U.port_an) {
         port_analytics();
@@ -462,10 +467,10 @@ void scr_port(void) {
         const Asset *a = &G.a[i];
         fmt_qty(q, a, me->pos[i]); fmt_price(av, me->avg[i]); fmt_price(la, a->price);
         double val = (double)me->pos[i] * a->price;
-        double av_ = fabs(val);
-        if (av_ >= 1e6) sprintf(v, "%.2fM", val / 1e6); else sprintf(v, "%.0f", val);
+        if (fabs(val) >= 1e6) sprintf(v, "%.2fM", val / 1e6);
+        else { fmt_money(v, val); char *dot = strrchr(v, '.'); if (dot) *dot = 0; }
         float pp = me->avg[i] > 0 ? (a->price / me->avg[i] - 1) * (me->pos[i] > 0 ? 1 : -1) : 0;
-        gfx_text(1, row, a->tk, a->crypto ? C_CYAN : C_FG, bg);
+        gfx_text(1, row, a->tk, asset_color(a), bg);
         gfx_textf(6, row, me->pos[i] < 0 ? C_DN : C_FG, bg, "%9s", q);
         gfx_textf(16, row, C_DIM, bg, "%9s", av);
         gfx_textf(26, row, C_FG, bg, "%9s", la);
@@ -567,7 +572,7 @@ void scr_log(void) {
                                                 e->kind == 6 ? (e->side == SIDE_BUY ? "-CALL" : "-PUT") : "EXPIRY",
                                     e->kind == 5 ? C_UP : C_DN, -1);
             else gfx_text(9, row, SIDE_S[e->side], e->side == SIDE_BUY || e->side == SIDE_COVER ? C_UP : C_DN, -1);
-            gfx_text(15, row, a->tk, a->crypto ? C_CYAN : C_FG, -1);
+            gfx_text(15, row, a->tk, asset_color(a), -1);
             fmt_qty(b1, a, e->qty); fmt_price(b2, e->price);
             fmt_money(b3, e->cash_after);
             gfx_textf(19, row, C_FG, -1, "%10s %9s", b1, b2);
@@ -589,7 +594,7 @@ void scr_log(void) {
             char w[20]; snprintf(w, sizeof w, "%.19s", who);
             gfx_text(5, row, w, t->owner == 0 ? C_HI : C_FG, -1);
             gfx_text(25, row, SIDE_S[t->side], t->side == SIDE_BUY || t->side == SIDE_COVER ? C_UP : C_DN, -1);
-            gfx_text(31, row, a->tk, a->crypto ? C_CYAN : C_FG, -1);
+            gfx_text(31, row, a->tk, asset_color(a), -1);
             fmt_qty(b1, a, t->qty); fmt_price(b2, t->price);
             gfx_textf(35, row, C_FG, -1, "%8s %s", b1, b2);
         }

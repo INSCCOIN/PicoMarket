@@ -614,6 +614,28 @@ static int selftest(void) {
         U.sort = SORT_LIST; U.sort_rev = 0;
     }
 
+    /* partial purchases: stocks to 0.001, coins to 0.0001, bonds whole units only */
+    {
+        new_world(23, 8);
+        int st = 0, cn = G.nstocks + 1, bd = bond0();
+        char cmd[64];
+        snprintf(cmd, sizeof cmd, "buy %.5s 2.5", G.a[st].tk); run_command(cmd);
+        CHECK(fabs(G.acc[0].pos[st] - 2.5) < 1e-6, "bought 2.5 shares of %s", G.a[st].tk);
+        snprintf(cmd, sizeof cmd, "buy %.5s $100", G.a[st].tk); run_command(cmd);
+        double frac = G.acc[0].pos[st] - floor(G.acc[0].pos[st]);
+        CHECK(frac > 0.0005, "$100 of a stock buys a fractional amount (%.3f)", G.acc[0].pos[st]);
+        snprintf(cmd, sizeof cmd, "sell %.5s 0.75", G.a[st].tk); double p0 = G.acc[0].pos[st]; run_command(cmd);
+        CHECK(fabs(G.acc[0].pos[st] - (p0 - 0.75)) < 1e-3, "sold 0.75 of a share");
+        snprintf(cmd, sizeof cmd, "buy %s 0.0125", G.a[cn].tk); run_command(cmd);
+        CHECK(fabs(G.acc[0].pos[cn] - 0.0125) < 1e-6, "bought 0.0125 of a coin");
+        snprintf(cmd, sizeof cmd, "buy %s 3.7", G.a[bd].tk); run_command(cmd);
+        CHECK(G.acc[0].pos[bd] == 3, "bonds trade in whole units (3.7 asked, %.1f bought)", G.acc[0].pos[bd]);
+        snprintf(cmd, sizeof cmd, "buy %s 0.5", G.a[bd].tk); double b0 = G.acc[0].pos[bd]; run_command(cmd);
+        CHECK(G.acc[0].pos[bd] == b0, "half a bond unit is refused");
+        char q[16]; fmt_qty(q, &G.a[st], 2.5f);
+        CHECK(!strcmp(q, "2.5"), "fractional shares display as %s", q);
+    }
+
     /* admin commands, through the command line */
     {
         new_world(21, 8);

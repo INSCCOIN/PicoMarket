@@ -7,6 +7,12 @@
 #include "ui.h"
 
 enum { TF_SIDE, TF_TYPE, TF_QTY, TF_PRICE, TF_TIF, TF_SL, TF_TP, TF_SEND, NTF };
+
+/* a suggested size: whole shares once there is at least one (you can still type 2.5) */
+static float nice_qty(const Asset *a, float q) {
+    if (!a->crypto && q >= 1) return floorf(q);
+    return lot_round(a, q);
+}
 static const char *SIDE_NAME[] = { "BUY", "SELL", "SHORT", "COVER" };
 static const char *TYPE_NAME[] = { "Market", "Limit", "Stop", "Trailing stop", "TWAP" };
 static const float PRESETS[] = { 0.10f, 0.25f, 0.50f, 0.75f, 1.0f };
@@ -48,7 +54,7 @@ void ticket_open(int ai, int side) {
         float q = (float)(equity_of(0) * 0.10 / a->price);
         float mx = max_qty();
         if (q > mx) q = mx;
-        U.t.qty = lot_round(a, q);
+        U.t.qty = nice_qty(a, q);
         t_preset = -1;
     }
     if (a->halted) ui_msg(C_ORANGE, "%s is halted: orders will be rejected", a->tk);
@@ -147,7 +153,7 @@ int ticket_key(int k) {
         }
         case TF_QTY: {
             t_preset = t_preset < 0 ? (d > 0 ? 0 : 4) : (t_preset + d + 5) % 5;
-            U.t.qty = lot_round(a, max_qty() * PRESETS[t_preset]);
+            U.t.qty = t_preset == 4 ? lot_round(a, max_qty()) : nice_qty(a, max_qty() * PRESETS[t_preset]);
             break;
         }
         case TF_PRICE:

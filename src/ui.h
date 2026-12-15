@@ -76,7 +76,8 @@ void hl_row(int row, int bg);
 int  pct_color(float v);
 void fmt_pct(char *b, float v);
 int  visible_assets(int *out);
-int asset_hidden(const Asset *a);           /* turned off in Settings */
+int asset_hidden(const Asset *a);
+int asset_color(const Asset *a);           /* ticker colour: stock, coin, bond, ETF */           /* turned off in Settings */
 void step_asset(int dir, int stocks_only);   /* next listed, visible asset; stays put if none */
 
 /* ui_screens.c */

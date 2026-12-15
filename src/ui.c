@@ -62,6 +62,12 @@ static float sort_val(int i) {
     return U.sort_rev ? -v : v;
 }
 
+/* ticker colours by kind, the same on every screen */
+int asset_color(const Asset *a) {
+    if (a->halted || a->distress) return C_ORANGE;
+    return a->crypto ? C_CYAN : a->bond ? C_LIGHT : a->etf ? C_MAG : C_FG;
+}
+
 int asset_hidden(const Asset *a) {
     return (a->crypto && !CFG.f_crypto) || (a->bond && !CFG.f_bonds) || (a->etf && !CFG.f_etfs);
 }
@@ -164,8 +170,8 @@ void draw_chart(int x, int y, int w, int h, int ai, int days, int candles) {
     }
     char b1[16], b2[16];
     fmt_price(b1, hi - pad); fmt_price(b2, lo + pad);
-    gfx_text_px(x + 2, y + 1, b1, C_DIM, -1);
-    gfx_text_px(x + 2, y + h - CH, b2, C_DIM, -1);
+    gfx_text_px(x + 2, y + 1, b1, C_DIM, C_BG);
+    gfx_text_px(x + 2, y + h - CH, b2, C_DIM, C_BG);
 #undef YOF
 }
 

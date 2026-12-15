@@ -46,8 +46,12 @@ double player_fee(const Asset *a, double notional) {
     return (f < 1.0 && !a->crypto) ? 1.0 : f;
 }
 
+/* order sizes: bond funds trade in whole units; stocks and index funds down
+ * to 0.001 of a share; coins down to 0.0001 */
 float lot_round(const Asset *a, float q) {
-    if (!a->crypto) return floorf(q + 1e-4f);
+    if (a->bond) return floorf(q + 1e-4f);
+    if (q >= 10000) return floorf(q);
+    if (!a->crypto) return floorf(q * 1000.0f + 1e-3f) / 1000.0f;
     if (q >= 100) return floorf(q);
     return floorf(q * 10000.0f) / 10000.0f;
 }

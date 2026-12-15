@@ -76,6 +76,10 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   `cpu_mhz=150` in `settings.config` on a PC. A dot at the right end of
   the header shows the CPU: red at 200 MHz or less, yellow at 250 MHz and
   up, green while a dynamic boost is active.
+- **Fractional shares.** Stocks and index funds trade down to 0.001 of a
+  share and coins down to 0.0001 (`buy NOVA 2.5`, `buy NOVA $100`, or type
+  a decimal in the order ticket). Bond funds trade in whole units only.
+  The order ticket still suggests whole shares.
 - **More realistic prices.** Volatility comes in streaks: calm spells and
   turbulent ones. Stocks in the same sector move together. Prices can drift
   away from fair value for long periods, and short-term momentum fades, so
