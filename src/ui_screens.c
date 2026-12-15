@@ -803,7 +803,7 @@ static const char *HELP[][18] = {
     "  + / -   faster / slower    .  step 1 hour",
     "  1..9,0  screens            Esc  market",
     "  : or /  type a command     F5 quick save",
-    "  M       main menu",
+    "  M       main menu          (Up/Dn on : = last 16)",
     "",
     "The game pauses itself when a stop fires, an",
     "alert triggers or you get a margin call.",

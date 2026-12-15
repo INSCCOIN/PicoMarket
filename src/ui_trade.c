@@ -256,20 +256,54 @@ void ticket_draw(void) {
 }
 
 /* ================= command line ================= */
+/* ---- command history: the last 16 commands, Up/Down to recall ---- */
+#define NHIST 16
+static char hist[NHIST][52];
+static int hist_n, hist_head;      /* ring: hist_head is the next slot to write */
+static int hist_pos = -1;          /* -1 = editing a new line; else how far back */
+static char draft[52];             /* what was typed before browsing */
+
+static void hist_add(const char *line) {
+    if (!line[0]) return;
+    const char *last = hist_n ? hist[(hist_head + NHIST - 1) % NHIST] : "";
+    if (!strcmp(last, line)) return;   /* no repeats in a row */
+    snprintf(hist[hist_head], sizeof hist[0], "%.50s", line);
+    hist_head = (hist_head + 1) % NHIST;
+    if (hist_n < NHIST) hist_n++;
+}
+
+static void hist_show(void) {
+    const char *src = hist_pos < 0 ? draft : hist[(hist_head + NHIST - 1 - hist_pos) % NHIST];
+    strncpy(U.cmd, src, sizeof U.cmd - 1);
+    U.cmd[sizeof U.cmd - 1] = 0;
+    U.cmd_len = (int)strlen(U.cmd);
+}
+
 void cmd_draw(void) {
     gfx_rows(25, 1, C_SEL);
     gfx_textf(0, 25, C_HI, -1, ":%s_", U.cmd);
+    if (hist_pos >= 0) gfx_textf(47, 25, C_DIM, -1, "%2d/%-2d", hist_pos + 1, hist_n);
 }
 
 int cmd_key(int k) {
-    if (k == K_ESC) { U.cmd_on = 0; return 1; }
+    if (k == K_ESC) { U.cmd_on = 0; hist_pos = -1; return 1; }
     if (k == K_ENTER) {
-        U.cmd_on = 0;
+        U.cmd_on = 0; hist_pos = -1;
         char line[64]; strcpy(line, U.cmd);
+        hist_add(line);
         run_command(line);
         return 1;
     }
-    if (k == K_BS) { if (U.cmd_len) U.cmd[--U.cmd_len] = 0; else U.cmd_on = 0; return 1; }
+    if (k == K_UP) {
+        if (hist_pos < 0) strcpy(draft, U.cmd);
+        if (hist_pos < hist_n - 1) { hist_pos++; hist_show(); }
+        return 1;
+    }
+    if (k == K_DOWN) {
+        if (hist_pos >= 0) { hist_pos--; hist_show(); }
+        return 1;
+    }
+    if (k == K_BS) { if (U.cmd_len) U.cmd[--U.cmd_len] = 0; else { U.cmd_on = 0; hist_pos = -1; } return 1; }
     if (k >= 32 && k < 127 && U.cmd_len < 50) { U.cmd[U.cmd_len++] = (char)k; U.cmd[U.cmd_len] = 0; }
     return 1;
 }

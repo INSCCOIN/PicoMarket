@@ -120,6 +120,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |
 | `:` or `/` or `Tab` | Open the command line (`help` lists commands) |
+| `↑` `↓` on the command line | Recall the last 16 commands |
 | `F5` | Quick-save (slot chosen in Settings) |
 | `G` / `O` | On an asset: full-screen chart / option chain |
 | `M` | Main menu |
