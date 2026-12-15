@@ -350,6 +350,7 @@ static void draw(void) {
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
     if (U.screen == SCR_NEWGAME) { scr_newgame(); gfx_flush(0); return; }
     if (U.screen == SCR_SCEN) { scr_scen(); gfx_flush(0); return; }
+    if (U.screen == SCR_EDIT) { scr_edit(); gfx_flush(0); return; }
     if (U.screen == SCR_SETTINGS) { scr_settings(); gfx_flush(0); return; }
     gfx_tabs_bottom = CFG.tabs_bottom;
     draw_header();
@@ -523,6 +524,7 @@ void ui_frame(void) {
         if (U.screen == SCR_MENU) { key_menu(k); continue; }
         if (U.screen == SCR_NEWGAME) { key_newgame(k); continue; }
         if (U.screen == SCR_SCEN) { key_scen(k); continue; }
+        if (U.screen == SCR_EDIT) { key_edit(k); continue; }
         if (U.screen == SCR_SETTINGS) { key_settings(k); continue; }
         if (U.t_on) { ticket_key(k); handle_events(); continue; }
         if (U.cmd_on) { cmd_key(k); handle_events(); continue; }

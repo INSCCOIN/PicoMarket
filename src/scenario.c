@@ -141,6 +141,7 @@ const char *scn_forbids(int what) {
 void scn_title(char *b, int len) {
     if (G.scn.kind == SK_SCENARIO) snprintf(b, len, "Scenario: %s", SCEN_NAME[G.scn.id % NUM_SCEN]);
     else if (G.scn.kind == SK_CHALLENGE) snprintf(b, len, "Challenge %06lu", (unsigned long)G.scn.code);
+    else if (G.scn.kind == SK_CUSTOM) snprintf(b, len, "%s: %s", G.scn.def.type == CT_SCEN ? "Scenario" : "Challenge", G.scn.def.name);
     else snprintf(b, len, "Free play");
 }
 
@@ -164,7 +165,7 @@ void scn_restr_text(char *b, int len) {
     const Scn *s = &G.scn;
     int n = 0; b[0] = 0;
     if (s->floor > 0) { char m[24]; fmt_money(m, s->start_eq * s->floor); n += snprintf(b + n, len - n, "Never below %s. ", m); }
-    if (s->restr & R_INVEST) n += snprintf(b + n, len - n, "Keep 75%% invested (T-bills don't count). ");
+    if (s->restr & R_INVEST) n += snprintf(b + n, len - n, "Keep %d%% invested (T-bills don't count). ", s->invest ? s->invest : 75);
     if ((s->restr & (R_CRYPTO | R_OPTS | R_FUT)) == (R_CRYPTO | R_OPTS | R_FUT)) n += snprintf(b + n, len - n, "Stocks, funds and bonds only. ");
     else {
         if (s->restr & R_SHORT)  n += snprintf(b + n, len - n, "No shorting. ");
@@ -219,85 +220,100 @@ static void begin(int kind, int id, int goal, float target, int days) {
     s->start_idx = index_level();
 }
 
-static NewGameOpts opts(uint32_t seed, double cash, int ns, int nc, int nb) {
-    NewGameOpts o;
-    o.seed = seed; o.cash = cash; o.nstocks = ns; o.ncoins = nc; o.nbrokers = nb;
-    return o;
-}
-
 /* fundamentals or rates changed: the price drifts toward the new fair value */
 static void refair(Asset *a) { recompute_fair(a); }
 
-void scn_start(int id) {
-    static const uint32_t SEED[NUM_SCEN] = { 1979, 2018, 2008, 1000, 4848 };
-    NewGameOpts o;
-    switch (id) {
-        case 1:  o = opts(SEED[id], 100000, 24, 16, 16); break;
-        case 3:  o = opts(SEED[id], 1000, 40, 12, 16); break;
-        case 4:  o = opts(SEED[id], 100000, 40, 12, 24); break;
-        default: o = opts(SEED[id], 100000, 40, 8, 16); break;
-    }
-    world_new(&o);
+/* bend a freshly made world into a scenario's starting conditions */
+static void conditions(const Custom *c) {
     Macro *m = &G.m;
-    switch (id) {
-        case 0:   /* rate shock: hot inflation, inverted curve, a bank behind the curve */
-            m->phase = PH_PEAK; m->phase_left = 70 + rnd_int(30);
-            m->infl = 0.065f; m->gdp = 0.018f; m->rate = 0.045f;
-            m->y2 = 0.058f; m->y10 = 0.047f; m->hy = 0.045f; m->inverted = 1;
-            m->sentiment = 0.0f;
-            for (int i = 0; i < G.nstocks; i++) refair(&G.a[i]);
-            add_news(255, -1, "Inflation hits %.1f%%: the central bank signals big hikes", m->infl * 100);
-            add_news(255, -1, "Yield curve inverted: 10Y %.2f%% below 2Y %.2f%%", m->y10 * 100, m->y2 * 100);
-            begin(SK_SCENARIO, id, GL_INDEX, 0, DAYS_PER_YEAR);
-            G.scn.restr = R_INVEST;             /* hiding in cash would be too easy */
-            break;
-        case 1: { /* crypto winter: a frothy top, and you're already in */
-            m->c_bull = 1; m->c_sent = 0.8f; m->c_left = 12 + rnd_int(10);
-            Account *me = &G.acc[0];
-            int nc = 0;
-            for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) {
-                Asset *a = &G.a[i];
-                if (a->stable) continue;
-                a->hype = 0.7f; a->hype_up = 0; a->hype_left = (int16_t)(5 + rnd_int(15));
-                nc++;
-            }
-            double each = nc ? me->cash * 0.9 / nc : 0;
-            for (int i = G.nstocks; i < G.nstocks + n_coins() && nc; i++) {
-                Asset *a = &G.a[i];
-                if (a->stable) continue;
-                double q = lot_round(a, (float)(each / a->price));
-                me->pos[i] = q; me->avg[i] = a->price;
-                a->retail_pos -= q;                     /* the coins come from the crowd */
-                me->cash -= q * a->price;
-            }
-            me->eq_prev = equity_of(0);
-            add_news(255, 1, "Crypto: every coin is up; taxi drivers give tips");
-            begin(SK_SCENARIO, id, GL_END, 0.70f, DAYS_PER_YEAR);
-            break;
-        }
-        case 2: { /* bankrupt-or-bust: debt everywhere, the cycle turning */
-            m->phase = PH_PEAK; m->phase_left = 25 + rnd_int(15);
-            m->hy = 0.055f; m->sentiment = 0.3f;
-            int n = 0;
-            for (int i = 0; i < G.nstocks && n < 8; i += 5) {
-                Asset *a = &G.a[i];
-                a->debt = a->revenue * 1.6f;
-                a->margin = a->base_margin = -0.02f;
-                refair(a);
-                a->drift_gap = 0.25f;                   /* still priced for good times */
-                n++;
-            }
-            add_news(255, 0, "Analysts: corporate debt at record highs");
-            begin(SK_SCENARIO, id, GL_SHORT, 0.10f, DAYS_PER_YEAR);
-            break;
-        }
-        case 3:
-            begin(SK_SCENARIO, id, GL_REACH, 100.0f, 2 * DAYS_PER_YEAR);
-            break;
-        default:
-            begin(SK_SCENARIO, id, GL_RANK, 3, DAYS_PER_YEAR);
-            break;
+    int moved = 0;
+    if (c->phase < NUM_PHASES) {
+        m->phase = c->phase;
+        m->phase_left = (int16_t)(c->phase == PH_PEAK ? (c->distress ? 25 + rnd_int(15) : 60 + rnd_int(40)) : 60 + rnd_int(120));
+        add_news(255, m->phase == PH_EXPANSION || m->phase == PH_RECOVERY ? 1 : m->phase == PH_PEAK ? 0 : -1,
+                 "Economists: the economy is in its %s phase", phase_name(m->phase));
+        moved = 1;
     }
+    if (c->rate != CX_ANY_RATE) { m->rate = c->rate * 0.0025f; moved = 1; }
+    if (c->infl != CX_ANY_INFL) {
+        m->infl = c->infl * 0.005f - 0.02f; moved = 1;
+        if (m->infl > 0.04f) add_news(255, -1, "Inflation hits %.1f%%: the central bank signals hikes", m->infl * 100);
+        if (m->infl < 0) add_news(255, -1, "Prices are falling: deflation fears grow");
+    }
+    if (moved || c->curve) {
+        m->y2 = m->rate + 0.004f;
+        m->y10 = 0.4f * m->rate + 0.6f * (0.01f + 0.5f * m->infl + 0.0125f) + 0.011f;
+        if (c->curve == 1 && m->y10 < m->y2 + 0.006f) m->y10 = m->y2 + 0.008f;
+        if (c->curve == 2) { m->y2 = m->rate + 0.013f; m->y10 = m->y2 - 0.011f; }
+        if (m->y10 < 0.002f) m->y10 = 0.002f;
+        m->inverted = m->y10 < m->y2;
+        if (m->inverted) add_news(255, -1, "Yield curve inverted: 10Y %.2f%% below 2Y %.2f%%", m->y10 * 100, m->y2 * 100);
+        for (int i = 0; i < G.nstocks; i++) refair(&G.a[i]);
+    }
+    if (c->cmood) {
+        int boom = c->cmood == 1;
+        m->c_bull = (uint8_t)boom;
+        m->c_sent = boom ? 0.8f : -0.6f;
+        m->c_left = (int16_t)(boom ? 12 + rnd_int(10) : 80 + rnd_int(100));
+        for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) {
+            Asset *a = &G.a[i];
+            if (a->stable) continue;
+            a->hype = boom ? 0.7f : -0.5f; a->hype_up = !boom; a->hype_left = (int16_t)(5 + rnd_int(15));
+        }
+        add_news(255, boom ? 1 : -1, boom ? "Crypto: every coin is up; taxi drivers give tips" : "Crypto: prices down 70% from the top");
+    }
+    if (c->distress && G.nstocks) {
+        int n = c->distress > G.nstocks ? G.nstocks : c->distress;
+        for (int k = 0; k < n; k++) {
+            Asset *a = &G.a[k * G.nstocks / n];
+            a->debt = a->revenue * 1.6f;
+            a->margin = a->base_margin = -0.02f;
+            refair(a);
+            a->drift_gap = 0.25f;                   /* still priced for good times */
+        }
+        m->hy = 0.055f;
+        add_news(255, 0, "Analysts: corporate debt at record highs");
+    }
+    if (c->cpct) {                                  /* start with part of the money in coins */
+        Account *me = &G.acc[0];
+        int nc = 0;
+        for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) if (!G.a[i].stable) nc++;
+        double each = nc ? me->cash * c->cpct * 0.1 / nc : 0;
+        for (int i = G.nstocks; i < G.nstocks + n_coins() && nc; i++) {
+            Asset *a = &G.a[i];
+            if (a->stable) continue;
+            double q = lot_round(a, (float)(each / a->price));
+            me->pos[i] = q; me->avg[i] = a->price;
+            a->retail_pos -= q;                     /* the coins come from the crowd */
+            me->cash -= q * a->price;
+        }
+        me->eq_prev = equity_of(0);
+    }
+}
+
+void scn_apply(const Custom *c, int kind, int id) {
+    NewGameOpts o;
+    o.seed = c->seed; o.cash = cash_of(c->ci);
+    o.nstocks = c->ns; o.ncoins = c->nc; o.nbrokers = c->nb;
+    world_new(&o);
+    if (c->type == CT_SCEN) conditions(c);
+    begin(kind, id, c->goal, tv_target(c->goal, c->tv), c->months * 21);
+    Scn *s = &G.scn;
+    s->def = *c;
+    s->def.tried = s->def.won = 0; s->def.best = 0;
+    s->restr = c->restr;
+    s->floor = c->flr * 0.05f;
+    if (c->inv) { s->restr |= R_INVEST; s->invest = (uint8_t)(c->inv * 5); }
+    if (kind == SK_CUSTOM) {
+        add_news(255, 0, "%s: %s", c->type == CT_SCEN ? "Scenario" : "Challenge", c->name);
+        if (id == 1) custom_record(c, -1, 0);
+    }
+}
+
+void scn_start(int id) {
+    Custom c;
+    custom_builtin(id, &c);
+    scn_apply(&c, SK_SCENARIO, id);
     REC.stried[id]++;
     records_save();
 }
@@ -307,44 +323,10 @@ uint32_t scn_random_code(void) {
 }
 
 void scn_challenge(uint32_t code) {
-    uint32_t h = hash32(code ^ 0xC4A11E6Eu);
-#define PICK(n) (int)((h = hash32(h)) % (n))
-    NewGameOpts o = opts(hash32(h) % 1000000, 100000, 40, 12, 16);
-    world_new(&o);
-    static const int DAYS[] = { 63, 126, 252 };
-    int days = DAYS[PICK(3)];
-    float yrs = days / (float)DAYS_PER_YEAR;
-    int goal, restr = 0;
-    float target, floor_ = 0;
-    for (;;) {
-        goal = PICK(NUM_GL);
-        if (goal == GL_SHORT && !CFG.f_short) continue;
-        break;
-    }
-    static const float PACE[] = { 0.15f, 0.30f, 0.50f };
-    float pace = PACE[PICK(3)];
-    switch (goal) {
-        case GL_REACH:   target = 1 + pace * yrs * 2; break;
-        case GL_END:     target = 1 + pace * yrs; floor_ = PICK(2) ? 0.9f : 0; break;
-        case GL_INDEX:   target = pace * 0.4f * yrs; break;
-        case GL_SHORT:   target = 0.05f + pace * 0.3f * yrs; break;
-        case GL_RANK:    target = (float)(1 + PICK(5)); break;
-        default:         target = 0.5f + PICK(3) * 0.1f; break;
-    }
-    if (goal != GL_END && PICK(3) == 0) floor_ = 0.8f;
-    switch (PICK(8)) {
-        case 0: if (goal != GL_SHORT) restr = R_SHORT; break;
-        case 1: restr = R_CRYPTO; break;
-        case 2: restr = R_OPTS; break;
-        case 3: restr = R_FUT; break;
-        case 4: restr = R_CRYPTO | R_OPTS | R_FUT; break;
-        default: break;
-    }
-#undef PICK
-    begin(SK_CHALLENGE, 0, goal, target, days);
+    Custom c;
+    custom_from_code(code, &c);
+    scn_apply(&c, SK_CHALLENGE, 0);
     G.scn.code = code;
-    G.scn.floor = floor_;
-    G.scn.restr = (uint8_t)restr;
     REC.cplayed++;
     records_save();
 }
@@ -368,6 +350,9 @@ static void decide(int won, int why) {
             if (!REC.sdone[s->id] || s->final * 100 > REC.best[s->id]) REC.best[s->id] = (float)(s->final * 100);
             REC.sdone[s->id]++;
         }
+    } else if (s->kind == SK_CUSTOM) {
+        if (s->id == 1) custom_record(&s->def, won, (float)(s->final * 100));
+        return;
     } else if (won) REC.cwon++;
     records_save();
 }
@@ -380,10 +365,11 @@ void scn_day(void) {
     if (s->floor > 0 && eq < s->start_eq * s->floor) { decide(0, WHY_FLOOR); return; }
     if ((s->restr & R_INVEST) && G.day - s->start_day > 5) {
         double inv = scn_invested();
-        if (inv < 0.75) {
+        int need = s->invest ? s->invest : 75;
+        if (inv * 100 < need) {
             if (s->warned) { decide(0, WHY_INVEST); return; }
             s->warned = 1;
-            snprintf(EV.msg, sizeof EV.msg, "Only %.0f%% invested: get to 75%% by the next close", inv * 100);
+            snprintf(EV.msg, sizeof EV.msg, "Only %.0f%% invested: get to %d%% by the next close", inv * 100, need);
             EV.flags |= EV_PAUSE;
         } else s->warned = 0;
     }

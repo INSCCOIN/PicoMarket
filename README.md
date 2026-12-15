@@ -45,6 +45,25 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   - Wins, attempts and your best return in each scenario are kept in
     `records.txt` on the SD card. A result is unranked, and not recorded,
     if admin commands were used.
+- **Your own scenarios and challenges** (up to 64), made on the device.
+  - **+ Create your own** opens an editor: type (scenario or challenge),
+    name, a description, the world (seed, starting cash, stocks, coins, AI
+    funds), the goal and its target, a time limit of 1 to 24 months and the
+    rules (no shorting, crypto, options or futures, a share that must stay
+    invested, a floor). A scenario also sets starting conditions: the
+    economy's phase, the policy rate, inflation, the yield curve, a crypto
+    boom or bust, how many companies are deep in debt, and how much of your
+    cash starts in coins.
+  - **C** copies any scenario, built-in or your own, as a starting point.
+    **S** on the goal screen saves the game you're playing, including a
+    random challenge, as one of your own. **E** edits, **D** deletes.
+  - They are saved as plain text, `NAME.scn` (scenario) or `NAME.chal`
+    (challenge), in `PicoMarket/Challenges/`. You can write or edit them on
+    a PC too. Each file keeps its own record of tries, wins and best return.
+  - **Share codes:** **S** in the picker shows a 23-character code such as
+    `ACM2E-XA229-98AAE-APSAA-HLX`. Typed into the Code line, it starts the
+    same scenario anywhere. A code carries everything except the name and
+    description.
 - **Worlds generated from a seed.** You choose 0–64 companies across 10
   sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
   same seed and settings always produce the same world.
@@ -316,6 +335,7 @@ PicoMarket/
   trades.csv          trade journal (when switched on in Settings)
   networth.csv        one row per trading day (trade journal)
   records.txt         scenario and challenge results
+  Challenges/         your own scenarios (NAME.scn) and challenges (NAME.chal)
   autosave.txt        autosave
   save1.txt … save8.txt
 ```
@@ -361,7 +381,7 @@ Pinout, following ClockworkPi's PicoCalc examples:
 - keyboard: I2C1 at 0x1F, GP6/7
 - speakers: PWM on GP26/27
 
-Memory use: about 300 KB of code and 510 KB of the RP2350's 520 KB of RAM.
+Memory use: about 320 KB of code and 510 KB of the RP2350's 520 KB of RAM.
 The game state is about 390 KB, and a 4-bit framebuffer takes 50 KB.
 
 ## Desktop harness (tests and screenshots)
@@ -394,6 +414,9 @@ The self-test checks:
 - scenarios and challenges: each scenario starts, the same code gives the
   same challenge, rules are enforced, goals are won and lost, and the goal
   survives a save
+- your own scenarios: share codes round trip and reject typos, files save,
+  load, list and delete, starting conditions apply, and records are kept
+  in each file
 
 ## Layout
 

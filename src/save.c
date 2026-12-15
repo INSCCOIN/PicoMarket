@@ -153,7 +153,13 @@ static const Fld F_SCN[] = {
     F(Scn, state, T_U8), F(Scn, seen, T_U8), F(Scn, ranked, T_U8), F(Scn, warned, T_U8),
     F(Scn, start_day, T_I16), F(Scn, days, T_I16), F(Scn, code, T_U32),
     F(Scn, target, T_F32), F(Scn, floor, T_F32), F(Scn, start_idx, T_F32),
-    F(Scn, start_eq, T_F64), F(Scn, min_eq, T_F64), F(Scn, short_pnl, T_F64), F(Scn, final, T_F64), F(Scn, why, T_U8),
+    F(Scn, start_eq, T_F64), F(Scn, min_eq, T_F64), F(Scn, short_pnl, T_F64), F(Scn, final, T_F64), F(Scn, why, T_U8), F(Scn, invest, T_U8),
+    F(Scn, def.name, T_STR), F(Scn, def.desc, T_STR), F(Scn, def.type, T_U8), F(Scn, def.ci, T_U8),
+    F(Scn, def.ns, T_U8), F(Scn, def.nc, T_U8), F(Scn, def.nb, T_U8), F(Scn, def.seed, T_U32),
+    F(Scn, def.phase, T_U8), F(Scn, def.rate, T_U8), F(Scn, def.infl, T_U8), F(Scn, def.curve, T_U8),
+    F(Scn, def.cmood, T_U8), F(Scn, def.distress, T_U8), F(Scn, def.cpct, T_U8),
+    F(Scn, def.goal, T_U8), F(Scn, def.tv, T_U8), F(Scn, def.months, T_U8), F(Scn, def.restr, T_U8),
+    F(Scn, def.inv, T_U8), F(Scn, def.flr, T_U8),
     END
 };
 
@@ -265,7 +271,7 @@ static void w_record(const uint8_t *base, const Fld *f) {
         if (f->type != T_STR && all_zero(p, (uint32_t)sz * f->n)) continue;   /* zero is the default */
         w_str(f->name); w_str("=");
         if (f->type == T_STR) {
-            char s[80]; int n = f->n < (int)sizeof s ? f->n : (int)sizeof s - 1;
+            char s[CUSTOM_DESC + 1]; int n = f->n < (int)sizeof s ? f->n : (int)sizeof s - 1;
             memcpy(s, p, n); s[n] = 0;
             for (char *c = s; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
             w_str(s);

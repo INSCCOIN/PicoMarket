@@ -260,7 +260,7 @@ typedef struct {
 } Tip;
 
 /* ---- scenarios and challenges (scenario.c) ---- */
-enum { SK_NONE, SK_SCENARIO, SK_CHALLENGE };
+enum { SK_NONE, SK_SCENARIO, SK_CHALLENGE, SK_CUSTOM };
 enum { GL_REACH, GL_END, GL_INDEX, GL_SHORT, GL_RANK, GL_WINRATE, NUM_GL };
 enum { SS_RUNNING, SS_WON, SS_LOST };
 enum { WHY_GOAL, WHY_TIME, WHY_FLOOR, WHY_INVEST };
@@ -270,8 +270,34 @@ enum { WHY_GOAL, WHY_TIME, WHY_FLOOR, WHY_INVEST };
 #define R_FUT    8
 #define R_INVEST 16                      /* keep 75% of net worth invested (T-bills and the stablecoin don't count) */
 #define NUM_SCEN 5
+/* everything that defines a scenario or challenge: the built-in ones, coded
+ * challenges and the player's own (PicoMarket/Challenges/NAME.scn or .chal).
+ * Values are steps, so a share code can carry them (custom.c). */
+enum { CT_SCEN, CT_CHAL };
+#define CX_ANY_PHASE 7
+#define CX_ANY_RATE  63                  /* rate = q * 0.25% */
+#define CX_ANY_INFL  31                  /* inflation = q * 0.5% - 2% */
+#define CUSTOM_NAME 24
+#define CUSTOM_DESC 100
+#define MAX_CUSTOM  64
 typedef struct {
-    uint8_t kind, id, goal, restr;       /* id: scenario 0..4 */
+    char name[CUSTOM_NAME];              /* also the file name, without .scn/.chal */
+    char desc[CUSTOM_DESC];
+    uint8_t type;                        /* CT_SCEN or CT_CHAL */
+    uint8_t ci, ns, nc, nb;              /* starting cash step (cash_of), world size */
+    uint32_t seed;
+    /* starting conditions, scenarios only */
+    uint8_t phase, rate, infl, curve;    /* curve: 0 as generated, 1 normal, 2 inverted */
+    uint8_t cmood, distress, cpct;       /* crypto 0 as generated, 1 boom top, 2 bust; debt-laden companies; start x10% in coins */
+    /* goal */
+    uint8_t goal, tv, months, restr;     /* tv: goal level step (tv_target); restr: R_SHORT..R_FUT */
+    uint8_t inv, flr;                    /* min invested and floor, x5% (0 = none) */
+    uint16_t tried, won;                 /* records, kept in the file */
+    float best;
+} Custom;
+
+typedef struct {
+    uint8_t kind, id, goal, restr;       /* id: scenario 0..4; custom: 1 = started from its file */
     uint8_t state, seen, ranked, warned; /* ranked: no admin commands when it was decided; warned: under-invested at the last close */
     int16_t start_day, days;             /* the goal is decided by start_day + days */
     uint32_t code;                       /* challenge code */
@@ -279,6 +305,8 @@ typedef struct {
     float start_idx;                     /* index fund price at the start */
     double start_eq, min_eq, short_pnl, final;   /* final: the measured result */
     uint8_t why;                         /* how it was decided: WHY_* */
+    uint8_t invest;                      /* R_INVEST: share that must be invested, % (0 = 75) */
+    Custom def;                          /* what was started, for "save as" */
 } Scn;
 
 typedef struct {
@@ -406,6 +434,29 @@ void   scn_restr_text(char *b, int len);
 int    scn_rank(void);                       /* player's place in the league by return */
 double scn_index_ret(void);
 double scn_invested(void);                   /* share of net worth invested, for R_INVEST */
+/* ---- custom.c: the player's own scenarios and challenges ---- */
+double cash_of(int ci);                      /* 100, 200, 500, 1000 ... 1,000,000,000 */
+int    cash_ci(double cash);
+int    tv_clamp(int goal, int tv);
+int    tv_step(int goal, int tv, int d);
+float  tv_target(int goal, int tv);
+void   tv_text(char *b, int len, int goal, int tv);
+void   custom_builtin(int id, Custom *c);
+void   custom_from_code(uint32_t code, Custom *c);
+void   custom_default(Custom *c);
+int    custom_load(const char *file, Custom *c);       /* file: "My crash.scn"; 1 ok */
+int    custom_save(const Custom *c);                  /* writes Challenges/NAME.ext; 1 ok */
+int    custom_exists(const Custom *c);
+int    custom_delete(const Custom *c);
+void   custom_file(char *b, int len, const Custom *c);   /* "Challenges/NAME.scn" */
+int    custom_count(void);
+int    custom_nth(int n, char *file, int len);          /* n-th file in Challenges; 1 found */
+void   custom_record(const Custom *c, int won, float ret_pct);   /* tried (won < 0) or a result */
+void   share_encode(const Custom *c, char *b, int len);
+int    share_decode(const char *s, Custom *c);
+int    name_ok_char(int ch);
+void   scn_apply(const Custom *c, int kind, int id);
+
 typedef struct { float best[NUM_SCEN]; uint16_t sdone[NUM_SCEN], stried[NUM_SCEN]; uint16_t cwon, cplayed; } Records;
 extern Records REC;
 void   records_load(void);

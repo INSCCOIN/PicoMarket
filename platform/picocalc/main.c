@@ -217,6 +217,7 @@ int plat_fs_ready(void) {
     if (f_mount(&fs, "", 1) != FR_OK) { sd_deinit(); return 0; }
     FRESULT r = f_mkdir("PicoMarket");
     if (r != FR_OK && r != FR_EXIST) { f_unmount(""); sd_deinit(); return 0; }
+    f_mkdir("PicoMarket/Challenges");                 /* custom scenarios and challenges */
     fs_mounted = 1;
     DWORD freec; FATFS *pfs;
     float tot = sd_sectors() / 2097152.0f;           /* GB */
@@ -237,7 +238,7 @@ void *plat_fopen(const char *name, int write) {
     if (!plat_fs_ready()) return NULL;
     int i = !file_used[0] ? 0 : !file_used[1] ? 1 : -1;
     if (i < 0) return NULL;
-    char path[48]; snprintf(path, sizeof path, "PicoMarket/%s", name);
+    char path[96]; snprintf(path, sizeof path, "PicoMarket/%s", name);
     FRESULT r = f_open(&files[i], path, write == 2 ? (FA_WRITE | FA_OPEN_APPEND) : write ? (FA_WRITE | FA_CREATE_ALWAYS) : FA_READ);
     if (r != FR_OK) {
         if (r == FR_NOT_READY || r == FR_DISK_ERR) plat_fs_rescan();
@@ -268,8 +269,23 @@ int plat_fclose(void *f) {
 
 int plat_fremove(const char *name) {
     if (!plat_fs_ready()) return 0;
-    char path[48]; snprintf(path, sizeof path, "PicoMarket/%s", name);
+    char path[96]; snprintf(path, sizeof path, "PicoMarket/%s", name);
     return f_unlink(path) == FR_OK;
+}
+
+int plat_dir(const char *sub, int (*cb)(const char *name, void *ctx), void *ctx) {
+    if (!plat_fs_ready()) return 0;
+    char path[64]; snprintf(path, sizeof path, "PicoMarket/%s", sub);
+    DIR d; FILINFO fi;
+    if (f_opendir(&d, path) != FR_OK) return 0;
+    int n = 0;
+    while (f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
+        if (fi.fattrib & (AM_DIR | AM_HID | AM_SYS)) continue;
+        n++;
+        if (cb && !cb(fi.fname, ctx)) break;
+    }
+    f_closedir(&d);
+    return n;
 }
 
 /* ---------------- sound: PWM on GP26 (left) and GP27 (right) ---------------- */

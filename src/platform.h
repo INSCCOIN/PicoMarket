@@ -44,6 +44,8 @@ int      plat_fwrite(void *f, const void *data, int len);   /* bytes written */
 int      plat_fread(void *f, void *data, int len);          /* bytes read, 0 at end */
 int      plat_fclose(void *f);                /* 1 = ok (data reached the card) */
 int      plat_fremove(const char *name);
+/* list the files in a folder inside PicoMarket ("Challenges"): cb returns 0 to stop; returns files seen */
+int      plat_dir(const char *sub, int (*cb)(const char *name, void *ctx), void *ctx);
 
 /* sound: queue a note (0 Hz = rest); returns at once */
 void     plat_tone(int hz, int ms, int volume);

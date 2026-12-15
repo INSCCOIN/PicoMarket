@@ -1,3 +1,5 @@
+#include <ctype.h>
+#include <dirent.h>
 /* Desktop harness: runs the exact game code headless for tests, benchmarks
  * and scripted screenshots.
  *   picomarket_host --selftest
@@ -40,7 +42,7 @@ int tones;
 static void sd_path(char *b, const char *name) { snprintf(b, 512, "%s/PicoMarket/%s", sd_root, name); }
 int plat_fs_ready(void) {
     if (no_sd) return 0;
-    char cmd[600]; snprintf(cmd, sizeof cmd, "mkdir -p %s/PicoMarket", sd_root);
+    char cmd[600]; snprintf(cmd, sizeof cmd, "mkdir -p %s/PicoMarket/Challenges", sd_root);
     return system(cmd) == 0;
 }
 void plat_fs_rescan(void) {}
@@ -57,6 +59,20 @@ int plat_fwrite(void *f, const void *d, int n) { return (int)fwrite(d, 1, (size_
 int plat_fread(void *f, void *d, int n) { return (int)fread(d, 1, (size_t)n, f); }
 int plat_fclose(void *f) { return fclose(f) == 0; }
 int plat_fremove(const char *name) { if (no_sd) return 0; char p[512]; sd_path(p, name); return remove(p) == 0; }
+int plat_dir(const char *sub, int (*cb)(const char *name, void *ctx), void *ctx) {
+    if (!plat_fs_ready()) return 0;
+    char p[512]; sd_path(p, sub);
+    DIR *d = opendir(p);
+    if (!d) return 0;
+    struct dirent *e; int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        n++;
+        if (cb && !cb(e->d_name, ctx)) break;
+    }
+    closedir(d);
+    return n;
+}
 void plat_tone(int hz, int ms, int vol) { (void)hz; (void)ms; (void)vol; tones++; }
 void plat_palette_changed(void) {}
 
@@ -989,8 +1005,63 @@ static int selftest(void) {
         scn_start(2);
         for (int d = 0; d < 5; d++) sim_tick_day();
         Scn keep = G.scn;
-        CHECK(save_game(7) && load_game(7) > 0 && !memcmp(&keep, &G.scn, sizeof keep), "the goal survives save/load");
+        int sl = save_game(7) && load_game(7) > 0;
+        { const uint8_t *x = (const uint8_t *)&keep, *y = (const uint8_t *)&G.scn;
+          for (size_t i = 0; i < sizeof keep; i++) if (x[i] != y[i]) { printf("  scn differs at byte %zu\n", i); break; } }
+        CHECK(sl && !memcmp(&keep, &G.scn, sizeof keep), "the goal survives save/load");
         delete_save(7);
+    }
+    {   /* the player's own scenarios and challenges */
+        Custom c, d; char code[32], fn[40];
+        custom_builtin(0, &c);
+        share_encode(&c, code, sizeof code);
+        CHECK(share_decode(code, &d) && d.seed == c.seed && d.rate == c.rate && d.infl == c.infl && d.curve == 2 &&
+              d.goal == c.goal && d.inv == c.inv && d.phase == c.phase, "share code round trip: %s", code);
+        char bad[32]; snprintf(bad, sizeof bad, "%s", code); bad[3] = bad[3] == 'A' ? 'B' : 'A';
+        CHECK(!share_decode(bad, &d), "a mistyped share code is rejected");
+        for (char *p = code; *p; p++) *p = (char)tolower(*p);
+        CHECK(share_decode(code, &d), "share codes work in lower case");
+        int n0 = custom_count();
+        custom_default(&c);
+        snprintf(c.name, sizeof c.name, "Test crash"); snprintf(c.desc, sizeof c.desc, "A test, with commas, 50%% and = signs.");
+        c.type = CT_SCEN; c.seed = 4242; c.phase = PH_CONTRACTION; c.rate = 20; c.infl = 4; c.curve = 1;
+        c.cmood = 2; c.distress = 5; c.cpct = 3; c.goal = GL_END; c.tv = 3; c.months = 9; c.restr = R_OPTS | R_FUT; c.inv = 10; c.flr = 12;
+        CHECK(custom_save(&c) && custom_count() == n0 + 1, "a custom scenario is saved to Challenges/");
+        CHECK(custom_load("Test crash.scn", &d) && !strcmp(d.desc, c.desc) && d.seed == 4242 && d.phase == PH_CONTRACTION &&
+              d.rate == 20 && d.infl == 4 && d.curve == 1 && d.cmood == 2 && d.distress == 5 && d.cpct == 3 && d.goal == GL_END &&
+              d.tv == 3 && d.months == 9 && d.restr == (R_OPTS | R_FUT) && d.inv == 10 && d.flr == 12, "and loads back the same");
+        int found = 0;
+        for (int i = 0; i < custom_count(); i++) if (custom_nth(i, fn, sizeof fn) && !strcmp(fn, "Test crash.scn")) found = 1;
+        CHECK(found, "it is listed in the folder");
+        scn_apply(&d, SK_CUSTOM, 1);
+        CHECK(G.scn.kind == SK_CUSTOM && G.m.phase == PH_CONTRACTION && fabsf(G.m.rate - 0.05f) < 1e-4f && !G.m.inverted &&
+              G.m.c_bull == 0 && G.scn.invest == 50 && fabsf(G.scn.floor - 0.6f) < 1e-4f && G.scn.days == 189,
+              "it starts with its conditions (rate %.2f%%, %d days)", G.m.rate * 100, G.scn.days);
+        int held = 0; for (int i = 0; i < G.nassets; i++) if (G.a[i].crypto && G.acc[0].pos[i] > 0) held++;
+        CHECK(held > 0 && G.acc[0].cash < G.scn.start_eq * 0.75, "30%% starts in coins (%d coins)", held);
+        CHECK(scn_forbids(R_OPTS) && scn_forbids(R_FUT) && !scn_forbids(R_SHORT), "its rules apply");
+        custom_load("Test crash.scn", &d);
+        CHECK(d.tried == 1, "starting it counts a try in the file");
+        G.scn.days = 1; G.scn.floor = 0; G.scn.restr &= ~R_INVEST; G.scn.target = 0.01f;
+        sim_tick_day(); sim_tick_day();
+        custom_load("Test crash.scn", &d);
+        CHECK(G.scn.state == SS_WON && d.won == 1, "a win is recorded in its file (best %+.1f%%)", d.best);
+        Scn keep = G.scn;
+        CHECK(save_game(7) && load_game(7) > 0 && !strcmp(G.scn.def.name, "Test crash") && G.scn.def.cpct == 3 &&
+              !memcmp(&keep, &G.scn, sizeof keep), "the definition survives a saved game");
+        delete_save(7);
+        c.type = CT_CHAL; snprintf(c.name, sizeof c.name, "Test chal");
+        custom_save(&c);
+        custom_load("Test chal.chal", &d);
+        CHECK(d.type == CT_CHAL && d.cpct == 0 && d.phase == CX_ANY_PHASE, "a challenge file has no starting conditions");
+        custom_delete(&c);
+        snprintf(c.name, sizeof c.name, "Test crash"); c.type = CT_SCEN;
+        CHECK(custom_delete(&c) && custom_count() == n0, "deleting removes the files");
+        custom_from_code(123456, &c); share_encode(&c, code, sizeof code);
+        scn_challenge(123456); Scn a1 = G.scn;
+        share_decode(code, &d); scn_apply(&d, SK_CUSTOM, 0);
+        CHECK(a1.goal == G.scn.goal && a1.target == G.scn.target && a1.days == G.scn.days && a1.restr == G.scn.restr,
+              "a coded challenge's share code gives the same challenge");
     }
     settings_defaults(); settings_save(); settings_apply();
 
