@@ -323,7 +323,7 @@ void __attribute__((naked)) isr_hardfault(void) {
 
 static void stage(const char *s, int row) {
     boot_stage = s;
-    gfx_textf(1, row, C_DIM, -1, "%s...", s);
+    gfx_text(1, row, s, C_FG, -1);
     gfx_flush(0);
 }
 
@@ -331,24 +331,18 @@ int main(void) {
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
     }
-    led_init();
-    led(1);
-    boot_stage = "lcd";
+    /* same order as the hardware check, which is known to work */
     lcd_init();
     gfx_clear(C_BG);
     gfx_text(1, 1, "PicoMarket starting", C_HI, -1);
     gfx_flush(1);
+    busy_wait_us_32(200000);
     stage("keyboard", 3);
     kbd_init();
-    stage("ui init", 4);
+    stage("save slots", 4);
     ui_init();
     stage("first frame", 5);
     boot_stage = "running";
-    uint32_t blink = 0;
-    for (;;) {
-        ui_frame();
-        uint32_t now = plat_ms();
-        if (now - blink > 500) { blink = now; led(!gpio_get(PICO_DEFAULT_LED_PIN)); }   /* heartbeat */
-    }
+    for (;;) ui_frame();
 }
 #endif

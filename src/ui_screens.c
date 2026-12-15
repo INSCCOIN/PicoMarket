@@ -67,7 +67,7 @@ static const char *FILTER_NAMES[NUM_F] = { "ALL", "STOCKS", "CRYPTO", "WATCHLIST
 static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap" };
 
 void scr_market(void) {
-    int list[MAX_ASSETS];
+    static int list[MAX_ASSETS];
     int n = visible_assets(list);
     scroll_fix(&U.msel, &U.mscroll, n, LIST_ROWS);
     double si = G.idx_base > 0 ? 1000.0 * index_value(0) / G.idx_base : 0;
@@ -112,7 +112,7 @@ void scr_market(void) {
 }
 
 int key_market(int k) {
-    int list[MAX_ASSETS];
+    static int list[MAX_ASSETS];
     int n = visible_assets(list);
     int side;
     if (nav(k, &U.msel, n)) return 1;
@@ -289,7 +289,7 @@ void scr_port(void) {
         float dd = (float)(eq / G.peak_eq - 1);
         gfx_textf(0, 6, C_DIM, -1, "Drawdown from peak %.1f%%", dd * 100);
     }
-    int list[MAX_ASSETS];
+    static int list[MAX_ASSETS];
     int n = my_positions(list);
     gfx_rows(7, 1, C_PANEL);
     gfx_text(0, 7, " TICK       QTY       AVG      LAST     VALUE   P&L%", C_DIM, C_PANEL);
@@ -319,7 +319,7 @@ void scr_port(void) {
 }
 
 int key_port(int k) {
-    int list[MAX_ASSETS];
+    static int list[MAX_ASSETS];
     int n = my_positions(list);
     int side;
     if (nav(k, &U.psel, n)) return 1;
@@ -337,7 +337,7 @@ int key_port(int k) {
 
 /* ================= 4: news ================= */
 void scr_news(void) {
-    int idx[MAX_NEWS], n = 0;
+    static int idx[MAX_NEWS]; int n = 0;
     for (int k = 0; k < G.news_n; k++) {
         int i = (G.news_head - 1 - k + MAX_NEWS * 2) % MAX_NEWS;
         if (U.nfilter && G.news[i].asset != U.cur) continue;
@@ -440,7 +440,7 @@ static int my_orders(Order **out) {
 static const char *OT_S[] = { "MKT", "LMT", "STOP", "TRAIL", "TWAP" };
 
 void scr_orders(void) {
-    Order *list[MAX_ORDERS];
+    static Order *list[MAX_ORDERS];
     int n = my_orders(list);
     gfx_textf(0, 2, C_HI, -1, "WORKING ORDERS (%d)", n);
     gfx_rows(3, 1, C_PANEL);
@@ -481,7 +481,7 @@ void scr_orders(void) {
 }
 
 int key_orders(int k) {
-    Order *list[MAX_ORDERS];
+    static Order *list[MAX_ORDERS];
     int n = my_orders(list);
     if (nav(k, &U.osel, n)) return 1;
     if (!n) return 0;
@@ -506,7 +506,7 @@ static int ranked(int *out) {
 }
 
 void scr_brokers(void) {
-    int list[MAX_ACCTS];
+    static int list[MAX_ACCTS];
     int n = ranked(list);
     gfx_textf(0, 2, C_HI, -1, "LEAGUE TABLE (%d traders)", n);
     gfx_rows(3, 1, C_PANEL);
@@ -534,7 +534,7 @@ void scr_brokers(void) {
         int w = list[U.bsel]; const Account *b = &G.acc[w];
         gfx_rows(16, 1, C_PANEL);
         gfx_textf(0, 16, C_DIM, C_PANEL, " TOP HOLDINGS: %.24s  trades %lu", b->name, (unsigned long)b->trades);
-        int used[MAX_ASSETS] = {0};
+        static int used[MAX_ASSETS]; memset(used, 0, sizeof used);
         for (int r = 0; r < 7; r++) {
             int best = -1; double bv = 0;
             for (int i = 0; i < G.nassets; i++) {
@@ -554,7 +554,7 @@ void scr_brokers(void) {
 }
 
 int key_brokers(int k) {
-    int list[MAX_ACCTS];
+    static int list[MAX_ACCTS];
     int n = ranked(list);
     return nav(k, &U.bsel, n);
 }
