@@ -24,7 +24,7 @@
 #define LCD_DC    14
 #define LCD_RST   15
 #ifndef LCD_SPI_HZ
-#define LCD_SPI_HZ 20000000   /* ClockworkPi's example ends up near 22 MHz */
+#define LCD_SPI_HZ 15000000   /* ClockworkPi's example ends up near 22 MHz */
 #endif
 
 static void lcd_cmd(uint8_t c) {
@@ -82,39 +82,25 @@ static void lcd_init(void) {
 }
 
 static uint8_t pal_rgb[16][3];
-static int win_next = -1;          /* next row the open RAM window expects */
 static uint8_t line_buf[SCR_W * 3];
 
-static void lcd_window(int y0) {
-    if (win_next >= 0) { gpio_put(LCD_CS, 1); }
-    uint8_t ca[4] = { 0, 0, (SCR_W - 1) >> 8, (SCR_W - 1) & 0xFF };
-    uint8_t ra[4] = { y0 >> 8, y0 & 0xFF, (SCR_H - 1) >> 8, (SCR_H - 1) & 0xFF };
-    lcd_cmdv(0x2A, ca, 4);
-    lcd_cmdv(0x2B, ra, 4);
-    /* RAM write: keep chip-select low while the rows stream */
-    uint8_t c = 0x2C;
-    gpio_put(LCD_CS, 0); gpio_put(LCD_DC, 0);
-    spi_write_blocking(LCD_SPI, &c, 1);
-    gpio_put(LCD_DC, 1);
-    win_next = y0;
-}
-
+/* Each row is its own short transfer: set a one-row window, write 960 bytes,
+ * release chip-select. Long streamed windows were dropping rows on some panels. */
 void plat_lcd_row(int y, const uint8_t *row4) {
-    if (y != win_next) lcd_window(y);
     uint8_t *p = line_buf;
     for (int i = 0; i < SCR_W / 2; i++) {
         const uint8_t *a = pal_rgb[row4[i] >> 4], *b = pal_rgb[row4[i] & 15];
         *p++ = a[0]; *p++ = a[1]; *p++ = a[2];
         *p++ = b[0]; *p++ = b[1]; *p++ = b[2];
     }
-    spi_write_blocking(LCD_SPI, line_buf, sizeof line_buf);
-    win_next = y + 1;
+    uint8_t ca[4] = { 0, 0, (SCR_W - 1) >> 8, (SCR_W - 1) & 0xFF };
+    uint8_t ra[4] = { y >> 8, y & 0xFF, y >> 8, y & 0xFF };
+    lcd_cmdv(0x2A, ca, 4);
+    lcd_cmdv(0x2B, ra, 4);
+    lcd_cmdv(0x2C, line_buf, sizeof line_buf);
 }
 
-void plat_lcd_done(void) {
-    if (win_next >= 0) gpio_put(LCD_CS, 1);
-    win_next = -1;
-}
+void plat_lcd_done(void) { gpio_put(LCD_CS, 1); }
 
 /* ---------------- keyboard & battery (I2C south bridge) ---------------- */
 #define KBD_I2C   i2c1
@@ -255,7 +241,7 @@ static void hw_check(int full) {
     gfx_clear(C_UP); gfx_flush(1);
     wait_busy(300);
     gfx_clear(C_BG); gfx_flush(1);
-    step(full ? "PicoMarket hardware check" : "PicoMarket starting (build 7)");
+    step(full ? "PicoMarket hardware check" : "PicoMarket starting (build 8)");
     step("1 screen redraw OK");
     step("2 busy-wait...");
     wait_busy(300);
@@ -291,7 +277,6 @@ void __attribute__((used)) fault_report(uint32_t *sp, uint32_t kind) {
         gfx_textf(1, 5, C_FG, -1, "sp %08lx", (unsigned long)(uintptr_t)sp);
     }
     gfx_text(1, 7, "Please send a photo of this screen.", C_DIM, -1);
-    win_next = -1;
     gpio_put(LCD_CS, 1);
     gfx_flush(1);
     for (;;) tight_loop_contents();
@@ -338,7 +323,11 @@ int main(void) {
     for (;;) {
         ui_frame();
         uint32_t now = plat_ms();
-        if (now - hb > 1000 && U.screen == SCR_MENU) { hb = now; on = !on; }
+        if (now - hb > 500 && U.screen == SCR_MENU) {   /* activity counter in the top corner */
+            hb = now; on++;
+            gfx_textf(48, 0, C_FG, C_BAR, "%4d", on % 10000);
+            gfx_flush(0);
+        }
     }
 #endif
 }
