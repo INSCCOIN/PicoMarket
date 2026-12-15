@@ -104,7 +104,7 @@ void settings_defaults(void) {
     CFG.autopause = 1;
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
-    CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = 1;
+    CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = 1;
     CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
@@ -211,6 +211,7 @@ static const Key KEYS[] = {
     B("news_events", "news_events: surprise company, sector and crypto news", f_news),
     B("earnings", "earnings: quarterly reports and dividends", f_earnings),
     B("leaderboard", "leaderboard: the AI brokers tab", f_leaders),
+    B("bonds", 0, f_bonds),
     B("splits", "splits: off = prices run free and show as 1.2K / 3.4M", f_splits),
     E("fees", "fees: percent, none or flat (5 per trade)", fees, FEEK),
     E("volatility", "volatility: calm normal chaotic", volatility, VOLK),

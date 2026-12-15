@@ -8,7 +8,7 @@ enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_NEWS, SCR_LOG, SCR_ORDERS,
        SCR_BROKERS, SCR_MACRO, SCR_SAVES, SCR_HELP, NUM_SCR,
        SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS };
 
-enum { F_ALL, F_STOCKS, F_CRYPTO, F_WATCH, NUM_F };
+enum { F_ALL, F_STOCKS, F_CRYPTO, F_BONDS, F_WATCH, NUM_F };
 enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, NUM_SORT };
 
 typedef struct {
@@ -75,6 +75,7 @@ void hl_row(int row, int bg);
 int  pct_color(float v);
 void fmt_pct(char *b, float v);
 int  visible_assets(int *out);
+int asset_hidden(const Asset *a);           /* turned off in Settings */
 void step_asset(int dir, int stocks_only);   /* next listed, visible asset; stays put if none */
 
 /* ui_screens.c */

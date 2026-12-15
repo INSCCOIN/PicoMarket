@@ -57,11 +57,15 @@ static float sort_key(int i) {
     return -(float)i;
 }
 
+int asset_hidden(const Asset *a) {
+    return (a->crypto && !CFG.f_crypto) || (a->bond && !CFG.f_bonds);
+}
+
 void step_asset(int dir, int stocks_only) {
     for (int n = 1; n <= G.nassets; n++) {
         int i = ((U.cur + dir * n) % G.nassets + G.nassets) % G.nassets;
         const Asset *a = &G.a[i];
-        if (a->delisted || (a->crypto && (!CFG.f_crypto || stocks_only))) continue;
+        if (a->delisted || asset_hidden(a) || (stocks_only && !is_stock(a))) continue;
         U.cur = i;
         return;
     }
@@ -70,14 +74,15 @@ void step_asset(int dir, int stocks_only) {
 int visible_assets(int *out) {
     int n = 0;
     if (U.filter == F_WATCH) {
-        for (int k = 0; k < G.nwatch; k++) if (CFG.f_crypto || !G.a[G.watch[k]].crypto) out[n++] = G.watch[k];
+        for (int k = 0; k < G.nwatch; k++) if (!asset_hidden(&G.a[G.watch[k]])) out[n++] = G.watch[k];
     } else {
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
             if (a->delisted) continue;
-            if (U.filter == F_STOCKS && a->crypto) continue;
+            if (U.filter == F_STOCKS && !is_stock(a)) continue;
             if (U.filter == F_CRYPTO && !a->crypto) continue;
-            if (a->crypto && !CFG.f_crypto) continue;
+            if (U.filter == F_BONDS && !a->bond) continue;
+            if (asset_hidden(a)) continue;
             out[n++] = i;
         }
     }
@@ -366,10 +371,11 @@ void game_sfx(int kind) {
 /* a setting changed: step off anything that is now hidden */
 void features_changed(void) {
     if (!CFG.f_crypto && U.filter == F_CRYPTO) U.filter = F_ALL;
+    if (!CFG.f_bonds && U.filter == F_BONDS) U.filter = F_ALL;
     if (!CFG.f_leaders && U.screen == SCR_BROKERS) U.screen = SCR_MARKET;
     if (!CFG.f_options && U.screen == SCR_OPTIONS) U.screen = SCR_ASSET;
-    if (!CFG.f_crypto && U.have_game && U.cur < G.nassets && G.a[U.cur].crypto) {
-        for (int i = 0; i < G.nassets; i++) if (!G.a[i].crypto && !G.a[i].delisted) { U.cur = i; break; }
+    if (U.have_game && U.cur < G.nassets && asset_hidden(&G.a[U.cur])) {
+        for (int i = 0; i < G.nassets; i++) if (!asset_hidden(&G.a[i]) && !G.a[i].delisted) { U.cur = i; break; }
         if (U.screen == SCR_CHART) U.screen = SCR_ASSET;
     }
     U.msel = U.mscroll = 0;

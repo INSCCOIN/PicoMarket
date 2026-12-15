@@ -11,7 +11,8 @@ SimEvents EV;
 static const char *SECTOR_NAMES[NUM_SECTORS] = {
     "Tech", "Health", "Finance", "Energy", "Consumer", "Industrial",
     "Utilities", "RealEstate", "Materials", "Telecom",
-    "Layer1", "DeFi", "Meme", "Payments", "Gaming", "Stable"
+    "Layer1", "DeFi", "Meme", "Payments", "Gaming", "Stable",
+    "Gov 2Y", "Gov 10Y", "HighYield"
 };
 const char *sector_name(int s) { return (s >= 0 && s < NUM_SECTORS) ? SECTOR_NAMES[s] : "?"; }
 
@@ -128,6 +129,24 @@ static void init_history(Asset *a) {
         if (a->stable) { o = c = h = l = 1.0f; }
         bar_set(a, i, o, h, l, c, 0);
     }
+}
+
+/* bond funds: price is a net asset value driven by yields (see sim.c) */
+static void make_bond(Asset *a, int kind) {
+    static const char *TK[3] = { "GOV2", "GOV10", "HYLD" };
+    static const char *NM[3] = { "2-Year Gov Bond Fund", "10-Year Gov Bond Fund", "High-Yield Bond Fund" };
+    static const float VOL[3] = { 0.02f, 0.08f, 0.07f };
+    memset(a, 0, sizeof *a);
+    a->listed_day = -1; a->div_day = -1; a->last_news = -1; a->unlock_day = a->supply_day = -1;
+    a->bond = 1;
+    a->sector = (uint8_t)(SEC_B_GOV2 + kind);
+    strcpy(a->tk, TK[kind]); strcpy(a->name, NM[kind]);
+    a->vol = VOL[kind]; a->beta = kind == 2 ? 0.3f : -0.1f;
+    a->price = a->mid = a->fair = kind == 0 ? 100.0f : kind == 1 ? 95.0f : 88.0f;
+    a->shares = 2000; a->supply = 0;
+    a->adv = 2e6f; a->spread = 0.0002f;
+    a->h = 1; a->split_factor = 1;
+    a->earn_off = (int16_t)(kind * 7);        /* monthly payouts on different days */
 }
 
 static void make_stock(Asset *a, int sector) {
@@ -249,6 +268,7 @@ void world_new(const NewGameOpts *o) {
     G.m.phase = PH_EXPANSION;
     G.m.phase_left = 120 + rnd_int(200);
     G.m.gdp = 0.025f; G.m.infl = 0.025f; G.m.rate = 0.035f; G.m.unemp = 0.045f;
+    G.m.y2 = 0.037f; G.m.y10 = 0.042f; G.m.hy = 0.038f; G.m.hm = G.m.hc = 1;
     G.m.sentiment = 0.1f; G.m.c_sent = 0.0f; G.m.c_bull = rnd_f() < 0.5f; G.m.c_left = 60 + rnd_int(120);
 
     int ns = o->nstocks, nc = o->ncoins;
@@ -278,6 +298,25 @@ void world_new(const NewGameOpts *o) {
         G.nassets = ns + i + 1;
     }
     G.nassets = ns + nc;
+    /* three bond funds after the coins */
+    for (int k = 0; k < MAX_BONDS; k++) {
+        make_bond(&G.a[G.nassets], k);
+        init_history(&G.a[G.nassets]);
+        G.nassets++;
+    }
+    G.nbonds = MAX_BONDS;
+    /* per-asset dynamics and the crypto calendar */
+    for (int i = 0; i < G.nassets; i++) {
+        Asset *a = &G.a[i];
+        a->h = 1;
+        if (!a->crypto) { a->unlock_day = a->supply_day = -1; continue; }
+        a->hype = rnd_range(-0.3f, 0.3f); a->hype_up = rnd_f() < 0.5f; a->hype_left = (int16_t)(30 + rnd_int(120));
+        a->unlock_day = -1; a->supply_day = -1;
+        if (a->stable) continue;
+        if (a->sector != SEC_C_L1 && rnd_f() < 0.7f) { a->unlock_day = (int16_t)(30 + rnd_int(150)); a->unlock_pct = (uint8_t)(3 + rnd_int(12)); }
+        if (a->sector == SEC_C_L1) a->supply_day = (int16_t)(150 + rnd_int(350));          /* halving */
+        else if (a->sector == SEC_C_PAY || a->sector == SEC_C_DEFI) a->supply_day = (int16_t)(20 + rnd_int(150));   /* burn */
+    }
     G.hist_n = 60; G.hist_pos = 60 % HIST;
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
@@ -303,7 +342,7 @@ void world_new(const NewGameOpts *o) {
         double sv = 0, cv = 0;
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
-            if (a->stable) continue;
+            if (a->stable || a->bond) continue;
             if (a->crypto) cv += (double)bar_close(a, k) * a->supply; else sv += (double)bar_close(a, k) * a->shares;
         }
         G.idx_hist[k] = G.idx_base > 0 ? (float)(1000.0 * sv / G.idx_base) : 0;
@@ -343,6 +382,7 @@ void world_ipo_stock(int i) {
     for (int k = 0; k < HIST; k++) bar_set(&fresh, k, ipo, ipo, ipo, ipo, 0);
     fresh.listed_day = (int16_t)(G.day + 1);
     fresh.split_factor = 1;
+    fresh.h = 1; fresh.unlock_day = fresh.supply_day = -1;
     fresh.earn_off = (int16_t)((EARN_PERIOD - (G.day + 40) % EARN_PERIOD) % EARN_PERIOD);   /* first report in ~40 days */
     *a = fresh;
 }

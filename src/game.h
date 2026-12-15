@@ -11,7 +11,8 @@
 
 #define MAX_STOCKS   64
 #define MAX_COINS    32                  /* including the stablecoin */
-#define MAX_ASSETS   (MAX_STOCKS + MAX_COINS)
+#define MAX_BONDS    3                   /* 2y, 10y government, high-yield */
+#define MAX_ASSETS   (MAX_STOCKS + MAX_COINS + MAX_BONDS)
 #define MAX_BROKERS  48
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
 #define MAX_ORDERS   256
@@ -40,7 +41,8 @@
 enum { SEC_TECH, SEC_HEALTH, SEC_FIN, SEC_ENERGY, SEC_CONSUMER, SEC_INDUST,
        SEC_UTIL, SEC_REALTY, SEC_MATERIAL, SEC_TELECOM, NUM_STOCK_SECTORS,
        SEC_C_L1 = NUM_STOCK_SECTORS, SEC_C_DEFI, SEC_C_MEME, SEC_C_PAY,
-       SEC_C_GAME, SEC_C_STABLE, NUM_SECTORS };
+       SEC_C_GAME, SEC_C_STABLE,
+       SEC_B_GOV2, SEC_B_GOV10, SEC_B_HY, NUM_SECTORS };
 
 enum { SIDE_BUY, SIDE_SELL, SIDE_SHORT, SIDE_COVER };
 enum { OT_MARKET, OT_LIMIT, OT_STOP, OT_TRAIL, OT_TWAP, NUM_OT };
@@ -97,10 +99,24 @@ typedef struct {
     int16_t distress;   /* days left in a debt crisis, 0 = healthy */
     int16_t listed_day; /* day of IPO, -1 = listed since the start */
     uint8_t delisted;   /* 1 = bankrupt, slot waits for the next IPO */
-    uint8_t pad_c[3];
+    uint8_t bond;       /* a bond fund: priced from yields, pays monthly */
+    uint8_t unlock_pct; /* crypto: % of supply unlocking on unlock_day */
+    uint8_t hype_up;    /* crypto: own hype cycle heading up (1) or down */
     int16_t relist_in;  /* days until the IPO that fills this slot */
     int16_t pad_d;
     double  split_factor; /* product of all splits so far (10 = one 10-for-1) */
+
+    /* price dynamics */
+    float h;            /* idiosyncratic variance multiplier (volatility streaks), ~1 */
+    float mom;          /* momentum: smoothed recent hourly returns */
+    float drift_gap;    /* slowly wandering mispricing: the anchor is fair * exp(gap) */
+    /* crypto life */
+    float hype;         /* this coin's own hype, -1..1 */
+    int16_t hype_left;  /* days until the hype cycle turns */
+    int16_t unlock_day; /* token unlock day, -1 none */
+    int16_t supply_day; /* next halving (L1) or burn (payments/DeFi), -1 none */
+    int16_t pad_e;
+    float peg;          /* stablecoin: price - 1 (0 = on peg) */
 
     /* daily bars, packed to 12 bytes so 96 assets fit in the Pico's RAM:
      * close = exp(h_c / 65536); open/high/low = close * exp(h_x / 4096);
@@ -191,6 +207,10 @@ typedef struct {
     float rate;           /* policy rate */
     float unemp;
     float sentiment;      /* stock market mood -1..1 */
+    float y2, y10;        /* government bond yields, 2 and 10 years */
+    float hy;             /* high-yield credit spread over government */
+    float hm, hc;         /* market variance multipliers (streaks): stocks, crypto */
+    uint8_t inverted;     /* yield curve inverted (10Y below 2Y) */
     float c_sent;         /* crypto cycle -1..1 */
     uint8_t c_bull;       /* crypto regime */
     int16_t c_left;
@@ -207,7 +227,8 @@ typedef struct {
     /* cheats & options */
     uint8_t  nomargin, freetrade, reveal, cheated;
     uint8_t  frozen;          /* admin freeze: prices stand still */
-    uint8_t  pad0[3];
+    uint8_t  nbonds;          /* bond funds, after the coins */
+    uint8_t  pad0[2];
     double   hdr_eq;          /* equity at save time, for the slot list */
 
     Macro    m;
@@ -244,6 +265,8 @@ typedef struct {
 } SimEvents;
 
 extern Game G;
+static inline int n_coins(void) { return G.nassets - G.nstocks - G.nbonds; }
+static inline int is_stock(const Asset *a) { return !a->crypto && !a->bond; }
 extern SimEvents EV;
 
 /* ---- rng.c ---- */
@@ -298,6 +321,8 @@ void sim_tick(void);                 /* advance one hour */
 void recompute_fair(Asset *a);
 void add_news(int asset, int tone, const char *fmt, ...);
 double index_value(int crypto);
+float  bond_yield(const Asset *a);   /* yield of a bond fund */
+float  bond_duration(const Asset *a);
 void admin_news(int asset, int sector, int scope, float pct, const char *headline);
 void force_earnings(int ai);
 void force_pump(int ai, float pct);

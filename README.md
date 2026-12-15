@@ -22,6 +22,29 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 - **Worlds generated from a seed.** You choose 0–64 companies across 10
   sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
   same seed and settings always produce the same world.
+- **Bonds and the yield curve.** Three bond funds trade beside the stocks:
+  GOV2 (2-year government), GOV10 (10-year government) and HYLD (corporate
+  high-yield). Each pays interest monthly. When yields rise, prices fall,
+  and longer-dated bonds fall more. The 2-year yield follows the central
+  bank's policy rate. The 10-year yield follows expected inflation plus a
+  term premium. Late in an expansion, the curve can invert (10-year below
+  2-year), and a contraction often follows. High-yield spreads widen when
+  credit is strained. The Economy screen shows both yields and flags an
+  inversion; the market list has a BONDS filter. Bonds can be turned off in
+  Settings.
+- **Rate-sensitive stocks.** Stock values are discounted by the 10-year
+  yield. Fast-growing companies lose much more value when rates rise than
+  steady ones do, and heavily indebted companies suffer when credit
+  spreads widen.
+- **More realistic prices.** Volatility comes in streaks: calm spells and
+  turbulent ones. Stocks in the same sector move together. Prices can drift
+  away from fair value for long periods, and short-term momentum fades, so
+  moves are harder to predict.
+- **Crypto with its own life.** Each coin has its own hype cycle on top of
+  the shared crypto mood. Token unlocks are announced ten days ahead, then
+  release new supply. Layer-1 coins have halvings, and payment and DeFi
+  tokens burn supply. The stablecoin can lose its peg in a panic and drift
+  back over the following days.
 - **Price limits.** A stock that closes above 1000 splits 10-for-1. A coin
   above 50000 redenominates 10-for-1, and one below 0.0001 gives 1 new coin
   for 100 old. Your shares, average costs, orders and options are adjusted

@@ -38,7 +38,7 @@ typedef struct { const char *name; uint32_t off; uint8_t type; uint16_t n; } Fld
 static const Fld F_GAME[] = {
     F(Game, seed, T_U32), F(Game, rng, T_U64), F(Game, day, T_I32), F(Game, hour, T_U8),
     F(Game, nassets, T_U8), F(Game, nstocks, T_U8), F(Game, nbrokers, T_U8),
-    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8), F(Game, frozen, T_U8),
+    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8), F(Game, frozen, T_U8), F(Game, nbonds, T_U8),
     F(Game, next_oid, T_U32),
     F(Game, news_n, T_I16), F(Game, news_head, T_I16),
     F(Game, mylog_n, T_I16), F(Game, mylog_head, T_I16),
@@ -56,6 +56,7 @@ static const Fld F_MACRO[] = {
     F(Macro, phase, T_U8), F(Macro, phase_left, T_I16), F(Macro, gdp, T_F32), F(Macro, infl, T_F32),
     F(Macro, rate, T_F32), F(Macro, unemp, T_F32), F(Macro, sentiment, T_F32), F(Macro, c_sent, T_F32),
     F(Macro, c_bull, T_U8), F(Macro, c_left, T_I16),
+    F(Macro, y2, T_F32), F(Macro, y10, T_F32), F(Macro, hy, T_F32), F(Macro, hm, T_F32), F(Macro, hc, T_F32), F(Macro, inverted, T_U8),
     END
 };
 
@@ -76,6 +77,9 @@ static const Fld F_ASSET[] = {
     F(Asset, last_news, T_I16), F(Asset, news_sig, T_F32),
     F(Asset, distress, T_I16), F(Asset, listed_day, T_I16), F(Asset, delisted, T_U8), F(Asset, relist_in, T_I16),
     F(Asset, split_factor, T_F64),
+    F(Asset, bond, T_U8), F(Asset, h, T_F32), F(Asset, mom, T_F32), F(Asset, drift_gap, T_F32),
+    F(Asset, hype, T_F32), F(Asset, hype_left, T_I16), F(Asset, hype_up, T_U8),
+    F(Asset, unlock_day, T_I16), F(Asset, unlock_pct, T_U8), F(Asset, supply_day, T_I16), F(Asset, peg, T_F32),
     F(Asset, h_c, T_I32), F(Asset, h_o, T_I16), F(Asset, h_h, T_I16), F(Asset, h_l, T_I16), F(Asset, h_v, T_U16),
     END
 };
@@ -388,6 +392,11 @@ static void sanitize(void) {
     if (G.nstocks > MAX_STOCKS) G.nstocks = MAX_STOCKS;
     if (G.nassets > MAX_ASSETS) G.nassets = MAX_ASSETS;
     if (G.nassets < G.nstocks) G.nassets = G.nstocks;
+    if (G.nbonds > MAX_BONDS || G.nbonds > G.nassets - G.nstocks) G.nbonds = 0;
+    if (!(G.m.hm > 0)) {             /* a save from before yields and streaks */
+        G.m.hm = G.m.hc = 1;
+        G.m.y2 = G.m.rate + 0.002f; G.m.y10 = G.m.rate + 0.007f; G.m.hy = 0.04f;
+    }
     if (G.nbrokers > MAX_BROKERS) G.nbrokers = MAX_BROKERS;
     if (G.hour >= HOURS_PER_DAY) G.hour = 0;
     if (G.day < 0) G.day = 0;
@@ -412,6 +421,9 @@ static void sanitize(void) {
         if (!(a->mid > 0)) a->mid = a->price > 0 ? a->price : 1;
         if (!(a->prev_close > 0)) a->prev_close = a->mid;
         if (!(a->split_factor > 0)) a->split_factor = 1;
+        if (!(a->h > 0)) { a->h = 1; a->unlock_day = a->supply_day = -1; a->hype_left = 60; }
+        if (a->h > 9) a->h = 9;
+        a->bond = i >= G.nassets - G.nbonds;
     }
     if (!G.rng) G.rng = 1;
     if (!(G.start_cash > 0)) G.start_cash = 1;

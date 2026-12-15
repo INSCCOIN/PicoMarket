@@ -90,7 +90,7 @@ int opt_buy(int ai, int call, float strike, int expiry, float qty, char *err, in
     const Asset *a = &G.a[ai];
     qty = floorf(qty);
     if (!CFG.f_options) { snprintf(err, errlen, "Options are turned off in Settings"); return 0; }
-    if (ai < 0 || ai >= G.nassets || a->crypto) { snprintf(err, errlen, "Options trade on stocks only"); return 0; }
+    if (ai < 0 || ai >= G.nassets || !is_stock(a)) { snprintf(err, errlen, "Options trade on stocks only"); return 0; }
     if (a->halted || a->delisted) { snprintf(err, errlen, "%s is halted", a->tk); return 0; }
     if (qty < 1) { snprintf(err, errlen, "Buy at least 1 contract"); return 0; }
     if (expiry < G.day) { snprintf(err, errlen, "That expiry has passed"); return 0; }

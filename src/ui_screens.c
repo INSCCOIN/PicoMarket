@@ -69,7 +69,7 @@ static void spark(int x, int y, int w, int h, const Asset *a) {
 }
 
 /* ================= 1: market ================= */
-static const char *FILTER_NAMES[NUM_F] = { "ALL", "STOCKS", "CRYPTO", "WATCHLIST" };
+static const char *FILTER_NAMES[NUM_F] = { "ALL", "STOCKS", "CRYPTO", "BONDS", "WATCHLIST" };
 static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap" };
 
 void scr_market(void) {
@@ -133,6 +133,7 @@ int key_market(int k) {
     if (k == 't' || k == 'T') {
         U.filter = (U.filter + 1) % NUM_F;
         if (U.filter == F_CRYPTO && !CFG.f_crypto) U.filter++;
+        if (U.filter == F_BONDS && !CFG.f_bonds) U.filter++;
         U.msel = U.mscroll = 0; return 1;
     }
     if (k == 'o' || k == 'O') { U.sort = (U.sort + 1) % NUM_SORT; return 1; }
@@ -214,9 +215,19 @@ void scr_asset(void) {
     /* fundamentals */
     int r = 13;
     gfx_rows(r, 1, C_PANEL);
-    gfx_text(0, r, a->crypto ? " NETWORK" : " FUNDAMENTALS", C_DIM, C_PANEL);
+    gfx_text(0, r, a->bond ? " BOND FUND" : a->crypto ? " NETWORK" : " FUNDAMENTALS", C_DIM, C_PANEL);
     gfx_text(31, r, "ORDER BOOK", C_DIM, C_PANEL);
-    if (!a->crypto) {
+    if (a->bond) {
+        static const char *KIND[3] = { "Government, 2-year", "Government, 10-year", "Corporate high-yield" };
+        int k = a->sector - SEC_B_GOV2; if (k < 0 || k > 2) k = 0;
+        gfx_text(0, 14, KIND[k], C_FG, -1);
+        gfx_textf(0, 15, C_FG, -1, "Yield %.2f%%", bond_yield(a) * 100);
+        gfx_textf(0, 16, C_FG, -1, "Duration %.1f yrs", bond_duration(a));
+        gfx_textf(0, 17, C_FG, -1, "Policy rate %.2f%%", G.m.rate * 100);
+        gfx_textf(0, 18, G.m.y10 < G.m.y2 ? C_DN : C_FG, -1, "Curve 10y-2y %+.2f%%", (G.m.y10 - G.m.y2) * 100);
+        gfx_text(0, 19, "Pays interest monthly", C_DIM, -1);
+        gfx_textf(0, 20, C_DIM, -1, "Rates up = price down");
+    } else if (!a->crypto) {
         double cap = (double)a->price * a->shares * 1e6;
         float ttm = a->last_eps * 4;
         fmt_money(b1, cap);
@@ -240,7 +251,7 @@ void scr_asset(void) {
         gfx_textf(0, 17, C_FG, -1, "Adoption gr %+.0f%%", a->growth * 100);
         gfx_textf(0, 18, C_FG, -1, "Cycle %s %+.2f", G.m.c_bull ? "bull" : "bear", G.m.c_sent);
         gfx_textf(0, 20, C_DIM, -1, "Beta %.2f  Vol %.0f%%", a->beta, a->vol * 100);
-        if (a->stable) gfx_text(0, 19, "Pegged to $1.00", C_DIM, -1);
+        if (a->stable) { if (a->peg < -0.005f) gfx_textf(0, 19, C_DN, -1, "DEPEGGED %+.1f%%", a->peg * 100); else gfx_text(0, 19, "Pegged to $1.00", C_DIM, -1); }
     }
     if (G.reveal) { fmt_price(b1, a->fair); gfx_textf(0, 21, C_MAG, -1, "Fair %s (revealed)", b1); }
     book_side(27, 13, ai, 1);
@@ -269,7 +280,7 @@ int key_asset(int k) {
     if (k == 'g' || k == 'G') { U.screen = SCR_CHART; U.ch_cursor = 0; return 1; }
     if (k == 'o' || k == 'O') {
         if (!CFG.f_options) { ui_msg(C_DIM, "Options are off in Settings"); return 1; }
-        if (G.a[U.cur].crypto) { ui_msg(C_DIM, "Options trade on stocks only"); return 1; }
+        if (!is_stock(&G.a[U.cur])) { ui_msg(C_DIM, "Options trade on stocks only"); return 1; }
         U.screen = SCR_OPTIONS; U.op_row = 3; U.op_qty = 1; U.op_typed = 0; return 1;
     }
     if (k == '[') { if (U.range > 0) U.range--; return 1; }
@@ -656,6 +667,7 @@ void scr_macro(void) {
         gfx_text(26, 5, "Crypto", C_DIM, -1); bar(33, 5, 18, m->c_sent, m->c_sent >= 0 ? C_CYAN : C_MAG);
         gfx_textf(26, 6, C_DIM, -1, "%s cycle, %d days", m->c_bull ? "bull" : "bear", m->c_left);
     }
+    gfx_textf(0, 6, m->inverted ? C_DN : C_DIM, -1, "2Y %.2f 10Y %.2f%s", m->y2 * 100, m->y10 * 100, m->inverted ? " INV" : "");
 
     gfx_rows(7, 1, C_PANEL);
     gfx_text(0, 7, " SECTOR       20D%   DAY%   CYCLICAL", C_DIM, C_PANEL);
@@ -665,7 +677,7 @@ void scr_macro(void) {
         float r20 = 0, rd = 0, cy = 0; int n = 0;
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
-            if (a->stable) continue;
+            if (a->stable || a->bond) continue;
             if (s < NUM_STOCK_SECTORS ? a->sector != s : !a->crypto) continue;
             r20 += ret_days(a, 20); rd += a->price / a->prev_close - 1; cy += a->cyc; n++;
         }

@@ -21,6 +21,7 @@ static float zret(const Asset *a, int days) {
 
 static bool in_universe(const Account *b, const Asset *a) {
     if (a->stable || a->delisted) return false;
+    if (a->bond) return (b->strat == ST_INCOME || b->strat == ST_MACRO) && b->uni != UNI_CRYPTO;
     if (b->uni == UNI_STOCKS) return !a->crypto;
     if (b->uni == UNI_CRYPTO) return a->crypto;
     return true;
@@ -35,6 +36,11 @@ static const float PHASE_DIR[NUM_PHASES] = { 0.5f, -0.3f, -1.0f, 0.4f, 1.0f };
 
 static float signal(const Account *b, int i) {
     const Asset *a = &G.a[i];
+    if (a->bond) {
+        if (b->strat == ST_INCOME) return clampf((bond_yield(a) - 0.03f) * 30.0f, 0, 1);
+        float d = PHASE_DIR[G.m.phase];
+        return clampf(a->sector == SEC_B_HY ? d * 0.5f : -d * 0.6f + 0.2f, -1, 1);
+    }
     switch (b->strat) {
         case ST_VALUE: {
             float est = a->fair * expf(0.15f * noise_for(b, i));

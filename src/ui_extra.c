@@ -41,7 +41,7 @@ static const SItem SITEMS[] = {
     ONF("Options trading", f_options), ONF("Crypto", f_crypto), ONF("Short selling & margin", f_short),
     ONF("Stop, trailing & TWAP orders", f_advorders), ONF("IPOs", f_ipo), ONF("Bankruptcies", f_bankrupt),
     ONF("Takeovers", f_takeover), ONF("Surprise news events", f_news), ONF("Earnings & dividends", f_earnings),
-    ONF("AI broker leaderboard", f_leaders), ONF("Stock splits", f_splits),
+    ONF("AI broker leaderboard", f_leaders), ONF("Stock splits", f_splits), ONF("Bonds", f_bonds),
     HEAD("RULES"),
     LST("Trading fees", fees, L_FEES), LST("Market volatility", volatility, L_VOL),
     HEAD("NEW GAMES"),
@@ -411,7 +411,7 @@ void scr_options(void) {
     gfx_text(8, 2, a->tk, C_HI, -1);
     fmt_price(b1, a->price);
     gfx_textf(14, 2, C_FG, -1, "%s  vol %.0f%%", b1, a->vol * 100);
-    if (a->crypto || a->delisted) { gfx_text(0, 4, "Options trade on listed stocks only.", C_DIM, -1); return; }
+    if (!is_stock(a) || a->delisted) { gfx_text(0, 4, "Options trade on listed stocks only.", C_DIM, -1); return; }
     int exp = opt_expiry(U.op_exp);
     int left = exp - G.day;
     char ed[20]; fmt_date(ed, exp, -1);
@@ -470,7 +470,7 @@ void scr_options(void) {
 int key_options(int k) {
     const Asset *a = &G.a[U.cur];
     if (k == K_ESC || k == 'o' || k == 'O') { U.screen = SCR_ASSET; return 1; }
-    if (a->crypto || a->delisted) return 0;
+    if (!is_stock(a) || a->delisted) return 0;
     if (k == K_UP) { if (U.op_row > 0) U.op_row--; return 1; }
     if (k == K_DOWN) { if (U.op_row < OPT_ROWS - 1) U.op_row++; return 1; }
     if (k == K_LEFT) { U.op_put = 0; return 1; }

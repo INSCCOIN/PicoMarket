@@ -103,7 +103,7 @@ static int run_script(const char *fn) {
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
-        else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d msg '%s'\n", G.nstocks, G.nassets - G.nstocks, G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), U.msg);
+        else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), U.msg);
     }
     fclose(f);
     return 0;
@@ -154,6 +154,7 @@ static void new_world(uint32_t seed, int nb) {
     world_new(&o);
 }
 
+int stats_main(int days);
 static int selftest(void) {
     printf("PicoMarket self-test, Game struct = %zu bytes\n", sizeof(Game));
     settings_defaults(); settings_apply();    /* whatever settings.config says */
@@ -283,6 +284,24 @@ static int selftest(void) {
         if (i % 4 == 0) printf("  %-5s %10.4f %10.4f   %5.2f      %5.2f\n", x->tk, x->price, x->fair, x->vol, sd);
     }
     CHECK(bad <= G.nassets / 6, "realized volatility near targets (%d outliers)", bad);
+    {   /* bonds, the yield curve and coin events over a long run */
+        new_world(11, 16);
+        int g10 = G.nassets - G.nbonds + 1, inv = 0, unl = 0;
+        float lo = 1e9f, hi = 0, s0 = 0;
+        for (int i = G.nstocks; i < G.nassets - G.nbonds; i++) s0 += G.a[i].supply;
+        for (int d = 0; d < 1500; d++) {
+            for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick();
+            float px = G.a[g10].price; if (px < lo) lo = px; if (px > hi) hi = px;
+            if (G.m.inverted) inv++;
+        }
+        float s1 = 0; for (int i = G.nstocks; i < G.nassets - G.nbonds; i++) s1 += G.a[i].supply;
+        unl = s1 != s0;
+        CHECK(G.nbonds == 3 && G.a[g10].bond && !strcmp(G.a[g10].tk, "GOV10"), "three bond funds listed");
+        CHECK(lo > 60 && hi < 140 && hi > lo * 1.03f, "10-year bond moves with yields (%.1f..%.1f)", lo, hi);
+        CHECK(inv > 0 && inv < 1200, "yield curve inverts sometimes (%d of 1500 days)", inv);
+        CHECK(unl, "coin supply changes from unlocks, halvings and burns");
+        char e[64]; CHECK(!opt_buy(g10, 1, 100, 30, 1, e, sizeof e), "options refuse bonds");
+    }
     printf("  stock index %.1f, crypto index %.1f, phase %s, rate %.2f%%\n",
            G.idx_hist[(G.hist_pos - 1 + HIST) % HIST], G.cidx_hist[(G.hist_pos - 1 + HIST) % HIST], phase_name(G.m.phase), G.m.rate * 100);
     int active = 0; for (int w = 1; w <= G.nbrokers; w++) if (G.acc[w].trades) active++;
@@ -392,7 +411,7 @@ static int selftest(void) {
     /* the biggest world */
     NewGameOpts big = { 77, 100000, MAX_STOCKS, MAX_COINS, MAX_BROKERS };
     world_new(&big);
-    CHECK(G.nstocks == MAX_STOCKS && G.nassets == MAX_ASSETS && G.nbrokers == MAX_BROKERS, "max world: %d stocks, %d coins, %d brokers", G.nstocks, G.nassets - G.nstocks, G.nbrokers);
+    CHECK(G.nstocks == MAX_STOCKS && G.nassets == MAX_ASSETS && G.nbrokers == MAX_BROKERS, "max world: %d stocks, %d coins, %d brokers", G.nstocks, n_coins(), G.nbrokers);
     int dup = 0;
     for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].tk, G.a[j].tk)) dup++;
     CHECK(!dup, "all %d tickers unique", G.nassets);
@@ -419,7 +438,7 @@ static int selftest(void) {
             }
             ok = ok && nonstable > 0 && isfinite(equity_of(0));
             CHECK(ok && save_game(7) > 0 && load_game(7) == 1, "%d stocks, %d coins asked: %d stocks, %d coins, 300 days, saves and loads",
-                  sizes[z][0], sizes[z][1], G.nstocks, G.nassets - G.nstocks);
+                  sizes[z][0], sizes[z][1], G.nstocks, n_coins());
         }
         delete_save(7);
     }
@@ -591,6 +610,7 @@ int main(int argc, char **argv) {
     if (getenv("PICOMARKET_NOSD")) no_sd = 1;
     settings_load();
     settings_apply();
+    if (argc > 2 && !strcmp(argv[1], "--stats")) return stats_main(atoi(argv[2]));
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
     if (argc > 2 && !strcmp(argv[1], "--script")) return run_script(argv[2]);
     if (argc > 2 && !strcmp(argv[1], "--bench")) {
@@ -603,4 +623,77 @@ int main(int argc, char **argv) {
     }
     printf("usage: %s --selftest | --script FILE | --bench DAYS [--seed N]\n", argv[0]);
     return 1;
+}
+
+/* --stats DAYS: how the market behaves, for tuning (not a test) */
+int stats_main(int days) {
+    NewGameOpts o = { 3, 100000, 40, 16, 24 };
+    world_new(&o);
+    static float r[MAX_ASSETS][3000];
+    int inv_days = 0, inv_before_contr = 0, phase_prev = G.m.phase, last_inv = -9999;
+    int depeg = 0, unlocks = 0, halv = 0, burns = 0;
+    float y2min = 1, y2max = 0, y10min = 1, y10max = 0, hymin = 1, hymax = 0;
+    if (days > 3000) days = 3000;
+    for (int d = 0; d < days; d++) {
+        float p0[MAX_ASSETS]; for (int i = 0; i < G.nassets; i++) p0[i] = G.a[i].delisted ? 0 : G.a[i].price * (float)G.a[i].split_factor;
+        int nh = G.news_head;
+        for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick();
+        for (int i = 0; i < G.nassets; i++) r[i][d] = (p0[i] > 0 && G.a[i].price > 0 && !G.a[i].delisted) ? logf(G.a[i].price * (float)G.a[i].split_factor / p0[i]) : 0;
+        for (int k = nh; k != G.news_head; k = (k + 1) % MAX_NEWS) {
+            const char *t = G.news[k].text;
+            if (strstr(t, "peg to") || strstr(t, "BREAKS")) depeg++;
+            if (strstr(t, "token unlock")) unlocks++;
+            if (strstr(t, "halving")) halv++;
+            if (strstr(t, "burns")) burns++;
+        }
+        if (G.m.inverted) { inv_days++; last_inv = d; }
+        if (G.m.phase == PH_CONTRACTION && phase_prev != PH_CONTRACTION && d - last_inv < 250) inv_before_contr++;
+        phase_prev = G.m.phase;
+        y2min = fminf(y2min, G.m.y2); y2max = fmaxf(y2max, G.m.y2);
+        y10min = fminf(y10min, G.m.y10); y10max = fmaxf(y10max, G.m.y10);
+        hymin = fminf(hymin, G.m.hy); hymax = fmaxf(hymax, G.m.hy);
+        if (d % 250 == 0) printf("day %4d %-12s rate %.2f%% 2y %.2f%% 10y %.2f%% hy %.2f%% hm %.2f | GOV2 %.2f GOV10 %.2f HYLD %.2f PUSD %.3f\n", d,
+            phase_name(G.m.phase), G.m.rate * 100, G.m.y2 * 100, G.m.y10 * 100, G.m.hy * 100, G.m.hm,
+            G.a[G.nassets - 3].price, G.a[G.nassets - 2].price, G.a[G.nassets - 1].price, G.a[G.nstocks].price);
+    }
+    printf("yields: 2y %.2f..%.2f  10y %.2f..%.2f  hy %.2f..%.2f; inverted %d of %d days; contractions after an inversion: %d\n",
+           y2min * 100, y2max * 100, y10min * 100, y10max * 100, hymin * 100, hymax * 100, inv_days, days, inv_before_contr);
+    printf("crypto: %d depegs, %d unlocks, %d halvings, %d burns\n", depeg, unlocks, halv, burns);
+    /* stylised facts over stocks */
+    double ac1 = 0, ac2 = 0, kurt = 0, same = 0, diff = 0; int na = 0, ns = 0, nd = 0;
+    for (int i = 0; i < G.nstocks; i++) {
+        double m = 0, v = 0, c1 = 0, c2 = 0, k4 = 0;
+        for (int d = 0; d < days; d++) m += r[i][d];
+        m /= days;
+        for (int d = 0; d < days; d++) { double x = r[i][d] - m; v += x * x; k4 += x * x * x * x; }
+        v /= days; k4 /= days;
+        double v2m = v, v2v = 0;
+        for (int d = 1; d < days; d++) {
+            double x = r[i][d] - m, y = r[i][d - 1] - m;
+            c1 += x * y;
+            c2 += (x * x - v2m) * (y * y - v2m);
+        }
+        for (int d = 0; d < days; d++) { double x = r[i][d] - m; v2v += (x * x - v2m) * (x * x - v2m); }
+        ac1 += c1 / days / v; ac2 += c2 / v2v; kurt += k4 / (v * v); na++;
+        for (int j = i + 1; j < G.nstocks; j++) {
+            double sxy = 0, sxx = 0, syy = 0;
+            for (int d = 0; d < days; d++) { sxy += r[i][d] * r[j][d]; sxx += r[i][d] * r[i][d]; syy += r[j][d] * r[j][d]; }
+            double c = sxy / sqrt(sxx * syy);
+            if (G.a[i].sector == G.a[j].sector) { same += c; ns++; } else { diff += c; nd++; }
+        }
+    }
+    printf("stocks: return autocorr %.3f, squared-return autocorr %.3f (streaks), kurtosis %.1f (3 = normal)\n", ac1 / na, ac2 / na, kurt / na);
+    printf("correlation: same sector %.2f, different sectors %.2f\n", same / ns, diff / nd);
+    /* the market as a whole: equal-weight average of stock returns */
+    {
+        static double ix[3000]; double m = 0, v = 0, k4 = 0, c2 = 0, vv = 0;
+        for (int d = 0; d < days; d++) { ix[d] = 0; for (int i = 0; i < G.nstocks; i++) ix[d] += r[i][d]; ix[d] /= G.nstocks; m += ix[d]; }
+        m /= days;
+        for (int d = 0; d < days; d++) { double x = ix[d] - m; v += x * x; k4 += x * x * x * x; }
+        v /= days; k4 /= days;
+        for (int d = 0; d < days; d++) { double x = ix[d] - m; vv += (x * x - v) * (x * x - v); }
+        for (int d = 1; d < days; d++) { double x = ix[d] - m, y = ix[d - 1] - m; c2 += (x * x - v) * (y * y - v); }
+        printf("market: annual vol %.1f%%, kurtosis %.1f, squared-return autocorr %.3f\n", sqrt(v * DAYS_PER_YEAR) * 100, k4 / (v * v), c2 / vv);
+    }
+    return 0;
 }
