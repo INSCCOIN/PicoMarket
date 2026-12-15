@@ -79,6 +79,13 @@ To flash it:
 2. Copy `build/picomarket.uf2` onto the drive that appears. A prebuilt copy
    is in `dist/picomarket.uf2`.
 
+If the screen stays black, flash `dist/picomarket_diag.uf2` first. This
+hardware check:
+
+1. Blinks the Pico's LED.
+2. Fills the screen red, green, blue and then white.
+3. Shows the code of each key you press.
+
 The display (SPI1, GP10–15), keyboard (I2C1 at 0x1F, GP6/7) and pinout
 follow ClockworkPi's published PicoCalc examples. If your panel shows
 glitches, rebuild with a lower SPI clock, for example

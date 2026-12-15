@@ -10,6 +10,7 @@
 #include "hardware/i2c.h"
 #include "hardware/flash.h"
 #include "hardware/sync.h"
+#include "hardware/clocks.h"
 #include "../../src/ui.h"
 
 /* ---------------- LCD ---------------- */
@@ -21,7 +22,7 @@
 #define LCD_DC    14
 #define LCD_RST   15
 #ifndef LCD_SPI_HZ
-#define LCD_SPI_HZ 25000000
+#define LCD_SPI_HZ 20000000   /* ClockworkPi's example ends up near 22 MHz */
 #endif
 
 static void lcd_cmd(uint8_t c) {
@@ -29,18 +30,27 @@ static void lcd_cmd(uint8_t c) {
     spi_write_blocking(LCD_SPI, &c, 1);
     gpio_put(LCD_CS, 1);
 }
-static void lcd_data(const uint8_t *d, size_t n) {
+static inline void lcd_data(const uint8_t *d, size_t n) {
     gpio_put(LCD_DC, 1); gpio_put(LCD_CS, 0);
     spi_write_blocking(LCD_SPI, d, n);
     gpio_put(LCD_CS, 1);
 }
-static void lcd_cmdv(uint8_t c, const uint8_t *d, size_t n) { lcd_cmd(c); if (n) lcd_data(d, n); }
+/* command + parameters in one chip-select, as ClockworkPi's driver does */
+static void lcd_cmdv(uint8_t c, const uint8_t *d, size_t n) {
+    gpio_put(LCD_CS, 0);
+    gpio_put(LCD_DC, 0);
+    spi_write_blocking(LCD_SPI, &c, 1);
+    gpio_put(LCD_DC, 1);
+    if (n) spi_write_blocking(LCD_SPI, d, n);
+    gpio_put(LCD_CS, 1);
+}
 
 static void lcd_init(void) {
     spi_init(LCD_SPI, LCD_SPI_HZ);
     gpio_set_function(LCD_SCK, GPIO_FUNC_SPI);
     gpio_set_function(LCD_MOSI, GPIO_FUNC_SPI);
     gpio_set_function(LCD_MISO, GPIO_FUNC_SPI);
+    gpio_set_input_hysteresis_enabled(LCD_MISO, true);
     gpio_init(LCD_CS); gpio_set_dir(LCD_CS, GPIO_OUT); gpio_put(LCD_CS, 1);
     gpio_init(LCD_DC); gpio_set_dir(LCD_DC, GPIO_OUT);
     gpio_init(LCD_RST); gpio_set_dir(LCD_RST, GPIO_OUT);
@@ -79,8 +89,11 @@ static void lcd_window(int y0) {
     uint8_t ra[4] = { y0 >> 8, y0 & 0xFF, (SCR_H - 1) >> 8, (SCR_H - 1) & 0xFF };
     lcd_cmdv(0x2A, ca, 4);
     lcd_cmdv(0x2B, ra, 4);
-    lcd_cmd(0x2C);
-    gpio_put(LCD_DC, 1); gpio_put(LCD_CS, 0);   /* stay selected while rows stream */
+    /* RAM write: keep chip-select low while the rows stream */
+    uint8_t c = 0x2C;
+    gpio_put(LCD_CS, 0); gpio_put(LCD_DC, 0);
+    spi_write_blocking(LCD_SPI, &c, 1);
+    gpio_put(LCD_DC, 1);
     win_next = y0;
 }
 
@@ -202,14 +215,65 @@ int plat_store_read(int slot, void *data, uint32_t len) {
 }
 
 /* ---------------- main ---------------- */
+static void led_init(void) {
+#ifdef PICO_DEFAULT_LED_PIN
+    gpio_init(PICO_DEFAULT_LED_PIN); gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);
+#endif
+}
+static void led(int on) {
+#ifdef PICO_DEFAULT_LED_PIN
+    gpio_put(PICO_DEFAULT_LED_PIN, on);
+#endif
+}
+
+#ifdef PICOMARKET_DIAG
+/* Hardware check: LED blinks, screen cycles colours, then shows key codes. */
 int main(void) {
+    set_sys_clock_khz(133000, true);
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
     }
-    lcd_init();
+    led_init();
+    for (int i = 0; i < 3; i++) { led(1); sleep_ms(150); led(0); sleep_ms(150); }
     kbd_init();
+    lcd_init();
+    static const int cols[] = { C_DN, C_UP, C_BAR, C_FG };
+    for (int i = 0; i < 4; i++) {
+        led(i & 1);
+        gfx_clear(cols[i]);
+        gfx_flush(1);
+        sleep_ms(700);
+    }
+    gfx_clear(C_BG);
+    gfx_text(1, 1, "PicoMarket hardware check", C_HI, -1);
+    gfx_text(1, 3, "Screen OK. Press keys:", C_FG, -1);
+    gfx_flush(1);
+    int row = 5, n = 0;
+    for (;;) {
+        int k = plat_key();
+        if (k >= 0) {
+            gfx_textf(1 + (n % 4) * 13, row, C_UP, -1, "0x%02X %c", k, k >= 32 && k < 127 ? k : ' ');
+            if (++n % 4 == 0 && ++row > 24) { row = 5; gfx_rows(5, 20, C_BG); }
+            gfx_textf(1, 25, C_DIM, C_BG, "battery %d%%   keys %d", plat_battery(), n);
+            gfx_flush(0);
+        }
+        led((plat_ms() / 500) & 1);
+        sleep_ms(2);
+    }
+}
+#else
+int main(void) {
+    set_sys_clock_khz(133000, true);
+    for (int i = 0; i < 16; i++) {
+        pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
+    }
+    led_init();
+    led(1);                     /* LED on = firmware is running */
+    kbd_init();
+    lcd_init();
     ui_init();
     gfx_clear(C_BG);
     gfx_flush(1);
     for (;;) ui_frame();
 }
+#endif
