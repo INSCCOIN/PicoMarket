@@ -7,9 +7,36 @@
 
 UI U;
 
-static const uint32_t SPEED_MS[] = { 2000, 1000, 500, 250, 100, 0 };
-static const char *SPEED_TXT[] = { "x1", "x2", "x4", "x8", "x20", "MAX" };
-#define NSPEED 6
+/* x1 = one game hour every 2 real seconds; the last step (MAX) runs flat out */
+const char *const SPEED_TXT[NSPEED] = { "x0.25", "x0.5", "x1", "x1.5", "x2", "x3", "x4", "x6", "x8",
+                                        "x12", "x16", "x20", "x30", "x50", "x100", "MAX" };
+static const uint16_t SPEED_X100[NSPEED] = { 25, 50, 100, 150, 200, 300, 400, 600, 800,
+                                             1200, 1600, 2000, 3000, 5000, 10000, 0 };
+
+/* real milliseconds per game hour; U.custom_ms overrides the ladder (speed 3s, speed x7) */
+uint32_t speed_ms(void) {
+    if (U.custom_ms) return U.custom_ms;
+    return SPEED_X100[U.speed] ? 200000u / SPEED_X100[U.speed] : 0;
+}
+
+void speed_label(char *o) {
+    if (!U.custom_ms) { strcpy(o, SPEED_TXT[U.speed]); return; }
+    if (U.custom_ms >= 1000) sprintf(o, "%.1fs/h", U.custom_ms / 1000.0);
+    else sprintf(o, "x%.3g", floor(2000.0 / U.custom_ms * 20 + 0.5) / 20);
+}
+
+/* run game hours while paused, stopping early on an alert or stop that asks to pause */
+static void handle_events(void);
+void step_hours(int hours) {
+    if (hours > HOURS_PER_DAY) cpu_boost();
+    for (int i = 0; i < hours; i++) {
+        sim_tick();
+        int stop = (EV.flags & EV_PAUSE) && CFG.autopause;
+        handle_events();
+        if (stop) { char m[sizeof U.msg]; strcpy(m, U.msg); if (i + 1 < hours) ui_msg(C_ORANGE, "%s (stopped after %dh)", m, i + 1); break; }
+    }
+    U.running = 0;
+}
 
 void ui_msg(int col, const char *fmt, ...) {
     va_list ap; va_start(ap, fmt);
@@ -213,7 +240,7 @@ void draw_header(void) {
     char txt[NI][28]; int col[NI]; int n = 0, used = 0;
     double eq = equity_of(0);
     if (CFG.hdr_date && CFG.date_fmt != DATE_HIDDEN) { fmt_date(txt[n], G.day, G.hour); col[n++] = C_FG; }
-    if (CFG.hdr_speed) { strcpy(txt[n], U.running ? SPEED_TXT[U.speed] : "PAUSE"); col[n++] = U.running ? C_UP : C_ORANGE; }
+    if (CFG.hdr_speed) { if (U.running) speed_label(txt[n]); else strcpy(txt[n], "PAUSE"); col[n++] = U.running ? C_UP : C_ORANGE; }
     if (CFG.hdr_cash) { char m[24]; fmt_money(m, G.acc[0].cash); no_cents(m); snprintf(txt[n], 28, "C:%s", m); col[n++] = C_LIGHT; }
     if (CFG.hdr_equity) { fmt_money(txt[n], eq); no_cents(txt[n]); col[n++] = C_FG; }
     if (CFG.hdr_daypl) {
@@ -301,7 +328,7 @@ void ui_init(void) {
     settings_load();
     settings_apply();
     U.screen = SCR_MENU;
-    U.speed = CFG.speed;
+    U.speed = CFG.speed; U.custom_ms = 0;
     U.ch_range = 2; U.ch_ma = 1; U.op_qty = 1;
     U.confirm_slot = -1;
     U.range = 1;
@@ -357,7 +384,7 @@ static void cpu_govern(void) {
     if (CFG.cpu_dynamic) {
         int in_game = U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS;
         uint32_t now = plat_ms();
-        if (in_game && U.running && U.speed >= 3) boost_until = now + 2000;
+        if (in_game && U.running && speed_ms() <= 250) boost_until = now + 2000;
         int base = sel < 150 ? sel : 150;
         want = (int32_t)(boost_until - now) > 0 ? sel : base;
     }
@@ -428,12 +455,14 @@ void features_changed(void) {
 static int global_key(int k) {
     if (k == ' ') {
         U.running = !U.running;
-        U.next_tick = plat_ms() + SPEED_MS[U.speed];
+        U.next_tick = plat_ms() + speed_ms();
         return 1;
     }
-    if (k == '+' || k == '=') { if (U.speed < NSPEED - 1) U.speed++; U.running = 1; return 1; }
-    if (k == '-' || k == '_') { if (U.speed > 0) U.speed--; return 1; }
-    if (k == '.' && !U.running) { sim_tick(); return 1; }
+    if (k == '+' || k == '=') { if (U.custom_ms) U.custom_ms = 0; else if (U.speed < NSPEED - 1) U.speed++; U.running = 1; return 1; }
+    if (k == '-' || k == '_') { if (U.custom_ms) U.custom_ms = 0; else if (U.speed > 0) U.speed--; return 1; }
+    if (k == '.' && !U.running) { step_hours(1); return 1; }
+    if (k == K_F2) { U.running = 0; step_hours(HOURS_PER_DAY); return 1; }
+    if (k == K_F3) { U.running = 0; step_hours(HOURS_PER_DAY * 5); return 1; }
     if (k == ':' || k == '/' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
     if (k == K_F5) {
         if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 1; }
@@ -506,9 +535,11 @@ void ui_frame(void) {
     uint32_t now = plat_ms();
     int in_game = U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS;
     if (in_game && U.running && !U.t_on) {
-        uint32_t iv = SPEED_MS[U.speed];
+        uint32_t iv = speed_ms();
         if ((int32_t)(now - U.next_tick) >= 0) {
-            int n = iv ? 1 : 4;          /* MAX runs a few hours per frame */
+            /* MAX runs a few hours per frame; fast speeds catch up on hours they owe */
+            int n = iv ? 1 + (int)((now - U.next_tick) / iv) : 4;
+            if (n > 4) n = 4;
             for (int i = 0; i < n && U.running; i++) {
                 int day = G.day;
                 sim_tick();

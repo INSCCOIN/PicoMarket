@@ -40,6 +40,7 @@ typedef struct {
     int explain;
     int cpu_speed;                /* index into CPU_MHZ */
     int cpu_dynamic;
+    int mview;                    /* market list: 0 compact, 1 prices, 2 value, 3 big text */
     int font;                     /* 0 Spleen, 1 Tamzen, 2 Gohu, 3 Crisp */              /* run at 150 MHz, boost to cpu_speed when busy */                  /* news says why markets moved */                /* chart colours: 0 standard, 1 hollow up candles, 2 colour-blind */              /* dollars, used when start_cash is Custom */
     /* look */
     int short_nums, money_dec, price_dec, date_fmt, accent;

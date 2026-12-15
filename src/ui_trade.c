@@ -858,10 +858,37 @@ void run_command(const char *line_in) {
         else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or no SD card", slot_file(s));
     }
     else if (eq(c, "speed")) {
-        int s = ntok > 1 ? atoi(tok[1]) : 2;
-        if (s < 1) s = 1;
-        if (s > 6) s = 6;
-        U.speed = s - 1; U.running = 1;
+        /* speed x1.5 | speed 3s (real seconds per game hour) | speed max | speed (list) */
+        const char *t = ntok > 1 ? tok[1] : "";
+        size_t L = strlen(t);
+        double v = atof(t[0] == 'x' || t[0] == 'X' ? t + 1 : t);
+        if (!L) { char b[16]; speed_label(b); ui_msg(C_DIM, "Speed %s. Try speed x1.5, speed 3s, speed max", b); }
+        else if (eq(t, "max")) { U.custom_ms = 0; U.speed = NSPEED - 1; U.running = 1; }
+        else if (L > 1 && (t[L - 1] == 's' || t[L - 1] == 'S') && v > 0) {
+            if (v < 0.02) v = 0.02;
+            if (v > 600) v = 600;
+            U.custom_ms = (uint32_t)(v * 1000 + 0.5); U.running = 1;
+        }
+        else if (v > 0) {
+            if (v < 0.05) v = 0.05;
+            if (v > 100) v = 100;
+            int hit = -1;
+            for (int i = 0; i < NSPEED - 1; i++) if (fabs(atof(SPEED_TXT[i] + 1) - v) < 1e-6) hit = i;
+            if (hit >= 0) { U.speed = hit; U.custom_ms = 0; }
+            else U.custom_ms = (uint32_t)(2000 / v + 0.5);
+            U.running = 1;
+        }
+        else ui_msg(C_DN, "speed x1.5, speed 3s or speed max");
+    }
+    else if (eq(c, "step")) {
+        /* step 6 | step 6h | step 2d | step 1w   (trading hours; a day is 7, a week 5 days) */
+        const char *t = ntok > 1 ? tok[1] : "1";
+        int v = atoi(t); size_t L = strlen(t);
+        char u = L ? t[L - 1] : 'h';
+        if (v <= 0) v = 1;
+        int h = u == 'd' || u == 'D' ? v * HOURS_PER_DAY : u == 'w' || u == 'W' ? v * 5 * HOURS_PER_DAY : v;
+        if (h > HOURS_PER_DAY * DAYS_PER_YEAR) h = HOURS_PER_DAY * DAYS_PER_YEAR;
+        U.running = 0; step_hours(h);
     }
     else if (eq(c, "new")) {
         NewGameOpts o = U.ng;

@@ -4,7 +4,6 @@
 #include <math.h>
 #include "ui.h"
 
-static const char *SPEEDS[] = { "x1", "x2", "x4", "x8", "x20", "MAX" };
 
 /* ================= settings ================= */
 /* Every row is data: a heading, a choice (cycled with Left/Right) or an action. */
@@ -26,6 +25,7 @@ static const char *const L_VOL[] = { "Calm", "Normal", "Chaotic" };
 static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000", "Custom" };
 static const char *const L_DRIP[] = { "Off", "Stocks", "Bond funds", "Everything" };
 static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-blind" };
+static const char *const L_MVIEW[] = { "Compact", "Prices", "Value", "Big text" };
 static const char *const L_CPU[] = { "125 MHz", "150 MHz (stock)", "200 MHz", "250 MHz", "276 MHz", "300 MHz" };
 static const char *const L_FONT[] = { "Spleen", "Tamzen", "Gohu", "Crisp" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
@@ -64,7 +64,7 @@ static const SItem SITEMS[] = {
     LST("  Write to the card", csv_every, L_CSV),
     HEAD("LOOK"),
     FN("Colour theme", theme, NUM_THEMES, theme_name), FN("Accent colour", accent, NUM_ACCENTS, accent_name),
-    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), LST("Font", font, L_FONT), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
+    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), LST("Font", font, L_FONT), LST("Market list view", mview, L_MVIEW), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
     LST("Tab bar", tabs_bottom, L_TABS), LST("Panels", boxed, L_PANELS),
     HEAD("NUMBERS & DATES"),
     FN("Currency", currency, NUM_CURRENCIES, currency_name), LST("Big numbers", short_nums, L_NUMS),
@@ -79,7 +79,7 @@ static const SItem SITEMS[] = {
     ONF("News on your holdings", s_news), ONF("Closing bell", s_bell), ONF("Bankruptcies", s_bankrupt),
     ONF("End-of-week tick", s_week), ONF("End-of-month tick", s_month), ONF("End-of-year tick", s_year),
     HEAD("CONTROLS"),
-    LST("Clock speed at start", speed, SPEEDS), ONF("Pause on alerts & stops", autopause),
+    { V_LIST, "Clock speed at start", &CFG.speed, SPEED_TXT, NSPEED, 0, 0, 0, 0, 0 }, ONF("Pause on alerts & stops", autopause),
     LST("Arrow key repeat", key_repeat, L_REP),
     HEAD("SD CARD"),
     ACT("SD card & save files...", A_SDCARD), ACT("Restore defaults", A_DEFAULTS), ACT("Save settings & back", A_BACK),

@@ -73,7 +73,7 @@ static int keyname(const char *s) {
     static const struct { const char *n; int k; } T[] = {
         {"up",K_UP},{"down",K_DOWN},{"left",K_LEFT},{"right",K_RIGHT},{"enter",K_ENTER},{"esc",K_ESC},
         {"bs",K_BS},{"tab",K_TAB},{"del",K_DEL},{"pgup",K_PGUP},{"pgdn",K_PGDN},{"space",' '},
-        {"f1",K_F1},{"f5",K_F5},{"home",K_HOME},{"end",K_END} };
+        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f5",K_F5},{"home",K_HOME},{"end",K_END} };
     for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (!strcmp(s, T[i].n)) return T[i].k;
     return (unsigned char)s[0];
 }

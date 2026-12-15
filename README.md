@@ -74,7 +74,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   less), and the screen, SD card and keyboard buses keep their usual
   speeds. **Dynamic CPU speed** runs at 150 MHz most of the time and
   boosts to the chosen speed only when it's needed: while the clock runs
-  at x8, x20 or MAX, and for a few seconds around saves, loads and new
+  at x8 or faster, and for a few seconds around saves, loads and new
   worlds. Speeds above 150 MHz are overclocking: they run warmer and use
   the battery faster. If a speed is unstable on your board, set
   `cpu_mhz=150` in `settings.config` on a PC. A dot at the right end of
@@ -136,8 +136,18 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   book), Portfolio, News, Log/tape, Orders, Brokers, Economy, Saves, Help.
 - **Command line.** Press `:`, then type something like
   `buy NOVA 100 @ 41.5 gtc sl 38 tp 50` or `sell NOVA all trail 8`.
-- **Real time with pause.** Choose from six speeds. The game pauses itself
+- **Real time with pause.** Sixteen speeds from x0.25 to x100, then MAX.
+  x1 is one game hour every 2 real seconds. For any other rate, type
+  `speed x7` or `speed 3s` (3 real seconds per game hour). While paused,
+  `.` steps 1 hour, `F2` 1 trading day and `F3` 1 trading week. You can
+  also type `step 6h`, `step 2d` or `step 1w`. The clock and steps stop
   when a stop fires, an alert triggers or you get a margin call.
+- **Market list views.** `V` on the Market screen switches between four
+  views, also settable in Settings > Look:
+  - **Compact:** price, day %, 20-day %, volume, position, sparkline.
+  - **Prices:** open, high, low, bid and ask.
+  - **Value:** market cap, P/E, yield, 52-day low-high and your profit or loss.
+  - **Big text:** ticker, price and day % at double size.
 - **Saves on the SD card**, as readable text files (see below). There are
   eight slots plus an autosave.
 - **Settings** (main menu only), in sections you can jump between with
@@ -194,7 +204,9 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | Key | Action |
 |---|---|
 | `Space` | Pause or resume the clock |
-| `+` / `-` | Speed up or slow down. `.` steps one hour while paused |
+| `+` / `-` | Speed up or slow down (x0.25 … x100, MAX) |
+| `.` `F2` `F3` | While paused: step 1 hour, 1 trading day, 1 trading week |
+| `V` | On Market: compact, prices, value or big-text view |
 | `1`…`9`, `0` | Switch screens. `Esc` returns to Market |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |

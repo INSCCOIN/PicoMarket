@@ -7,6 +7,46 @@
 
 #define LIST_TOP 4
 #define LIST_ROWS 19
+#define BIG_ROWS 9     /* double-height rows in the big-text market view */
+
+/* compact numbers that fit an 8-wide column: 1.234  123.45  12345  1.23M */
+static void short_num(char *o, double v) {
+    double a = v < 0 ? -v : v;
+    if (a >= 1e9) sprintf(o, "%.2fB", v / 1e9);
+    else if (a >= 1e7) sprintf(o, "%.1fM", v / 1e6);
+    else if (a >= 1e5) sprintf(o, "%.0f", v);
+    else if (a >= 1e3) sprintf(o, "%.1f", v);
+    else if (a >= 1) sprintf(o, "%.2f", v);
+    else sprintf(o, "%.4f", v);
+}
+
+static void short_money(char *o, double v) {
+    if (v >= 1e12) sprintf(o, "$%.1fT", v / 1e12);
+    else if (v >= 1e9) sprintf(o, "$%.1fB", v / 1e9);
+    else if (v >= 1e6) sprintf(o, "$%.1fM", v / 1e6);
+    else if (v >= 1e3) sprintf(o, "$%.1fK", v / 1e3);
+    else sprintf(o, "$%.0f", v);
+}
+
+/* double-size text at a pixel position */
+static void big_text(int x, int y, const char *s, int fg) {
+    for (; *s; s++, x += 2 * CW) if (*s != ' ') gfx_char_scaled(x, y, *s, 2, fg);
+}
+
+/* low and high over the last d trading days, today included */
+static void range_days(const Asset *a, int d, float *lo, float *hi) {
+    int av = bars_available((int)(a - G.a));
+    if (d > av) d = av;
+    *lo = a->lo; *hi = a->hi;
+    if (a->price < *lo) *lo = a->price;
+    if (a->price > *hi) *hi = a->price;
+    for (int k = 1; k <= d; k++) {
+        int j = (G.hist_pos - k + HIST * 2) % HIST;
+        float l = bar_lo(a, j), h = bar_hi(a, j);
+        if (l < *lo) *lo = l;
+        if (h > *hi) *hi = h;
+    }
+}
 
 static int is_trade_key(int k, int *side) {
     switch (k) {
@@ -75,7 +115,7 @@ static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap
 void scr_market(void) {
     static int list[MAX_ASSETS];
     int n = visible_assets(list);
-    scroll_fix(&U.msel, &U.mscroll, n, LIST_ROWS);
+    scroll_fix(&U.msel, &U.mscroll, n, CFG.mview == 3 ? BIG_ROWS : LIST_ROWS);
     double si = G.idx_base > 0 ? 1000.0 * index_value(0) / G.idx_base : 0;
     gfx_textf(0, 2, C_HI, -1, "%s (%d)", FILTER_NAMES[U.filter], n);
     gfx_textf(16, 2, C_DIM, -1, "sort:%s%s", SORT_NAMES[U.sort], U.sort == SORT_LIST ? "" : U.sort_rev ? " lo-hi" : " hi-lo");
@@ -86,12 +126,14 @@ void scr_market(void) {
     gfx_rows(3, 1, C_PANEL);
     /* columns: every field keeps at least one blank column before the next */
     gfx_text(1, 3, "TICK", C_DIM, C_PANEL);
+    if (CFG.mview == 0) {
     gfx_text(10, 3, "PRICE", C_DIM, C_PANEL);
     gfx_text(19, 3, "DAY%", C_DIM, C_PANEL);
     gfx_text(27, 3, "20D%", C_DIM, C_PANEL);
     gfx_text(34, 3, "$VOL", C_DIM, C_PANEL);
     gfx_text(43, 3, "POS", C_DIM, C_PANEL);
-    for (int r = 0; r < LIST_ROWS && U.mscroll + r < n; r++) {
+    }
+    if (CFG.mview == 0) for (int r = 0; r < LIST_ROWS && U.mscroll + r < n; r++) {
         int i = list[U.mscroll + r];
         const Asset *a = &G.a[i];
         int row = LIST_TOP + r;
@@ -120,6 +162,76 @@ void scr_market(void) {
         gfx_textf(39, row, pos < 0 ? C_DN : C_HI, bg, "%7s", ps);
         spark(48 * CW + 2, ROWY(row) + 2, 30, CH - 4, a);
     }
+    if (CFG.mview == 1) {           /* prices: today's open, high, low and the quotes */
+        static const char *H[5] = { "OPEN", "HIGH", "LOW", "BID", "ASK" };
+        for (int c = 0; c < 5; c++) gfx_text(10 + 9 * c, 3, H[c], C_DIM, C_PANEL);
+        for (int r = 0; r < LIST_ROWS && U.mscroll + r < n; r++) {
+            int i = list[U.mscroll + r]; const Asset *a = &G.a[i];
+            int row = LIST_TOP + r, sel = U.mscroll + r == U.msel, bg = sel ? C_SEL : -1;
+            if (sel) hl_row(row, C_SEL);
+            float v[5] = { a->open, a->hi, a->lo, bid_of(a), ask_of(a) };
+            gfx_text(1, row, a->tk, asset_color(a), bg);
+            for (int c = 0; c < 5; c++) {
+                char b[16]; short_num(b, v[c]);
+                int col = c < 3 ? (v[c] > a->prev_close ? C_UP : v[c] < a->prev_close ? C_DN : C_FG) : C_FG;
+                gfx_textf(6 + 9 * c, row, col, bg, "%8s", b);
+            }
+        }
+    }
+    if (CFG.mview == 2) {           /* value: size, valuation, income, range, your profit */
+        gfx_text(10, 3, "CAP", C_DIM, C_PANEL);
+        gfx_text(15, 3, "P/E", C_DIM, C_PANEL);
+        gfx_text(21, 3, "YLD", C_DIM, C_PANEL);
+        gfx_text(27, 3, "52D LOW-HIGH", C_DIM, C_PANEL);
+        gfx_text(47, 3, "P&L", C_DIM, C_PANEL);
+        for (int r = 0; r < LIST_ROWS && U.mscroll + r < n; r++) {
+            int i = list[U.mscroll + r]; const Asset *a = &G.a[i];
+            int row = LIST_TOP + r, sel = U.mscroll + r == U.msel, bg = sel ? C_SEL : -1;
+            if (sel) hl_row(row, C_SEL);
+            char cap[16] = "-", pe[16] = "-", yl[16] = "-", lo[16], hi[16], pl[16] = "";
+            double c = a->etf || a->bond ? 0 : a->crypto ? (double)a->price * a->supply * 1e6 : (double)a->price * a->shares * 1e6;
+            if (c > 0) short_money(cap, c);
+            if (is_stock(a)) {
+                float ttm = a->last_eps * 4;
+                if (ttm > 0) { float q = a->price / ttm; sprintf(pe, q >= 999 ? ">999" : "%.0f", q); } else strcpy(pe, "loss");
+                float y = a->payout > 0 && a->last_eps > 0 ? ttm * a->payout / a->price : 0;
+                sprintf(yl, "%.1f%%", y * 100);
+            } else if (a->bond) sprintf(yl, "%.1f%%", bond_yield(a) * 100);
+            float l, h; range_days(a, 52, &l, &h);
+            short_num(lo, l); short_num(hi, h);
+            float pos = G.acc[0].pos[i], pnl = 0;
+            if (pos) { pnl = (a->price - G.acc[0].avg[i]) * pos; short_money(pl, pnl < 0 ? -pnl : pnl);
+                       memmove(pl + 1, pl, strlen(pl) + 1); pl[0] = pnl < 0 ? '-' : '+'; }
+            cap[7] = pe[4] = yl[5] = lo[8] = hi[8] = pl[8] = 0;
+            /* where today's price sits in the range, 0 = at the low */
+            float at = h > l ? (a->price - l) / (h - l) : 0.5f;
+            gfx_text(1, row, a->tk, asset_color(a), bg);
+            gfx_textf(6, row, C_FG, bg, "%7s", cap);
+            gfx_textf(14, row, C_FG, bg, "%4s", pe);
+            gfx_textf(19, row, C_FG, bg, "%5s", yl);
+            gfx_textf(25, row, at < 0.1f ? C_DN : C_DIM, bg, "%8s", lo);
+            gfx_textf(34, row, at > 0.9f ? C_UP : C_DIM, bg, "%-8s", hi);
+            gfx_text(33, row, "-", C_DIM, bg);
+            gfx_textf(43, row, pnl < 0 ? C_DN : pnl > 0 ? C_UP : C_DIM, bg, "%9s", pl);
+        }
+    }
+    if (CFG.mview == 3) {           /* big text: ticker, price and day change at double size */
+        gfx_text(24, 3, "PRICE", C_DIM, C_PANEL);
+        gfx_text(43, 3, "DAY%", C_DIM, C_PANEL);
+        for (int r = 0; r < BIG_ROWS && U.mscroll + r < n; r++) {
+            int i = list[U.mscroll + r]; const Asset *a = &G.a[i];
+            int y = ROWY(LIST_TOP) + r * 2 * CH, sel = U.mscroll + r == U.msel;
+            if (sel) gfx_rows(LIST_TOP + 2 * r, 2, C_SEL);
+            char pr[16], ch[12];
+            float dc = a->price / a->prev_close - 1;
+            short_num(pr, a->price); fmt_pct(ch, dc);
+            pr[9] = 0; ch[7] = 0;
+            char line[16];
+            big_text(0, y, a->tk, asset_color(a));
+            sprintf(line, "%9s", pr); big_text(6 * 2 * CW - CW, y, line, C_FG);
+            sprintf(line, "%7s", ch); big_text(16 * 2 * CW + CW, y, line, pct_color(dc));
+        }
+    }
     if (n == 0) gfx_text(2, LIST_TOP + 1, U.filter == F_WATCH ? "Watchlist empty: press W on an asset." : "Nothing here.", C_DIM, -1);
     gfx_textf(0, 23, C_DIM, -1, "%d/%d", n ? U.msel + 1 : 0, n);
 }
@@ -136,6 +248,11 @@ int key_market(int k) {
         if (U.filter == F_BONDS && !CFG.f_bonds) U.filter++;
         if (U.filter == F_ETFS && !CFG.f_etfs) U.filter++;
         U.msel = U.mscroll = 0; return 1;
+    }
+    if (k == 'v' || k == 'V') {
+        static const char *NM[4] = { "Compact", "Prices", "Value", "Big text" };
+        CFG.mview = (CFG.mview + 1) % 4; U.mscroll = U.msel;
+        ui_msg(C_DIM, "View: %s  (V for the next)", NM[CFG.mview]); return 1;
     }
     if (k == 'o' || k == 'O') {   /* each sort runs high-to-low, then low-to-high */
         if (U.sort != SORT_LIST && !U.sort_rev) U.sort_rev = 1;
@@ -1010,14 +1127,14 @@ static const char *HELP[][18] = {
     "Time runs on its own: one tick = one hour,",
     "7 trading hours a day (10:00-16:00).",
     "  Space   pause / resume",
-    "  + / -   faster / slower    .  step 1 hour",
+    "  + / -   x0.25 .. x100, MAX (16 steps)",
+    "  .  F2  F3  step 1 hour / 1 day / 1 week",
     "  1..9,0  screens            Esc  market",
     "  : or /  type a command     F5 quick save",
     "  M       main menu          (Up/Dn on : = last 16)",
-    "",
-    "The game pauses itself when a stop fires, an",
-    "alert triggers or you get a margin call.",
-    "",
+    "speed x7 | speed 3s (3 real s per game hour)",
+    "step 6h | step 2d | step 1w (paused jumps)",
+    "Steps and the clock stop on stops & alerts.",
     "Pages: Left/Right" },
   { "TRADING",
     "On Market/Asset: B buy  S sell  H short",
@@ -1062,7 +1179,7 @@ static const char *HELP[][18] = {
     "close NOVA | close all     cancel 1234|all",
     "amend 1234 price 41 qty 50",
     "alert NOVA > 50       go NOVA     watch NOVA",
-    "save 2 | load 2 | speed 3 | new [seed]",
+    "save 2 | load 2 | speed x3 | new [seed]",
     "admin help            cheats & sandbox tools",
     "",
     "Tickers are not case-sensitive." },
@@ -1122,16 +1239,16 @@ static const char *HELP[][18] = {
     "hold one sector. They move with their stocks",
     "and pass on dividends monthly. Filter: T.",
     "Market list: O cycles sorts, each high-to-low",
-    "then low-to-high.",
+    "then low-to-high. V: compact, prices, value",
+    "(cap P/E yield 52-day range P&L), big text.",
     "PORTFOLIO (3), A: beta, mix, bond share, max",
     "drawdown, Sharpe ratio, and what a 1% rise in",
     "rates or a 10% fall in stocks would cost you.",
     "ECONOMY (8), V again: the calendar of rate",
     "decisions, jobs reports, earnings, dividends,",
     "coin unlocks, halvings, burns and expiries.",
-    "Settings: reinvest dividends, chart colours",
-    "(colour-blind), explain news, ETFs on/off,",
-    "CPU speed (up to 300 MHz), dynamic boost, font." },
+    "Settings: reinvest, chart colours, explain news,",
+    "ETFs, CPU speed & boost, font, market view." },
     { "ADMIN COMMANDS 1/3  (type : then the command)",
     "Every admin command is logged in News and",
     "the game is marked as using them.",
@@ -1327,7 +1444,7 @@ int key_newgame(int k) {
         cpu_boost(); world_new(&U.ng);
         U.have_game = 1;
         U.screen = SCR_MARKET; U.msel = U.mscroll = 0; U.cur = 0;
-        U.running = 0; U.speed = CFG.speed;
+        U.running = 0; U.speed = CFG.speed; U.custom_ms = 0;
         ui_msg(C_HI, "New world ready. Press Space to start the clock.");
     }
     return 1;

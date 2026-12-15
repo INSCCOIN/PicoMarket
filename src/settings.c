@@ -120,7 +120,7 @@ void settings_defaults(void) {
     CFG.quick_slot = 1;
     CFG.sound = 1;
     CFG.volume = 5;
-    CFG.speed = 1;
+    CFG.speed = 4;     /* x2 */
     CFG.autopause = 1;
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
@@ -142,7 +142,7 @@ void settings_apply(void) {
     CFG.theme = clampi(CFG.theme, 0, NUM_THEMES - 1);
     CFG.updown = clampi(CFG.updown, 0, NUM_UPDOWN - 1);
     CFG.volume = clampi(CFG.volume, 1, 10);
-    CFG.speed = clampi(CFG.speed, 0, 5);
+    CFG.speed = clampi(CFG.speed, 0, 15);
     CFG.stocks = clampi(CFG.stocks, 0, MAX_STOCKS);
     CFG.coins = clampi(CFG.coins, 0, MAX_COINS);
     CFG.brokers = clampi(CFG.brokers, 0, MAX_BROKERS);
@@ -151,6 +151,7 @@ void settings_apply(void) {
     CFG.start_cash = clampi(CFG.start_cash, 0, NUM_START_CASH - 1);
     CFG.drip = clampi(CFG.drip, 0, 3);
     CFG.font = clampi(CFG.font, 0, 3);
+    CFG.mview = clampi(CFG.mview, 0, 3);
     CFG.cpu_speed = clampi(CFG.cpu_speed, 0, NUM_CPU - 1);
     CFG.chart_pal = clampi(CFG.chart_pal, 0, 2);
     CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
@@ -192,6 +193,7 @@ static const char *const NUMK[] = { "full", "short" };
 static const char *const REPK[] = { "off", "slow", "normal", "fast" };
 static const char *const CSVK[] = { "day", "week", "month", "save" };
 static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m", "custom" };
+static const char *const MVIEWK[] = { "compact", "prices", "value", "big" };
 static const char *const CPUK[] = { "125", "150", "200", "250", "276", "300" };
 static const char *const FONTK[] = { "spleen", "tamzen", "gohu", "crisp" };
 static const char *const DRIPK[] = { "off", "stocks", "bonds", "all" };
@@ -212,6 +214,7 @@ static const Key KEYS[] = {
     E("theme", "theme: dark amber green light contrast ocean synthwave paper mono solar terminal forest", theme, THEME_KEYS),
     E("accent", "accent: theme gold sky violet orange green pink mono red", accent, ACCENT_KEYS),
     E("updown", "updown: green-red red-green blue-orange", updown, UPDOWN_KEYS),
+    E("market_view", "market_view: compact, prices (open high low bid ask), value (cap P/E yield range P&L) or big (large text)", mview, MVIEWK),
     E("font", "font: spleen (default), tamzen (thin, classic terminal), gohu (compact, airy) or crisp (sharp, from Terminus)", font, FONTK),
     B("bold_text", 0, bold),
     E("chart_colours", "chart_colours: standard, hollow (hollow up candles) or colourblind (blue/orange, hollow up)", chart_pal, CHARTK),
@@ -241,7 +244,7 @@ static const Key KEYS[] = {
     E("cpu_mhz", "cpu_mhz: 125 150 200 250 276 300 (150 is stock; faster runs hotter and drains the battery sooner)", cpu_speed, CPUK),
     B("cpu_dynamic", "cpu_dynamic: stay at 150 and boost to cpu_mhz only when busy (fast clock, saving, loading, new worlds)", cpu_dynamic),
     E("key_repeat", "key_repeat: off slow normal fast (held arrow keys)", key_repeat, REPK),
-    N("start_speed", "start_speed: 1-6 (x1 x2 x4 x8 x20 MAX)", speed, 1, 1),
+    N("start_speed", "start_speed: 1-16 (x0.25 x0.5 x1 x1.5 x2 x3 x4 x6 x8 x12 x16 x20 x30 x50 x100 MAX)", speed, 1, 1),
     B("auto_pause", 0, autopause),
     B("options", "features (apply to the game in progress too)", f_options),
     B("crypto", 0, f_crypto),

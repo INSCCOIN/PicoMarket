@@ -14,6 +14,7 @@ enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, SORT_PRICE, NUM_SORT }
 typedef struct {
     int screen;
     int running, speed;
+    uint32_t custom_ms;     /* 0 = use the speed ladder, else real ms per game hour */
     uint32_t next_tick;
     int dirty;
 
@@ -109,6 +110,12 @@ int  ticket_key(int k);
 void cmd_draw(void);
 int  cmd_key(int k);
 void run_command(const char *line);
+#define NSPEED 16
+#define SPEED_DEFAULT 4    /* x2 */
+extern const char *const SPEED_TXT[NSPEED];
+uint32_t speed_ms(void);
+void speed_label(char *o);
+void step_hours(int hours);
 void cpu_boost(void);       /* heavy work ahead: run at the selected CPU speed for a while */
 
 /* main entry points for platforms */
