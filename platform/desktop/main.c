@@ -942,8 +942,17 @@ static int selftest(void) {
     }
     {   /* heatmap fills its area */
         new_world(80, 40);
-        U.screen = SCR_HEAT; U.heat_crypto = 0; scr_heat();
+        U.screen = SCR_HEAT; U.heat_mode = 0; scr_heat();
         CHECK(1, "heatmap draws");
+        CFG.f_crypto = CFG.f_bonds = 1;
+        key_heat('t'); scr_heat(); int m1 = U.heat_mode;
+        key_heat('t'); scr_heat(); int m2 = U.heat_mode;
+        key_heat('t'); int m3 = U.heat_mode;
+        CHECK(m1 == 1 && m2 == 2 && m3 == 0, "T cycles the heatmap: stocks, crypto, bonds, stocks");
+        CFG.f_crypto = 0; key_heat('t'); int m4 = U.heat_mode;
+        CFG.f_bonds = 0; key_heat('t'); int m5 = U.heat_mode;
+        CHECK(m4 == 2 && m5 == 0, "views turned off in Settings are skipped");
+        CFG.f_crypto = CFG.f_bonds = 1;
     }
     {   /* scenarios and challenges */
         char err[64];

@@ -16,6 +16,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | ![chart](docs/screens/24_chart.png) | ![options](docs/screens/26_options.png) | ![settings](docs/screens/21_settings.png) |
 | ![options in portfolio](docs/screens/27_portfolio_opts.png) | ![green theme](docs/screens/30_green_theme.png) | ![light theme](docs/screens/33_light_theme.png) |
 | ![feature switches](docs/screens/40_settings.png) | ![synthwave, crypto off, custom header](docs/screens/42_market_nocrypto.png) | ![earnings calendar](docs/screens/43_economy.png) |
+| ![heatmap](docs/screens/44_heatmap.png) | ![bond heatmap](docs/screens/45_heatmap_bonds.png) | |
 
 ## Features
 
@@ -236,9 +237,13 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   - **Value:** market cap, P/E, yield, 52-day low-high and your profit or loss.
   - **Big text:** ticker, price and day % at double size.
 - **Heatmap** (`Q` on Market, or `heat`). Every stock is a tile sized by
-  market cap and grouped by sector, coloured by day %. `V` switches to
-  20-day or 60-day %, `T` to crypto, and the arrows and `Enter` open a
-  stock. A yellow dot marks the stocks you hold.
+  market cap and grouped by sector, coloured by day % in nine shades from
+  deep red to bright green. Each sector's header shows its average move.
+  `V` switches to 20-day or 60-day %. `T` cycles through stocks, crypto
+  and bonds (government and credit funds, with yield and duration for the
+  selected one); views turned off in Settings are skipped. The colour
+  scale suits each view: wider for crypto, narrower for bonds. The arrows
+  and `Enter` open a tile. A yellow dot marks what you hold.
 - **Futures and currencies** (`F4`, or `fut`). These are futures on the PX
   index, crude oil and gold, plus EUR/USD, GBP/USD, USD/JPY and AUD/USD.
   - A future is priced as spot carried to expiry, so it can sit in
@@ -444,6 +449,8 @@ The self-test checks:
 - your own scenarios: share codes round trip and reject typos, files save,
   load, list and delete, starting conditions apply, and records are kept
   in each file
+- the heatmap: `T` cycles stocks, crypto and bonds, skipping views
+  turned off in Settings
 - the market model: earnings drift and its fading, index removal,
   contagion after a bankruptcy, flash-crash spreads, depth, drop and
   rebound, rate-decision surprises, and the price level after a year of

@@ -24,7 +24,7 @@ typedef struct {
     int cur, range, candles;
     /* list screens */
     int eco_view, cal_scroll, port_an;   /* port_an: 1 analytics, 2 trade review */
-    int heat_crypto, heat_metric, heat_sel, dsel, dlots;
+    int heat_mode, heat_metric, heat_sel, dsel, dlots;
     int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel;
     /* menus */
     int menu_sel, ng_sel;

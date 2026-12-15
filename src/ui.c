@@ -318,7 +318,7 @@ static void draw_footer(void) {
     const char *h = U.screen < NUM_SCR ? hints[U.screen]
                   : U.screen == SCR_CHART ? "</>:day [ ]:range V:candle M:avg Esc"
                   : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:buy"
-                  : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:stocks/crypto B/S"
+                  : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4" : "";
     gfx_text(0, 25, h, C_DIM, -1);
     gfx_text(47, 25, "Spc +-", C_DIM, -1);

@@ -1287,7 +1287,7 @@ static const char *HELP[][18] = {
     { "HEATMAP, FUTURES & FX, TIPS, REVIEW",
     "Q on Market: heatmap. Tiles sized by market cap,",
     "grouped by sector, coloured by day %. V: 20/60",
-    "day, T: crypto, arrows move, Enter opens it.",
+    "day, T: stocks/crypto/bonds, Enter opens it.",
     "F4: futures on PX, OIL, GOLD and four currency",
     "pairs. B/S buy/sell a lot, [ ] lot size, X close.",
     "Or type: buy OIL 2 | sell EURUSD 5000 | close PX",

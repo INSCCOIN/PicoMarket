@@ -31,11 +31,42 @@ static void signed_money(char *o, double v) {
 /* ===================== heatmap ===================== */
 typedef struct { int16_t x, y, w, h; } Rect;
 typedef struct { Rect r; uint8_t ai; } Tile;
-static Tile tiles[MAX_STOCKS + MAX_COINS];
+static Tile tiles[MAX_STOCKS + MAX_COINS + MAX_BONDS];
 static int ntile;
 static const char *HM_METRIC[3] = { "day %", "20-day %", "60-day %" };
+static const char *HM_MODE[3] = { "Stocks", "Crypto", "Bonds" };
+enum { HM_STOCKS, HM_CRYPTO, HM_BONDS };
+
+static int hm_mode_ok(int m) {
+    return m == HM_STOCKS || (m == HM_CRYPTO && CFG.f_crypto) || (m == HM_BONDS && CFG.f_bonds && G.nbonds);
+}
+
+/* what the current view shows: stocks, coins (not stablecoins) or bond funds */
+static int hm_shows(const Asset *a) {
+    if (a->delisted) return 0;
+    switch (U.heat_mode) {
+        case HM_CRYPTO: return a->crypto && !a->stable;
+        case HM_BONDS:  return a->bond;
+        default:        return is_stock(a);
+    }
+}
+
+/* bond funds go in two groups: government, and credit & inflation */
+static int hm_group(const Asset *a) {
+    if (!a->bond) return a->sector;
+    return (a->sector == SEC_B_HY || a->sector == SEC_B_INFL || a->sector == SEC_B_MUNI) ? SEC_B_HY : SEC_B_GOV2;
+}
+static const char *hm_group_name(int g) {
+    if (U.heat_mode != HM_BONDS) return sector_name(g);
+    return g == SEC_B_HY ? "Credit" : "Government";
+}
 
 static double hm_weight(const Asset *a) {
+    if (a->bond) {   /* fund sizes: T-bills and the 10-year are the big ones */
+        static const float SZ[MAX_BONDS] = { 1.0f, 1.4f, 0.8f, 1.2f, 0.7f, 0.5f, 0.6f };
+        int k = a->sector - SEC_B_GOV2;
+        return SZ[k >= 0 && k < MAX_BONDS ? k : 0];
+    }
     return (double)a->price * (a->crypto ? a->supply : a->shares);
 }
 
@@ -70,39 +101,52 @@ static void sort_desc(int *idx, double *w, int n) {
         }
 }
 
+static float hm_value(const Asset *a) {
+    if (U.heat_metric == 1) return ret_n(a, 20);
+    if (U.heat_metric == 2) return ret_n(a, 60);
+    return a->prev_close > 0 ? a->price / a->prev_close - 1 : 0;
+}
+
 static Rect sec_rect[NUM_SECTORS];
 static int sec_used[NUM_SECTORS], nsec;
+static float sec_avg[NUM_SECTORS];
+#define HM_TOP ROWY(4)
+#define HM_BOT ROWY(23)
 
 static void hm_layout(void) {
-    static int idx[MAX_STOCKS + MAX_COINS];
-    static double w[MAX_STOCKS + MAX_COINS];
-    static Rect out[MAX_STOCKS + MAX_COINS];
+    static int idx[MAX_STOCKS + MAX_COINS + MAX_BONDS];
+    static double w[MAX_STOCKS + MAX_COINS + MAX_BONDS];
+    static Rect out[MAX_STOCKS + MAX_COINS + MAX_BONDS];
     int sids[NUM_SECTORS]; double sw[NUM_SECTORS]; Rect srs[NUM_SECTORS];
-    int crypto = U.heat_crypto;
+    if (!hm_mode_ok(U.heat_mode)) U.heat_mode = HM_STOCKS;
     ntile = 0; nsec = 0;
     for (int s = 0; s < NUM_SECTORS; s++) {
         double t = 0;
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
-            if (a->sector != s || a->delisted || a->stable || is_fund(a) || a->crypto != crypto) continue;
+            if (!hm_shows(a) || hm_group(a) != s) continue;
             t += hm_weight(a);
         }
         if (t > 0) { sids[nsec] = s; sw[nsec] = t; nsec++; }
     }
     sort_desc(sids, sw, nsec);
-    Rect all = { 0, (int16_t)ROWY(3), SCR_W, (int16_t)(ROWY(23) - ROWY(3)) };
+    Rect all = { 0, (int16_t)HM_TOP, SCR_W, (int16_t)(HM_BOT - HM_TOP) };
     split(sw, nsec, all, srs);
     for (int k = 0; k < nsec; k++) {
         int s = sids[k];
         sec_used[k] = s; sec_rect[k] = srs[k];
         Rect r = srs[k];
-        if (r.h >= 36 && r.w >= 30) { r.y += CH; r.h -= CH; }   /* room for the sector's name */
-        int n = 0;
+        /* a 1-pixel moat around each group, and a header band when there's room */
+        r.x += 1; r.y += 1; r.w -= 1; r.h -= 1;
+        if (r.h >= 36 && r.w >= 30) { r.y += CH + 1; r.h -= CH + 1; }
+        int n = 0; double vs = 0, ws = 0;
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
-            if (a->sector != s || a->delisted || a->stable || is_fund(a) || a->crypto != crypto) continue;
-            idx[n] = i; w[n] = hm_weight(a); n++;
+            if (!hm_shows(a) || hm_group(a) != s) continue;
+            idx[n] = i; w[n] = hm_weight(a);
+            vs += w[n] * hm_value(a); ws += w[n]; n++;
         }
+        sec_avg[k] = ws > 0 ? (float)(vs / ws) : 0;
         sort_desc(idx, w, n);
         split(w, n, r, out);
         for (int i = 0; i < n; i++) { tiles[ntile].r = out[i]; tiles[ntile].ai = (uint8_t)idx[i]; ntile++; }
@@ -110,43 +154,98 @@ static void hm_layout(void) {
     if (U.heat_sel >= ntile) U.heat_sel = ntile ? ntile - 1 : 0;
 }
 
-static float hm_value(const Asset *a) {
-    if (U.heat_metric == 1) return ret_n(a, 20);
-    if (U.heat_metric == 2) return ret_n(a, 60);
-    return a->prev_close > 0 ? a->price / a->prev_close - 1 : 0;
+/* the colour scale: a move of `scale` is a strong colour; crypto swings more, bonds less */
+static float hm_scale(void) {
+    static const float S[3] = { 0.01f, 0.04f, 0.08f };
+    float s = S[U.heat_metric];
+    if (U.heat_mode == HM_CRYPTO) s *= 3;
+    if (U.heat_mode == HM_BONDS) s *= 0.25f;
+    return s;
 }
 
-static int hm_colour(float v, int *fg) {
-    float s = U.heat_metric == 0 ? 0.01f : U.heat_metric == 1 ? 0.04f : 0.08f;
-    *fg = C_FG;
-    if (v >= 2 * s) { *fg = C_BG; return C_UP; }
-    if (v >= s / 2) return C_UPBG;
-    if (v <= -2 * s) { *fg = C_BG; return C_DN; }
-    if (v <= -s / 2) return C_DNBG;
-    return C_DARK;
+/* nine shades from the 16-colour palette: solid colours with checkerboard
+ * blends between them (-4 deep red .. 0 grey .. +4 bright green) */
+static int hm_level(float v) {
+    float s = hm_scale(), a = fabsf(v) / s;
+    int l = a < 0.2f ? 0 : a < 0.6f ? 1 : a < 1.0f ? 2 : a < 1.6f ? 3 : 4;
+    return v < 0 ? -l : l;
+}
+static void hm_shade(int l, int *c1, int *c2) {
+    static const uint8_t UPC[5][2] = { { C_DARK, C_DARK }, { C_UPBG, C_DARK }, { C_UPBG, C_UPBG }, { C_UP, C_UPBG }, { C_UP, C_UP } };
+    static const uint8_t DNC[5][2] = { { C_DARK, C_DARK }, { C_DNBG, C_DARK }, { C_DNBG, C_DNBG }, { C_DN, C_DNBG }, { C_DN, C_DN } };
+    const uint8_t *c = l >= 0 ? UPC[l] : DNC[-l];
+    *c1 = c[0]; *c2 = c[1];
+}
+static void hm_fill(int x, int y, int w, int h, int l) {
+    int c1, c2; hm_shade(l, &c1, &c2);
+    if (c1 == c2) { gfx_fill(x, y, w, h, c1); return; }
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++) gfx_pixel(xx, yy, ((xx ^ yy) & 1) ? c1 : c2);
+}
+static void round_corners(int x, int y, int w, int h, int bg) {
+    if (w < 6 || h < 6) return;
+    gfx_pixel(x, y, bg); gfx_pixel(x + w - 1, y, bg);
+    gfx_pixel(x, y + h - 1, bg); gfx_pixel(x + w - 1, y + h - 1, bg);
+}
+/* text that stays readable on any shade: dark text on the brightest tiles,
+ * light text with a drop shadow elsewhere */
+static void shadow_text(int x, int y, const char *t, int l) {
+    if (l == 4 || l == -4) { gfx_text_px(x, y, t, C_BG, -1); return; }
+    gfx_text_px(x + 1, y + 1, t, C_BG, -1);
+    gfx_text_px(x, y, t, C_FG, -1);
+}
+static void shadow_big(int x, int y, const char *t, int l) {
+    int len = (int)strlen(t), dark = (l == 4 || l == -4);
+    for (int c = 0; c < len; c++) {
+        if (!dark) gfx_char_scaled(x + c * 2 * CW + 1, y + 1, t[c], 2, C_BG);
+        gfx_char_scaled(x + c * 2 * CW, y, t[c], 2, dark ? C_BG : C_FG);
+    }
 }
 
 void scr_heat(void) {
     hm_layout();
-    gfx_text(0, 2, U.heat_crypto ? "HEATMAP  crypto" : "HEATMAP  stocks", C_HI, -1);
-    gfx_textf(17, 2, C_DIM, -1, "colour: %s", HM_METRIC[U.heat_metric]);
-    {   /* legend */
-        float s = U.heat_metric == 0 ? 0.01f : U.heat_metric == 1 ? 0.04f : 0.08f;
-        float vs[5] = { -2 * s, -s, 0, s, 2 * s };
-        for (int k = 0; k < 5; k++) {
-            int fg, bg = hm_colour(vs[k], &fg);
-            gfx_fill((38 + 3 * k) * CW, ROWY(2), 3 * CW - 1, CH - 1, bg);
-        }
-        gfx_text(37, 2, "-", C_DIM, -1); gfx_text(53 - 1, 2, "+", C_DIM, -1);
+    /* title and view tabs */
+    gfx_text(0, 2, "HEATMAP", C_HI, -1);
+    int col = 9;
+    for (int m = 0; m < 3; m++) {
+        int ok = hm_mode_ok(m), on = m == U.heat_mode;
+        int len = (int)strlen(HM_MODE[m]);
+        if (on) gfx_fill(col * CW, ROWY(2) - 1, (len + 2) * CW, CH + 1, C_SEL);
+        gfx_text(col + 1, 2, HM_MODE[m], on ? C_HI : ok ? C_LIGHT : C_DARK, -1);
+        col += len + 3;
     }
-    gfx_fill(0, ROWY(3), SCR_W, ROWY(23) - ROWY(3), C_BG);
+    gfx_textf(COLS - 9, 2, C_DIM, -1, "%9s", HM_METRIC[U.heat_metric]);
+    {   /* legend: nine shades, labelled at the ends */
+        float s = hm_scale() * 1.6f;
+        char lo[12], hi[12];
+        if (s < 0.0995f) { sprintf(lo, "-%.1f%%", s * 100); sprintf(hi, "+%.1f%%", s * 100); }
+        else { sprintf(lo, "-%.0f%%", s * 100); sprintf(hi, "+%.0f%%", s * 100); }
+        int sw = 14, x0 = 6 * CW + 2, y = ROWY(3) + 1;
+        gfx_textf(0, 3, C_DIM, -1, "%5s", lo);
+        for (int l = -4; l <= 4; l++) {
+            int x = x0 + (l + 4) * sw;
+            hm_fill(x, y, sw - 1, CH - 3, l);
+        }
+        gfx_text_px(x0 + 9 * sw + 3, ROWY(3), hi, C_DIM, -1);
+        gfx_fill(36 * CW, y + 2, 5, 5, C_BG); gfx_fill(36 * CW + 1, y + 3, 3, 3, C_HI);
+        gfx_text(37, 3, "you hold it", C_DIM, -1);
+    }
+    gfx_fill(0, HM_TOP, SCR_W, HM_BOT - HM_TOP, C_BG);
     for (int k = 0; k < nsec; k++) {
         Rect r = sec_rect[k];
+        r.x += 1; r.y += 1; r.w -= 1; r.h -= 1;
         if (r.h >= 36 && r.w >= 30) {
-            gfx_fill(r.x, r.y, r.w - 1, CH - 1, C_PANEL);
-            char nm[24]; snprintf(nm, sizeof nm, "%s", sector_name(sec_used[k]));
-            int maxc = (r.w - 3) / CW; if (maxc < (int)strlen(nm)) nm[maxc > 0 ? maxc : 0] = 0;
-            gfx_text_px(r.x + 2, r.y, nm, C_DIM, -1);
+            gfx_fill(r.x, r.y, r.w - 1, CH, C_PANEL);
+            gfx_fill(r.x, r.y + CH - 1, r.w - 1, 1, C_DARK);
+            char av[12]; fmt_pct(av, sec_avg[k]);
+            int avc = (int)strlen(av), room = (r.w - 4) / CW;
+            char nm[24]; snprintf(nm, sizeof nm, "%s", hm_group_name(sec_used[k]));
+            int nl = (int)strlen(nm);
+            int show_av = room >= (nl < 8 ? nl : 8) + avc + 1;   /* the name comes first */
+            int maxc = room - (show_av ? avc + 1 : 0);
+            if (maxc < (int)strlen(nm)) nm[maxc > 0 ? maxc : 0] = 0;
+            gfx_text_px(r.x + 2, r.y, nm, C_LIGHT, -1);
+            if (show_av) gfx_text_px(r.x + r.w - 2 - avc * CW, r.y, av, pct_color(sec_avg[k]), -1);
         }
     }
     for (int t = 0; t < ntile; t++) {
@@ -154,34 +253,47 @@ void scr_heat(void) {
         Rect r = tiles[t].r;
         if (r.w < 2 || r.h < 2) continue;
         float v = hm_value(a);
-        int fg, bg = hm_colour(v, &fg);
-        gfx_fill(r.x, r.y, r.w - 1, r.h - 1, bg);
+        int l = hm_level(v);
+        hm_fill(r.x, r.y, r.w - 1, r.h - 1, l);
+        round_corners(r.x, r.y, r.w - 1, r.h - 1, C_BG);
         int len = (int)strlen(a->tk);
         char p[12]; fmt_pct(p, v);
-        if (r.w >= len * 2 * CW + 4 && r.h >= 2 * CH + CH + 6) {
+        if (r.w >= len * 2 * CW + 6 && r.h >= 3 * CH + 6) {
             int y = r.y + (r.h - 3 * CH) / 2;
-            for (int c = 0; c < len; c++) gfx_char_scaled(r.x + (r.w - len * 2 * CW) / 2 + c * 2 * CW, y, a->tk[c], 2, fg);
-            gfx_text_px(r.x + (r.w - (int)strlen(p) * CW) / 2, y + 2 * CH + 2, p, fg, -1);
+            shadow_big(r.x + (r.w - len * 2 * CW) / 2, y, a->tk, l);
+            shadow_text(r.x + (r.w - (int)strlen(p) * CW) / 2, y + 2 * CH + 2, p, l);
         } else if (r.w >= len * CW + 3 && r.h >= CH + 1) {
             int two = r.h >= 2 * CH + 2 && r.w >= (int)strlen(p) * CW + 3;
             int y = r.y + (r.h - (two ? 2 : 1) * CH) / 2;
-            gfx_text_px(r.x + (r.w - len * CW) / 2, y, a->tk, fg, -1);
-            if (two) gfx_text_px(r.x + (r.w - (int)strlen(p) * CW) / 2, y + CH, p, fg, -1);
+            shadow_text(r.x + (r.w - len * CW) / 2, y, a->tk, l);
+            if (two) shadow_text(r.x + (r.w - (int)strlen(p) * CW) / 2, y + CH, p, l);
         }
-        if (G.acc[0].pos[tiles[t].ai] != 0 && r.w >= 6 && r.h >= 6) gfx_fill(r.x + r.w - 5, r.y + 1, 3, 3, C_HI);   /* you hold it */
+        if (G.acc[0].pos[tiles[t].ai] != 0 && r.w >= 9 && r.h >= 9) {   /* you hold it */
+            gfx_fill(r.x + r.w - 8, r.y + 2, 5, 5, C_BG);
+            gfx_fill(r.x + r.w - 7, r.y + 3, 3, 3, C_HI);
+        }
     }
     if (ntile) {
         Rect r = tiles[U.heat_sel].r;
         gfx_box(r.x, r.y, r.w - 1, r.h - 1, C_HI);
-        if (r.w > 4 && r.h > 4) gfx_box(r.x + 1, r.y + 1, r.w - 3, r.h - 3, C_BG);
+        if (r.w > 4 && r.h > 4) gfx_box(r.x + 1, r.y + 1, r.w - 3, r.h - 3, C_HI);
+        if (r.w > 6 && r.h > 6) gfx_box(r.x + 2, r.y + 2, r.w - 5, r.h - 5, C_BG);
         const Asset *a = &G.a[tiles[U.heat_sel].ai];
         char cap[32], p[16], pr[24];
-        short_money(cap, hm_weight(a) * 1e6); fmt_pct(p, hm_value(a)); fmt_price(pr, a->price);
+        fmt_pct(p, hm_value(a)); fmt_price(pr, a->price);
         gfx_textf(0, 23, asset_color(a), -1, "%-5s", a->tk);
-        gfx_textf(6, 23, C_DIM, -1, "%.14s", sector_name(a->sector));
-        gfx_textf(21, 23, C_FG, -1, "%s", pr);
-        gfx_text(31, 23, p, pct_color(hm_value(a)), -1);
-        gfx_textf(40, 23, C_DIM, -1, "cap %s", cap);
+        if (a->bond) {
+            gfx_textf(6, 23, C_DIM, -1, "%.14s", hm_group_name(hm_group(a)));
+            gfx_textf(21, 23, C_FG, -1, "%s", pr);
+            gfx_text(31, 23, p, pct_color(hm_value(a)), -1);
+            gfx_textf(39, 23, C_DIM, -1, "yld %.1f%% dur %.0f", bond_yield(a) * 100, bond_duration(a));
+        } else {
+            short_money(cap, hm_weight(a) * 1e6);
+            gfx_textf(6, 23, C_DIM, -1, "%.14s", sector_name(a->sector));
+            gfx_textf(21, 23, C_FG, -1, "%s", pr);
+            gfx_text(31, 23, p, pct_color(hm_value(a)), -1);
+            gfx_textf(40, 23, C_DIM, -1, "cap %s", cap);
+        }
     } else gfx_text(2, 10, "Nothing to show.", C_DIM, -1);
 }
 
@@ -212,7 +324,12 @@ int key_heat(int k) {
     if (k == K_DOWN) { hm_move(0, 1); return 1; }
     if (k == K_ENTER && ntile) { ui_goto_asset(tiles[U.heat_sel].ai); return 1; }
     if (k == 'v' || k == 'V') { U.heat_metric = (U.heat_metric + 1) % 3; return 1; }
-    if ((k == 't' || k == 'T') && CFG.f_crypto) { U.heat_crypto = !U.heat_crypto; U.heat_sel = 0; return 1; }
+    if (k == 't' || k == 'T') {   /* stocks -> crypto -> bonds, skipping views turned off */
+        int m = U.heat_mode;
+        do m = (m + 1) % 3; while (!hm_mode_ok(m));
+        if (m != U.heat_mode) { U.heat_mode = m; U.heat_sel = 0; }
+        return 1;
+    }
     if (ntile) {
         int side;
         if (is_trade_key(k, &side)) { ticket_open(tiles[U.heat_sel].ai, side); return 1; }
