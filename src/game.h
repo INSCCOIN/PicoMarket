@@ -312,6 +312,8 @@ typedef struct {
 
     Tip      tips[MAX_TIPS];
     double   fines;
+    double   tax_paid, tax_carry;            /* all tax paid; losses waiting to offset gains */
+    double   tax_st_year, tax_lt_year, tax_year_paid;   /* this year's net gains, and tax paid */
     uint16_t n_probes, n_fines;
     uint32_t checksum;
 } Game;
@@ -358,6 +360,12 @@ float  drv_us_rate(int i, int base);  /* FX: policy rate of a pair's base (1) or
 int    drv_trade(int i, double q, char *msg, int msglen);   /* q < 0 sells; 1 on a fill */
 void   drv_margin_check(void);
 int    find_drv(const char *tk);
+
+/* ---- tax.c ---- */
+void   tax_gain(int slot, int ai, double pnl);   /* a realized gain or loss; slot as in the review */
+void   tax_income(int ai, double amt);           /* dividends and interest */
+double tax_due(void);                            /* this year's bill so far (pay once a year) */
+void   tax_year_end(void);
 
 /* ---- review.c ---- */
 void review_reset(void);

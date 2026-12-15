@@ -173,6 +173,18 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     and profiting is insider dealing: regulators may open a probe, and most
     probes end in a fine of twice the profit plus $5,000. Turn both off in
     Settings > Features.
+- **Profit tax** (off by default; Settings > Tax).
+  - Realized gains are taxed at a short-term rate (default 20%), or at a
+    long-term rate (default 10%) once the position was held for a set
+    number of trading days (default 252; 0 turns the long-term rate off).
+    The holding time is counted from when the position was opened.
+  - Losses are kept and offset later gains.
+  - Pay **on each sale**, or **once a year**: one bill at the year's last
+    close, where losses offset gains and a net loss carries forward.
+  - Dividends and cash interest can be taxed too, at the short-term rate.
+  - Stocks, coins, funds, options, futures and currencies are all taxed.
+  - Tax payments show as TAX in the Log. The trade review shows tax paid,
+    the bill so far this year and losses waiting to be used.
 - **Trade review** (`R` on Portfolio, or `review`). Every round trip,
   from open to flat, is counted. The page shows win rate, average hold,
   average win and loss, profit factor, expectancy, fines, the five best,

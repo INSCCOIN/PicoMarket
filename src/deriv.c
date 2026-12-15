@@ -211,6 +211,7 @@ int drv_trade(int i, double q, char *msg, int msglen) {
     me->cash -= fee; me->fees += fee; me->trades++;
     d->qty = nw; d->mark = px;
     if (nw == 0) { d->avg = 0; d->paid = 0; } else d->paid -= (float)fee;
+    if (pnl) tax_gain(MAX_ASSETS + i, 255, pnl);
     review_fill(MAX_ASSETS + i, DRV_TK[i], old, nw, pnl, drv_notional(i, fmax(fabs(old), fabs(nw)), px));
     log_drv(i, q > 0 ? (old < 0 ? SIDE_COVER : SIDE_BUY) : (old > 0 ? SIDE_SELL : SIDE_SHORT), fabs(q), px, pnl);
     char ps[16]; fmt_price(ps, px);
@@ -314,6 +315,7 @@ void drv_day(void) {
             } else {
                 float pnl = (float)drv_pnl(i, d->qty, d->avg, s);
                 me->realized += pnl;
+                tax_gain(MAX_ASSETS + i, 255, pnl);
                 review_fill(MAX_ASSETS + i, DRV_TK[i], d->qty, 0, pnl, drv_notional(i, d->qty, s));
                 log_drv(i, d->qty > 0 ? SIDE_SELL : SIDE_COVER, fabs(d->qty), s, pnl);
                 snprintf(EV.msg, sizeof EV.msg, "%s futures expired at %.2f: position settled", DRV_TK[i], s);

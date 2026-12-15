@@ -346,6 +346,7 @@ static void pay_dividend(int ai) {
         c->cash += amt;
         if (w != OWNER_PLAYER) continue;
         log_player(ai, c->pos[ai] > 0 ? SIDE_BUY : SIDE_SHORT, 1, c->pos[ai], d, 0);
+        if (amt > 0 && CFG.f_tax && CFG.tax_income) { double tx = amt * CFG.tax_rate / 100.0; tax_income(ai, amt); amt -= tx; }
         char m[20]; fmt_money(m, amt);
         if (amt > 0 && drip_on(a)) reinvest = amt;
         else snprintf(EV.msg, sizeof EV.msg, "Dividend %s: %s %s", a->tk, amt >= 0 ? "received" : "owed", m);
@@ -579,7 +580,11 @@ static void end_of_day(void) {
         Account *c = &G.acc[w];
         if (!c->active) continue;
         double fc = free_cash(w);
-        if (fc > 0) c->cash += fc * (m->rate - 0.01f > 0 ? m->rate - 0.01f : 0) / DAYS_PER_YEAR;
+        if (fc > 0) {
+            double in = fc * (m->rate - 0.01f > 0 ? m->rate - 0.01f : 0) / DAYS_PER_YEAR;
+            c->cash += in;
+            if (w == OWNER_PLAYER) tax_income(255, in);
+        }
         double fee = 0;
         for (int i = 0; i < G.nassets; i++) if (c->pos[i] < 0) {
             Asset *a = &G.a[i];
@@ -606,6 +611,7 @@ static void end_of_day(void) {
     journal_day();
     G.acc[0].eq_prev = equity_of(0);       /* "today" starts again for the player */
 
+    if ((G.day + 1) % DAYS_PER_YEAR == 0) tax_year_end();
     G.day++;
     if (G.day % DAYS_PER_YEAR == 0) game_sfx(SFX_YEAR);
     else if (G.day % 21 == 0) game_sfx(SFX_MONTH);
@@ -833,7 +839,7 @@ static void delist(int ai, float px) {
         c->realized += pnl;
         c->pos[ai] = 0; c->avg[ai] = 0;
         if (w == OWNER_PLAYER) { log_player(ai, q > 0 ? SIDE_SELL : SIDE_COVER, 4, (float)q, px, pnl);
-                                 review_fill(ai, a->tk, q, 0, pnl, fabs(q) * c->avg[ai]); }
+                                 tax_gain(ai, ai, pnl); review_fill(ai, a->tk, q, 0, pnl, fabs(q) * c->avg[ai]); }
         if (c->whale_target == ai) { c->whale_target = -1; c->whale_days = 10; }
     }
     opt_settle_asset(ai, px);

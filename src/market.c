@@ -115,6 +115,7 @@ static float settle_acct(int who, int ai, float dq, float price) {
         if (fabs(dq) > fabs(old) + 1e-9f) c->avg[ai] = price;
     }
     if (fabs(nw) < 1e-7f) nw = 0;
+    if (who == OWNER_PLAYER && pnl) tax_gain(ai, ai, pnl);
     if (who == OWNER_PLAYER) review_fill(ai, a->tk, old, nw, pnl, fmax(fabs(old), fabs(nw)) * (old ? c->avg[ai] : price));
     if (nw == 0) c->avg[ai] = 0;
     /* short interest bookkeeping */

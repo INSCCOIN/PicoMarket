@@ -424,6 +424,12 @@ void port_review(void) {
         short_money(a, G.fines);
         gfx_textf(30, 10, C_DN, -1, "Fines %s (%u)", a, G.n_fines);
     }
+    if (CFG.f_tax || G.tax_paid > 0) {
+        short_money(a, G.tax_paid); short_money(b, CFG.tax_when == 1 ? tax_due() : 0);
+        gfx_textf(0, 11, C_ORANGE, -1, "Tax paid %s", a);
+        if (CFG.f_tax && CFG.tax_when == 1) gfx_textf(17, 11, C_ORANGE, -1, "due at year end %s", b);
+        if (G.tax_carry > 0) { short_money(a, G.tax_carry); gfx_textf(39, 11, C_DIM, -1, "losses %s", a); }
+    }
     gfx_text(0, 12, "BEST", C_UP, -1);
     gfx_text(0, 18, "WORST", C_DN, -1);
     gfx_text(27, 12, "RECENT", C_HI, -1);

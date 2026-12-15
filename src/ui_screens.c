@@ -693,6 +693,15 @@ void scr_log(void) {
                 gfx_textf(40, row, C_DIM, -1, "%13s", b3);
                 continue;
             }
+            if (e->kind == 10) {                            /* tax */
+                fmt_money(b2, e->price); fmt_money(b3, e->cash_after);
+                gfx_text(9, row, "TAX", C_ORANGE, -1);
+                if (e->asset < G.nassets) gfx_text(15, row, G.a[e->asset].tk, asset_color(&G.a[e->asset]), -1);
+                else gfx_text(15, row, "year", C_DIM, -1);
+                gfx_textf(20, row, C_ORANGE, -1, "%19s", b2);
+                gfx_textf(40, row, C_DIM, -1, "%13s", b3);
+                continue;
+            }
             const Asset *a = &G.a[e->asset];
             if (e->kind == 9) {                             /* insider trading fine */
                 fmt_money(b2, e->price); fmt_money(b3, e->cash_after);

@@ -848,6 +848,63 @@ static int selftest(void) {
             else CHECK(1, "probe dropped without a fine (25%% chance)");
         } else CHECK(1, "no probe this time (chance)");
     }
+    {   /* profit tax */
+        printf("profit tax:\n");
+        new_world(81, 24);
+        CFG.f_tax = 1; CFG.tax_rate = 20; CFG.tax_lt_rate = 10; CFG.tax_lt_days = 252; CFG.tax_when = 0; CFG.tax_income = 1;
+        double c0 = G.acc[0].cash;
+        G.rv_open[0] = G.day * HOURS_PER_DAY;          /* held since today: short-term */
+        tax_gain(0, 0, 1000);
+        CHECK(fabs(c0 - G.acc[0].cash - 200) < 1e-6 && fabs(G.tax_paid - 200) < 1e-6, "20%% on a $1,000 short-term gain");
+        tax_gain(0, 0, -600);
+        c0 = G.acc[0].cash; tax_gain(0, 0, 1000);
+        CHECK(fabs(c0 - G.acc[0].cash - 80) < 1e-6 && G.tax_carry == 0, "a $600 loss offsets the next gain (tax %.2f)", c0 - G.acc[0].cash);
+        int32_t dsave = G.day; G.day = 400;
+        G.rv_open[1] = (G.day - 300) * HOURS_PER_DAY;  /* held 300 days: long-term */
+        c0 = G.acc[0].cash; tax_gain(1, 1, 1000);
+        CHECK(fabs(c0 - G.acc[0].cash - 100) < 1e-6, "10%% once held past 252 days");
+        CFG.tax_lt_days = 0;
+        c0 = G.acc[0].cash; tax_gain(1, 1, 1000);
+        CHECK(fabs(c0 - G.acc[0].cash - 200) < 1e-6, "long-term rate off: 20%% again");
+        CFG.tax_lt_days = 252;
+        CFG.tax_lt_days = 252;
+        c0 = G.acc[0].cash; tax_income(0, 500);
+        CHECK(fabs(c0 - G.acc[0].cash - 100) < 1e-6, "dividends taxed at 20%%");
+        CFG.f_tax = 0;
+        c0 = G.acc[0].cash; tax_gain(0, 0, 1000); tax_income(0, 500);
+        CHECK(c0 == G.acc[0].cash, "tax off: nothing taken");
+        /* once a year */
+        CFG.f_tax = 1; CFG.tax_when = 1; G.tax_carry = 0;
+        G.rv_open[0] = G.day * HOURS_PER_DAY;
+        tax_gain(0, 0, 3000); tax_gain(1, 1, 2000); tax_gain(0, 0, -1000);
+        G.day = dsave; G.rv_open[0] = G.rv_open[1] = -1;
+        CHECK(fabs(tax_due() - (2000 * 0.20 + 2000 * 0.10)) < 1e-6, "yearly: st 3000-1000 at 20%% + lt 2000 at 10%% = %.0f", tax_due());
+        c0 = G.acc[0].cash; double due = tax_due();
+        CFG.tax_income = 0;
+        while ((G.day + 1) % DAYS_PER_YEAR != 0 || G.hour != HOURS_PER_DAY - 1) { sim_tick(); }
+        double before = G.acc[0].cash; sim_tick();
+        CHECK(G.tax_st_year == 0 && G.tax_lt_year == 0 && G.tax_paid >= 600 + due - 1, "year-end bill paid (%.0f)", due);
+        (void)before; (void)c0;
+        tax_gain(0, 0, -5000);
+        while ((G.day + 1) % DAYS_PER_YEAR != 0 || G.hour != HOURS_PER_DAY - 1) sim_tick();
+        sim_tick();
+        CHECK(fabs(G.tax_carry - 5000) < 1, "a losing year carries the loss forward (%.0f)", G.tax_carry);
+        /* a real trade, taxed on each sale */
+        CFG.tax_when = 0; G.tax_carry = 0; G.acc[0].cash = 1e6;
+        int ai = 0; while (G.a[ai].delisted) ai++;
+        char e[64]; Order o = {0}; o.owner = 0; o.asset = ai; o.side = SIDE_BUY; o.type = OT_MARKET; o.qty = 1000;
+        place_order(&o, e, 64);
+        for (int k = 0; k < 20; k++) sim_tick();
+        double tp = G.tax_paid; uint32_t n0 = G.rv_n;
+        o.side = SIDE_SELL; place_order(&o, e, 64);
+        float pnl = G.rv_recent[0].pnl;
+        CHECK(G.rv_n == n0 + 1 && (pnl > 0 ? fabs(G.tax_paid - tp - pnl * 0.2) < 0.05 : fabs(G.tax_carry + pnl) < 0.05),
+              "selling %s: P&L %.2f, tax %.2f", G.a[ai].tk, pnl, G.tax_paid - tp);
+        uint32_t h = state_hash();
+        CHECK(save_game(6) > 0 && load_game(6) == 1 && state_hash() == h, "tax state survives save/load");
+        delete_save(6);
+        CFG.f_tax = 0;
+    }
     {   /* heatmap fills its area */
         new_world(80, 40);
         U.screen = SCR_HEAT; U.heat_crypto = 0; scr_heat();

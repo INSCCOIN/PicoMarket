@@ -25,6 +25,7 @@ static const char *const L_VOL[] = { "Calm", "Normal", "Chaotic" };
 static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000", "Custom" };
 static const char *const L_DRIP[] = { "Off", "Stocks", "Bond funds", "Everything" };
 static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-blind" };
+static const char *const L_TAXW[] = { "On each sale", "Once a year" };
 static const char *const L_MVIEW[] = { "Compact", "Prices", "Value", "Big text" };
 static const char *const L_CPU[] = { "125 MHz", "150 MHz (stock)", "200 MHz", "250 MHz", "276 MHz", "300 MHz" };
 static const char *const L_FONT[] = { "Spleen", "Tamzen", "Gohu", "Crisp" };
@@ -49,6 +50,9 @@ static const SItem SITEMS[] = {
     ONF("Futures & currencies", f_futures), ONF("Roll futures at expiry", fut_roll),
     HEAD("RULES"),
     LST("Trading fees", fees, L_FEES), LST("Reinvest dividends", drip, L_DRIP), LST("Market volatility", volatility, L_VOL),
+    HEAD("TAX"),
+    ONF("Profit tax", f_tax), NUM("  Short-term rate %", tax_rate, 0, 90, 1), NUM("  Long-term rate %", tax_lt_rate, 0, 90, 1),
+    NUM("  Long-term after days", tax_lt_days, 0, 2520, 21), LST("  Pay tax", tax_when, L_TAXW), ONF("  Tax dividends & interest", tax_income),
     HEAD("NEW GAMES"),
     LST("Starting cash", start_cash, L_CASH),
     NUM("  Custom amount", custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX, 0),

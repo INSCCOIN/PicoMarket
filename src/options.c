@@ -128,6 +128,7 @@ static void close_part(OptPos *o, float qty, float px, int kind) {
     Account *me = &G.acc[0];
     float pnl = (float)(((double)px - o->cost) * qty * OPT_MULT - fee);
     me->cash += gross - fee; me->fees += fee; me->realized += pnl;
+    tax_gain(-1, o->asset, pnl);
     if (kind == 6) me->trades++;
     log_player(o->asset, o->call ? SIDE_BUY : SIDE_SELL, kind, qty, px, pnl);
     journal_option(kind == 6 ? "sell" : "expire", o->asset, o->call, o->strike, o->expiry, qty, px, (float)fee, pnl);

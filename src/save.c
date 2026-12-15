@@ -52,7 +52,7 @@ static const Fld F_GAME[] = {
     F(Game, d_hist_n, T_I16), F(Game, d_hist_pos, T_I16),
     F(Game, rv_open, T_I32), F(Game, rv_pnl, T_F32), F(Game, rv_cost, T_F32), F(Game, rv_n, T_U32), F(Game, rv_wins, T_U32),
     F(Game, rv_won, T_F64), F(Game, rv_lost, T_F64), F(Game, rv_hours, T_F64),
-    F(Game, fines, T_F64), F(Game, n_probes, T_U16), F(Game, n_fines, T_U16),
+    F(Game, fines, T_F64), F(Game, tax_paid, T_F64), F(Game, tax_carry, T_F64), F(Game, tax_st_year, T_F64), F(Game, tax_lt_year, T_F64), F(Game, tax_year_paid, T_F64), F(Game, n_probes, T_U16), F(Game, n_fines, T_U16),
     END
 };
 

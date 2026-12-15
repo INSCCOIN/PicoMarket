@@ -125,6 +125,7 @@ void settings_defaults(void) {
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
     CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = CFG.f_tips = CFG.f_futures = CFG.fut_roll = 1;
+    CFG.f_tax = 0; CFG.tax_rate = 20; CFG.tax_lt_rate = 10; CFG.tax_lt_days = 252; CFG.tax_when = 0; CFG.tax_income = 1;
     CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.cpu_speed = 1; CFG.cpu_dynamic = 0; CFG.font = 0; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
@@ -152,6 +153,8 @@ void settings_apply(void) {
     CFG.drip = clampi(CFG.drip, 0, 3);
     CFG.font = clampi(CFG.font, 0, 3);
     CFG.mview = clampi(CFG.mview, 0, 3);
+    CFG.tax_rate = clampi(CFG.tax_rate, 0, 90); CFG.tax_lt_rate = clampi(CFG.tax_lt_rate, 0, 90);
+    CFG.tax_lt_days = clampi(CFG.tax_lt_days, 0, 2520); CFG.tax_when = clampi(CFG.tax_when, 0, 1);
     CFG.cpu_speed = clampi(CFG.cpu_speed, 0, NUM_CPU - 1);
     CFG.chart_pal = clampi(CFG.chart_pal, 0, 2);
     CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
@@ -193,6 +196,7 @@ static const char *const NUMK[] = { "full", "short" };
 static const char *const REPK[] = { "off", "slow", "normal", "fast" };
 static const char *const CSVK[] = { "day", "week", "month", "save" };
 static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m", "custom" };
+static const char *const TAXWK[] = { "sale", "yearly" };
 static const char *const MVIEWK[] = { "compact", "prices", "value", "big" };
 static const char *const CPUK[] = { "125", "150", "200", "250", "276", "300" };
 static const char *const FONTK[] = { "spleen", "tamzen", "gohu", "crisp" };
@@ -261,6 +265,12 @@ static const Key KEYS[] = {
     B("etfs", "etfs: index funds (whole market and each sector)", f_etfs),
     B("tips", "tips: rumours, and private tips you are fined for using if you get caught", f_tips),
     B("futures", "futures: PX, oil and gold futures and currency pairs (F4)", f_futures),
+    B("tax", "tax: profit tax on realized gains (rates below)", f_tax),
+    N("tax_rate", "tax_rate: % on short-term gains (and dividends, interest), 0-90", tax_rate, 0, 0),
+    N("tax_long_rate", "tax_long_rate: % on gains held at least tax_long_days, 0-90", tax_lt_rate, 0, 0),
+    N("tax_long_days", "tax_long_days: trading days for the long-term rate (252 = a year, 0 = never)", tax_lt_days, 0, 0),
+    E("tax_paid", "tax_paid: sale (as each profitable trade closes) or yearly (one bill, losses offset gains)", tax_when, TAXWK),
+    B("tax_income", "tax_income: also tax dividends and cash interest", tax_income),
     B("futures_roll", "futures_roll: at expiry, roll positions into the next month instead of closing them", fut_roll),
     B("splits", "splits: off = prices run free and show as 1.2K / 3.4M", f_splits),
     E("reinvest", "reinvest: dividends buy more of what paid them: off stocks bonds all", drip, DRIPK),
