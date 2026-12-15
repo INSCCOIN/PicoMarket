@@ -240,9 +240,8 @@ static void editor_save(void) {
 }
 
 void scr_edit(void) {
-    gfx_rows(0, 1, C_BAR);
-    gfx_textf(0, 0, C_HI, C_BAR, "%s %s", ed_orig[0] ? "EDIT" : "NEW", ED.type == CT_SCEN ? "SCENARIO" : "CHALLENGE");
-    if (ed_dirty) gfx_text(40, 0, "unsaved", C_ORANGE, C_BAR);
+    char ttl[24]; snprintf(ttl, sizeof ttl, "%s %s", ed_orig[0] ? "EDIT" : "NEW", ED.type == CT_SCEN ? "SCENARIO" : "CHALLENGE");
+    ui_title(ttl, ed_dirty ? "unsaved" : NULL, C_ORANGE);
     int vis[NUM_EF], nv = 0, at = 0;
     for (int f = 0; f < NUM_EF; f++) if (!hidden(f)) { if (f == ed_sel) at = nv; vis[nv++] = f; }
     const int R0 = 2, NR = 17;
@@ -269,7 +268,7 @@ void scr_edit(void) {
         gfx_text(0, r + 1, ed_code, C_HI, -1);
     } else wrap(0, r, 52, 3, HINT[ed_sel], C_DIM);
     if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, 23, U.msg, U.msg_col, -1);
-    gfx_text(0, 25, ed_typing ? "Type. Enter or Esc: done. Backspace deletes." : "Up/Down, Left/Right change, Enter. Esc: back.", C_DIM, -1);
+    draw_keys(0, 25, ed_typing ? "Ent:done Esc:done Backspace:delete" : "Up/Dn </>:change Ent:select Esc:back");
 }
 
 static int visible_step(int d) {
@@ -340,9 +339,8 @@ void editor_save_as(void) {
 /* ================= the picker ================= */
 void scr_scen(void) {
     if (n_custom < 0) refresh();
-    gfx_rows(0, 1, C_BAR);
-    gfx_text(0, 0, "SCENARIOS & CHALLENGES", C_HI, C_BAR);
-    if (n_custom) gfx_textf(36, 0, C_LIGHT, C_BAR, "%d of yours", n_custom);
+    char yours[20]; snprintf(yours, sizeof yours, "%d of yours", n_custom);
+    ui_title("SCENARIOS & CHALLENGES", n_custom ? yours : NULL, C_LIGHT);
     int total = rows_total();
     int top = U.scn_scroll;
     if (U.scn_sel < top) top = U.scn_sel;
@@ -397,9 +395,9 @@ void scr_scen(void) {
     else if (!plat_fs_ready()) gfx_text(0, 22, "No SD card: your own can't be saved.", C_ORANGE, -1);
     else gfx_textf(0, 22, C_DIM, -1, "Challenges won: %u of %u. Admin use = unranked.", REC.cwon, REC.cplayed);
     if (U.scn_sel == row_code()) gfx_text(0, 24, "Type a 6-digit code or a share code. Enter starts.", C_DIM, -1);
-    else if (U.scn_sel < row_random()) gfx_text(0, 24, U.scn_sel < NUM_SCEN ? "Enter play  C copy  S share code" : "Enter play  E edit  C copy  D delete  S share", C_DIM, -1);
-    else gfx_text(0, 24, "Enter to start.", C_DIM, -1);
-    gfx_text(0, 25, "Up/Down, PgUp/PgDn. Esc back.", C_DIM, -1);
+    else if (U.scn_sel < row_random()) draw_keys(0, 24, U.scn_sel < NUM_SCEN ? "Ent:play C:copy S:share code" : "Ent:play E:edit C:copy D:delete S:share");
+    else draw_keys(0, 24, "Ent:start");
+    draw_keys(0, 25, "Up/Dn PgUp/PgDn Esc:back");
 }
 
 static int start_code(void) {

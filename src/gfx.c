@@ -31,9 +31,9 @@ static const uint8_t extra6x12[6][12] = {
     {0x00,0x88,0x88,0xFC,0xA8,0xA8,0xFC,0x50,0x50,0x50,0x00,0x00},
 };
 
-uint32_t PALETTE[16] = {
-    0x0B0F14, 0xE8ECEF, 0x8A949E, 0x39424B, 0x3DDC84, 0xFF5C5C, 0x123A24, 0x4A1A1A,
-    0xFFD166, 0x5BC8F5, 0x1C3A5E, 0xD07CFF, 0xFF9F43, 0x24486E, 0xC0C8D0, 0x161D26
+uint32_t PALETTE[16] = {   /* Midnight, until the settings load */
+    0x0A0E14, 0xE6EAF0, 0x8892A0, 0x2E3744, 0x34D399, 0xF87171, 0x0F3B2C, 0x47181C,
+    0xFBBF24, 0x38BDF8, 0x111C30, 0xC084FC, 0xFB923C, 0x1E3A5F, 0xB8C2CF, 0x131A24
 };
 
 static uint8_t fb[SCR_W / 2 * SCR_H];
@@ -80,6 +80,9 @@ void gfx_line(int x0, int y0, int x1, int y1, int c) {
 }
 
 void gfx_char_px(int x, int y, char ch, int fg, int bg) {
+    /* bands (title, section, selection) are painted first, with their edges:
+     * text on them leaves the band showing rather than painting over it */
+    if (bg == C_SEL || bg == C_PANEL || bg == C_BAR) bg = -1;
     unsigned char u = (unsigned char)ch;
     const uint8_t *g;
     if (u >= 0x80 && u <= 0x85) g = extra6x12[u - 0x80];
@@ -131,8 +134,37 @@ int gfx_row_y(int row) {
     return TOP + row * CH;
 }
 
+/* Whole text rows. The three band colours come styled:
+ *   C_BAR   title band with an accent underline
+ *   C_PANEL section / column header with a hairline beneath
+ *   C_SEL   selection bar with an accent edge on the left */
 void gfx_rows(int row, int nrows, int bg) {
-    for (int r = row; r < row + nrows; r++) gfx_fill(0, gfx_row_y(r), SCR_W, CH, bg);
+    for (int r = row; r < row + nrows; r++) {
+        int y = gfx_row_y(r);
+        gfx_fill(0, y, SCR_W, CH, bg);
+        if (bg == C_BAR) gfx_fill(0, y + CH - 1, SCR_W, 1, C_HI);
+        else if (bg == C_PANEL) gfx_fill(0, y + CH - 1, SCR_W, 1, C_DARK);
+        else if (bg == C_SEL) gfx_fill(0, y, 2, CH, C_HI);
+    }
+}
+
+/* a filled rectangle with its corner pixels cut */
+void gfx_round(int x, int y, int w, int h, int c) {
+    gfx_fill(x + 1, y, w - 2, h, c);
+    gfx_fill(x, y + 1, 1, h - 2, c);
+    gfx_fill(x + w - 1, y + 1, 1, h - 2, c);
+}
+
+/* a checkerboard of two colours: an in-between shade from the 16 */
+void gfx_dither(int x, int y, int w, int h, int c1, int c2) {
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++) gfx_pixel(xx, yy, ((xx ^ yy) & 1) ? c1 : c2);
+}
+
+/* a soft drop shadow: every other pixel darkened to the background */
+void gfx_shadow(int x, int y, int w, int h) {
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x + ((x ^ yy) & 1); xx < x + w; xx += 2) gfx_pixel(xx, yy, C_BG);
 }
 
 void gfx_box(int x, int y, int w, int h, int c) {

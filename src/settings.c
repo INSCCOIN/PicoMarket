@@ -13,44 +13,52 @@ Settings CFG;
 const int AUTOSAVE_DAYS[NUM_AUTOSAVE] = { 0, 5, 10, 20, 50 };
 const char *CUR = "$";
 
-/* ---------- themes: 16 colours in the order of the C_* names ---------- */
+/* ---------- themes: 16 colours in the order of the C_* names ----------
+ * Each theme brings its own up/down pair (and their tile backgrounds), tuned to
+ * sit well on its background; "Red up / green down" swaps them, and the
+ * colour-blind pair (blue/orange) is shared. */
 /*                        BG        FG        DIM       DARK      UP        DN        UPBG      DNBG
                           HI        CYAN      BAR       MAG       ORANGE    SEL       LIGHT     PANEL */
 static const uint32_t THEMES[NUM_THEMES][16] = {
-    { 0x0B0F14, 0xE8ECEF, 0x8A949E, 0x39424B, 0, 0, 0, 0,
-      0xFFD166, 0x5BC8F5, 0x1C3A5E, 0xD07CFF, 0xFF9F43, 0x24486E, 0xC0C8D0, 0x161D26 },
-    { 0x0A0600, 0xFFB347, 0xA8742A, 0x3A2800, 0, 0, 0, 0,
-      0xFFE0A0, 0xFFC94D, 0x2E1E00, 0xFF8A3D, 0xFF6A00, 0x4A3200, 0xFFD58A, 0x170E00 },
-    { 0x020A04, 0x7CFF7C, 0x3FA34F, 0x123A1A, 0, 0, 0, 0,
-      0xD8FFD0, 0x5CFFC0, 0x0B2E14, 0xB0FF60, 0xE8FF50, 0x1A4A26, 0xB0FFB0, 0x07160B },
-    { 0xF2F4F7, 0x14181C, 0x5E6872, 0xC6CDD4, 0, 0, 0, 0,
-      0x8A4B00, 0x0A6FA8, 0xC9D6E6, 0x8A2BB8, 0xB85000, 0xBFD4F0, 0x2A3440, 0xE2E7EE },
-    { 0x000000, 0xFFFFFF, 0xC8C8C8, 0x606060, 0, 0, 0, 0,
-      0xFFFF00, 0x00FFFF, 0x0000A8, 0xFF40FF, 0xFF8000, 0x0050C0, 0xFFFFFF, 0x1C1C1C },
+    /* midnight: deep navy, gold accent */
+    { 0x0A0E14, 0xE6EAF0, 0x8892A0, 0x2E3744, 0x34D399, 0xF87171, 0x0F3B2C, 0x47181C,
+      0xFBBF24, 0x38BDF8, 0x111C30, 0xC084FC, 0xFB923C, 0x1E3A5F, 0xB8C2CF, 0x131A24 },
+    /* amber terminal */
+    { 0x0C0700, 0xFFB000, 0xA86F00, 0x3D2800, 0xB5E35D, 0xFF4D2E, 0x2A3300, 0x441400,
+      0xFFE6A8, 0xFFC857, 0x261800, 0xFF9B54, 0xFF7A00, 0x4A3000, 0xFFD37F, 0x170E00 },
+    /* phosphor: green CRT */
+    { 0x020B05, 0x6CFF8E, 0x2F9E52, 0x0F3A1C, 0xB6FF6C, 0xFF6A4D, 0x163D10, 0x3F160E,
+      0xE2FFD9, 0x5CFFD2, 0x06260F, 0xA8FF60, 0xE8FF50, 0x124A24, 0xA9FFBE, 0x061409 },
+    /* daylight */
+    { 0xF5F7FA, 0x111827, 0x5B6472, 0xC9D0DA, 0x0F8A4B, 0xD32F2F, 0xCDEFD9, 0xF8D3D3,
+      0x9A5B00, 0x0B6EA8, 0xD9E4F2, 0x8B2FC0, 0xC2410C, 0xC7DBF5, 0x334155, 0xE6EBF2 },
+    /* high contrast */
+    { 0x000000, 0xFFFFFF, 0xC8C8C8, 0x5A5A5A, 0x00FF66, 0xFF3333, 0x004D1F, 0x5C0000,
+      0xFFFF00, 0x00FFFF, 0x0000B0, 0xFF40FF, 0xFF9000, 0x0050D0, 0xFFFFFF, 0x1A1A1A },
     /* ocean */
-    { 0x04131C, 0xD8F1F5, 0x7FA3AD, 0x1E3A46, 0, 0, 0, 0,
-      0x7FE7E0, 0x4FC3F7, 0x0E3550, 0x9FA8FF, 0xFFB26B, 0x14506E, 0xB8DDE4, 0x0A1E2A },
+    { 0x041621, 0xDDF3F7, 0x7FA6B2, 0x1C3D4B, 0x3EE6B0, 0xFF7A7A, 0x0B3F3A, 0x452025,
+      0x7FF0E6, 0x4FC3F7, 0x0B2C42, 0xA5B4FF, 0xFFB26B, 0x135070, 0xB5DCE6, 0x0A202E },
     /* synthwave */
-    { 0x14061F, 0xF4E6FF, 0xA88BC0, 0x3B1E52, 0, 0, 0, 0,
-      0xFF6AD5, 0x26F7FD, 0x3A0F5C, 0xC774E8, 0xFFB86B, 0x5A2380, 0xE3C8FF, 0x1E0B2E },
+    { 0x12041E, 0xF7E8FF, 0xA98BC4, 0x3D1F5A, 0x2DF5C4, 0xFF3D7F, 0x0E3D45, 0x4D0F33,
+      0xFF71CE, 0x01CDFE, 0x2A0A45, 0xB967FF, 0xFFB86B, 0x52207F, 0xE3C8FF, 0x1D0930 },
     /* paper (light) */
-    { 0xF4ECD8, 0x2B2118, 0x7A6A55, 0xD8C9A8, 0, 0, 0, 0,
-      0x8A3B12, 0x1D5D7A, 0xE3D3B0, 0x7B2D6B, 0xB35A00, 0xE8D49E, 0x3D3022, 0xEADFC4 },
-    /* mono */
-    { 0x101010, 0xE0E0E0, 0x8C8C8C, 0x3A3A3A, 0, 0, 0, 0,
-      0xFFFFFF, 0xBDBDBD, 0x2E2E2E, 0xA0A0A0, 0xD0D0D0, 0x505050, 0xC8C8C8, 0x1A1A1A },
-    /* solar */
-    { 0x002B36, 0xEEE8D5, 0x839496, 0x2A4A54, 0, 0, 0, 0,
+    { 0xF3EAD3, 0x2B2118, 0x7A6A55, 0xD6C7A3, 0x2E7D32, 0xB3261E, 0xD5E3C0, 0xEBC7B8,
+      0x8A3B12, 0x1D5D7A, 0xE2D2AC, 0x7B2D6B, 0xB35A00, 0xE5CF96, 0x3D3022, 0xEADFC2 },
+    /* graphite (mono) */
+    { 0x111111, 0xE6E6E6, 0x8F8F8F, 0x3A3A3A, 0x8FD19E, 0xE38B8B, 0x23352A, 0x3D2626,
+      0xFFFFFF, 0xBDBDBD, 0x262626, 0xA6A6A6, 0xD4D4D4, 0x474747, 0xC8C8C8, 0x1B1B1B },
+    /* solarized */
+    { 0x002B36, 0xEEE8D5, 0x839496, 0x2A4A54, 0x9DB800, 0xE8453F, 0x173D2A, 0x46222A,
       0xB58900, 0x2AA198, 0x073642, 0xD33682, 0xCB4B16, 0x0E4E5E, 0xC8C2AE, 0x04323E },
-    /* blue terminal */
-    { 0x0000AA, 0xFFFFFF, 0xAAAAFF, 0x3030C8, 0, 0, 0, 0,
+    /* retro blue */
+    { 0x0000AA, 0xFFFFFF, 0xAAAAFF, 0x3434C8, 0x55FF55, 0xFF5555, 0x006040, 0x701040,
       0xFFFF55, 0x55FFFF, 0x000070, 0xFF55FF, 0xFFAA00, 0x0050D0, 0xE0E0FF, 0x00008A },
     /* forest */
-    { 0x0D1A12, 0xE3EFE0, 0x8FA693, 0x27402E, 0, 0, 0, 0,
-      0xE6C26E, 0x8FD6B4, 0x173A24, 0xC4A1E0, 0xE89B4F, 0x2A5A38, 0xC6DCC6, 0x13241A },
+    { 0x0C1A11, 0xE5F0E0, 0x8DA891, 0x274230, 0x7BD88F, 0xF07A6A, 0x1A4027, 0x45211C,
+      0xE9C46A, 0x8FD6B4, 0x143021, 0xC4A1E0, 0xF4A261, 0x2A5A38, 0xC6DCC6, 0x12241A },
 };
-static const char *THEME_NAMES[NUM_THEMES] = { "Dark", "Amber", "Green CRT", "Light", "High contrast",
-    "Ocean", "Synthwave", "Paper", "Mono", "Solar", "Blue terminal", "Forest" };
+static const char *THEME_NAMES[NUM_THEMES] = { "Midnight", "Amber terminal", "Phosphor", "Daylight", "High contrast",
+    "Ocean", "Synthwave", "Paper", "Graphite", "Solarized", "Retro blue", "Forest" };
 static const char *THEME_KEYS[NUM_THEMES] = { "dark", "amber", "green", "light", "contrast",
     "ocean", "synthwave", "paper", "mono", "solar", "terminal", "forest" };
 static int theme_light(int t) { return t == TH_LIGHT || t == TH_PAPER; }
@@ -87,17 +95,18 @@ int KEY_REPEAT_MS = 90;
 static const int REPEAT_MS[4] = { 0, 160, 90, 45 };
 float vol_mult(void) { return CFG.volatility == VOL_CALM ? 0.6f : CFG.volatility == VOL_CHAOTIC ? 1.7f : 1.0f; }
 
-/* up, down, up background, down background; on dark and on light themes */
-static const uint32_t UPDOWN_DARK[NUM_UPDOWN][4] = {
-    { 0x3DDC84, 0xFF5C5C, 0x123A24, 0x4A1A1A },
-    { 0xFF5C5C, 0x3DDC84, 0x4A1A1A, 0x123A24 },
-    { 0x4DA6FF, 0xFF9F1C, 0x102A4A, 0x4A2A08 },
+/* the colour-blind pair: up, down, up background, down background */
+static const uint32_t BLUE_ORANGE[2][4] = {
+    { 0x4DA6FF, 0xFF9F1C, 0x102A4A, 0x4A2A08 },   /* dark themes */
+    { 0x1F6FD0, 0xC25E00, 0xCFE2F8, 0xF8DEC4 },   /* light themes */
 };
-static const uint32_t UPDOWN_LIGHT[NUM_UPDOWN][4] = {
-    { 0x0A8A3E, 0xD02B2B, 0xC8EED6, 0xF6D0D0 },
-    { 0xD02B2B, 0x0A8A3E, 0xF6D0D0, 0xC8EED6 },
-    { 0x1F6FD0, 0xC25E00, 0xCFE2F8, 0xF8DEC4 },
-};
+static void set_updown(int mode) {
+    const uint32_t *t = THEMES[CFG.theme];
+    uint32_t u[4] = { t[C_UP], t[C_DN], t[C_UPBG], t[C_DNBG] };
+    if (mode == 2) memcpy(u, BLUE_ORANGE[theme_light(CFG.theme)], sizeof u);
+    if (mode == 1) { uint32_t x = u[0]; u[0] = u[1]; u[1] = x; x = u[2]; u[2] = u[3]; u[3] = x; }
+    PALETTE[C_UP] = u[0]; PALETTE[C_DN] = u[1]; PALETTE[C_UPBG] = u[2]; PALETTE[C_DNBG] = u[3];
+}
 static const char *UPDOWN_NAMES[NUM_UPDOWN] = { "Green up / red down", "Red up / green down", "Blue up / orange down" };
 static const char *UPDOWN_KEYS[NUM_UPDOWN] = { "green-red", "red-green", "blue-orange" };
 
@@ -168,8 +177,7 @@ void settings_apply(void) {
     memcpy(PALETTE, THEMES[CFG.theme], sizeof PALETTE);
     int light = theme_light(CFG.theme);
     if (CFG.accent) PALETTE[C_HI] = (light ? ACCENT_LIGHT : ACCENT_DARK)[CFG.accent];
-    const uint32_t *ud = (light ? UPDOWN_LIGHT : UPDOWN_DARK)[CFG.updown];
-    PALETTE[C_UP] = ud[0]; PALETTE[C_DN] = ud[1]; PALETTE[C_UPBG] = ud[2]; PALETTE[C_DNBG] = ud[3];
+    set_updown(CFG.updown);
     CUR = CUR_SYM[CFG.currency];
     gfx_bold = CFG.bold;
     gfx_set_font(CFG.font);
@@ -178,9 +186,7 @@ void settings_apply(void) {
 }
 
 void chart_colours(int on) {
-    int light = theme_light(CFG.theme);
-    const uint32_t *ud = (light ? UPDOWN_LIGHT : UPDOWN_DARK)[on ? 2 : CFG.updown];
-    PALETTE[C_UP] = ud[0]; PALETTE[C_DN] = ud[1]; PALETTE[C_UPBG] = ud[2]; PALETTE[C_DNBG] = ud[3];
+    set_updown(on ? 2 : CFG.updown);
     plat_palette_changed();
     gfx_invalidate();
 }

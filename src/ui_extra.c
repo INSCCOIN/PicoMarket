@@ -144,8 +144,7 @@ static void change_item(const SItem *it, int d) {
     features_changed();
 }
 static void scr_sdcard(void) {
-    gfx_rows(0, 1, C_BAR);
-    gfx_text(0, 0, "SD CARD", C_HI, C_BAR);
+    ui_title("SD CARD", NULL, 0);
     char info[64];
     int ok = plat_fs_info(info, sizeof info);
     gfx_text(0, 2, info, ok ? C_UP : C_DN, -1);
@@ -171,7 +170,7 @@ static void scr_sdcard(void) {
     }
     gfx_text(0, 21, "Saves are plain text: you can read them on a PC.", C_DIM, -1);
     gfx_text(0, 22, "Edited saves still load, with a warning.", C_DIM, -1);
-    gfx_text(0, 25, "Up/Dn  D:delete  R:rescan card  Esc:back", C_DIM, -1);
+    draw_keys(0, 25, "Up/Dn D:delete R:rescan Esc:back");
     if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, 24, U.msg, U.msg_col, -1);
 }
 
@@ -196,9 +195,7 @@ static int key_sdcard(int k) {
 
 void scr_settings(void) {
     if (U.set_sd) { scr_sdcard(); return; }
-    gfx_rows(0, 1, C_BAR);
-    gfx_text(0, 0, "SETTINGS", C_HI, C_BAR);
-    gfx_text(20, 0, plat_fs_ready() ? "saved to SD card" : "no SD card", C_LIGHT, C_BAR);
+    ui_title("SETTINGS", plat_fs_ready() ? "saved to the SD card" : "no SD card", plat_fs_ready() ? C_LIGHT : C_ORANGE);
     if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
     int cur = U.set_sel;
     if (cur < U.set_scroll + 1) U.set_scroll = cur - 1 < 0 ? 0 : cur - 1;
@@ -206,7 +203,11 @@ void scr_settings(void) {
     for (int r = 0; r < SET_ROWS && U.set_scroll + r < NSI; r++) {
         int li = U.set_scroll + r, row = 2 + r;
         const SItem *it = &SITEMS[li];
-        if (it->kind == V_HEAD) { gfx_text(0, row, it->label, C_CYAN, -1); continue; }
+        if (it->kind == V_HEAD) {   /* a section: its name, then a hairline to the edge */
+            int n = gfx_text(0, row, it->label, C_CYAN, -1);
+            if (n + 1 < COLS - 1) gfx_fill((n + 1) * CW, ROWY(row) + CH / 2, SCR_W - 6 - (n + 1) * CW, 1, C_DARK);
+            continue;
+        }
         int sel = li == U.set_sel, bg = sel ? C_SEL : -1;
         if (sel) hl_row(row, C_SEL);
         char val[40];
@@ -232,7 +233,7 @@ void scr_settings(void) {
     gfx_text(38, 23, "NOVA", C_HI, C_PANEL);
     gfx_text(43, 23, d, C_DIM, C_PANEL);
     if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, 24, U.msg, U.msg_col, -1);
-    gfx_text(0, 25, "Up/Dn pick  Left/Right change  PgUp/PgDn  Esc:save", C_DIM, -1);
+    draw_keys(0, 25, "Up/Dn:pick </>:change PgUp/PgDn Esc:save");
 }
 
 static void leave_settings(void) {

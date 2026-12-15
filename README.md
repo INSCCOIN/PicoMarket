@@ -15,7 +15,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | ![ticket](docs/screens/04_ticket.png) | ![portfolio](docs/screens/06_portfolio.png) | ![brokers](docs/screens/11_brokers.png) |
 | ![chart](docs/screens/24_chart.png) | ![options](docs/screens/26_options.png) | ![settings](docs/screens/21_settings.png) |
 | ![options in portfolio](docs/screens/27_portfolio_opts.png) | ![green theme](docs/screens/30_green_theme.png) | ![light theme](docs/screens/33_light_theme.png) |
-| ![feature switches](docs/screens/40_settings.png) | ![synthwave, crypto off, custom header](docs/screens/42_market_nocrypto.png) | ![earnings calendar](docs/screens/43_economy.png) |
+| ![scenarios and challenges](docs/screens/40_settings.png) | ![synthwave theme](docs/screens/42_market_nocrypto.png) | ![economy](docs/screens/43_economy.png) |
 | ![heatmap](docs/screens/44_heatmap.png) | ![bond heatmap](docs/screens/45_heatmap_bonds.png) | |
 
 ## Features
@@ -236,6 +236,11 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   - **Prices:** open, high, low, bid and ask.
   - **Value:** market cap, P/E, yield, 52-day low-high and your profit or loss.
   - **Big text:** ticker, price and day % at double size.
+- **A polished interface.** A title screen with a candlestick backdrop
+  and a menu card; a header with a logo badge and a clock pill (orange
+  when paused); pill-shaped tabs; key hints drawn as keycaps; section
+  bands with hairlines, selection bars with an accent edge, and the order
+  ticket as a modal card with a shadow and a buy/sell colour band.
 - **Heatmap** (`Q` on Market, or `heat`). Every stock is a tile sized by
   market cap and grouped by sector, coloured by day % in nine shades from
   deep red to bright green. Each sector's header shows its average move.
@@ -302,9 +307,11 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     spreadsheet. Choose what is recorded (trades, options, daily net worth,
     dividends and events) and how often the files are written (every day,
     week, month, or only on save).
-  - **Look:** 12 colour themes, accent colour, up/down colours (including
-    colour-blind blue/orange), bold text, tab bar top or bottom, boxed
-    panels.
+  - **Look:** 12 colour themes (Midnight, Amber terminal, Phosphor,
+    Daylight, High contrast, Ocean, Synthwave, Paper, Graphite, Solarized,
+    Retro blue, Forest), each with its own tuned up/down colours; accent
+    colour, up/down colours (including colour-blind blue/orange), bold
+    text, tab bar top or bottom, boxed panels.
   - **Numbers and dates:** currency symbol ($ € £ ¥ ₹ ₿ ₩ P$, cosmetic
     only), full or short big numbers, money and price decimals, and a date
     shown as month/year, day number or hidden.

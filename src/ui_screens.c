@@ -546,7 +546,7 @@ void scr_port(void) {
     fmt_money(b, me->realized); KV(27, 5, "Realized", b, pct_color((float)me->realized));
     if (sv > 0) {
         float ml = (float)(eq / sv);
-        gfx_textf(0, 6, ml < 0.45f ? C_DN : C_DIM, -1, "Margin level %.0f%% (call below 30%%)", ml * 100);
+        gfx_textf(0, 6, ml < 0.45f ? C_DN : C_DIM, -1, "Margin %.0f%% (call <30%%)", ml * 100);
     } else {
         float dd = (float)(eq / G.peak_eq - 1);
         float rr = (float)(eq / G.start_cash / price_level() - 1);   /* what the money buys vs day one */
@@ -1394,31 +1394,63 @@ static const char *MENU[] = { "Continue (autosave)", "New game", "Scenarios & ch
 #define NMENU 6
 
 void scr_menu(void) {
-    gfx_fill(0, 0, SCR_W, 92, C_BAR);
+    /* the hero: title band fading into the background */
+    int hero = ROWY(8);
+    gfx_fill(0, 0, SCR_W, hero - 24, C_BAR);
+    for (int y = hero - 24; y < hero; y++)            /* thinning dither: bar -> background */
+        for (int x = 0; x < SCR_W; x++)
+            if (((x * 7 + y * 3) % 24) < (hero - y)) gfx_pixel(x, y, C_BAR);
+    /* a candlestick strip under the title, half-toned so it stays in the background */
+    uint32_t s = 20240601; float p = 0;
+    for (int x = 3; x < SCR_W - 3; x += 7) {
+        s = hash32(s + (uint32_t)x);
+        float o = p; p += ((int)(s % 23) - 10) * 0.8f;
+        if (p > 16) p = 16;
+        if (p < -16) p = -16;
+        int up = p >= o, c = up ? C_UP : C_DN;
+        int y0 = 100 - (int)(up ? p : o), y1 = 100 - (int)(up ? o : p);
+        if (y1 - y0 < 2) y1 = y0 + 2;
+        int wk = (int)((s >> 8) % 5) + 2;
+        gfx_dither(x + 2, y0 - wk, 1, y1 - y0 + 2 * wk, c, C_BG);
+        gfx_dither(x, y0, 5, y1 - y0, c, up ? C_UPBG : C_DNBG);
+    }
     const char *t = "PicoMarket";
     int x0 = (SCR_W - (int)strlen(t) * 18) / 2;
-    for (int i = 0; t[i]; i++) gfx_char_scaled(x0 + i * 18, 16, t[i], 3, C_HI);
-    gfx_text(10, 6, "stock & crypto market simulator", C_LIGHT, C_BAR);
-    /* decorative random-walk */
-    uint32_t s = 12345; float y = 120;
-    int px = 0, py = 120;
-    for (int x = 0; x < SCR_W; x += 4) {
-        s = hash32(s + x); y += ((int)(s % 21) - 10) * 0.9f; if (y < 100) y = 100; if (y > 140) y = 140;
-        gfx_line(px, py, x, (int)y, C_UP); px = x; py = (int)y;
-    }
+    for (int i = 0; t[i]; i++) gfx_char_scaled(x0 + i * 18 + 2, 20, t[i], 3, C_BG);   /* shadow */
+    for (int i = 0; t[i]; i++) gfx_char_scaled(x0 + i * 18, 18, t[i], 3, C_HI);
+    gfx_fill(x0, 18 + 3 * CH - 2, (int)strlen(t) * 18 - 3, 2, C_HI);
+    const char *sub = "stock & crypto market simulator";
+    gfx_text_px((SCR_W - (int)strlen(sub) * CW) / 2, 18 + 3 * CH + 4, sub, C_LIGHT, -1);
+
+    /* the menu: a card with a lit selection */
     int32_t d = 0; double e = 0; uint32_t sd = 0;
     int has_auto = slot_info(0, &d, &e, &sd);
+    int cx = 44, cw = SCR_W - 88, cy = ROWY(10) + 2, ch = ROWY(22) - cy + 4;
+    gfx_shadow(cx + 3, cy + 3, cw, ch);
+    gfx_round(cx - 1, cy - 1, cw + 2, ch + 2, C_DARK);
+    gfx_round(cx, cy, cw, ch, C_PANEL);
     for (int i = 0; i < NMENU; i++) {
-        int row = 11 + i * 2;
+        int row = 11 + i * 2, y = ROWY(row);
         int dis = i == 0 && !has_auto;
         int sel = U.menu_sel == i;
-        if (sel) gfx_fill(60, ROWY(row) - 2, 200, CH + 3, C_SEL);
-        gfx_text(12, row, MENU[i], dis ? C_DARK : sel ? C_HI : C_FG, -1);
+        if (sel) {
+            gfx_round(cx + 4, y - 3, cw - 8, CH + 5, C_SEL);
+            gfx_fill(cx + 4, y - 1, 3, CH + 1, C_HI);
+            gfx_text_px(cx + cw - 16, y, ">", C_HI, -1);
+        }
+        gfx_text_px(cx + 14, y, MENU[i], dis ? C_DARK : sel ? C_HI : C_FG, -1);
+        if (i == 0 && has_auto) {
+            char m[20]; fmt_money(m, e);            /* what the autosave is worth */
+            char *dot = strrchr(m, '.'); if (dot) *dot = 0;
+            gfx_text_px(cx + cw - 22 - (int)strlen(m) * CW, y, m, C_DIM, -1);
+        }
     }
-    if (has_auto) { char m[20]; fmt_money(m, e); gfx_textf(12, 22, C_DIM, -1, "Auto: day %ld, %s", (long)d + 1, m); }
     if (!plat_fs_ready()) gfx_text(4, 23, "No SD card: you can play, but not save.", C_ORANGE, -1);
     else if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(4, 23, U.msg, U.msg_col, -1);
-    gfx_text(4, 25, "Up/Down + Enter.  An original game for PicoCalc.", C_DIM, -1);
+    else if (has_auto) { char m[48]; snprintf(m, sizeof m, "Autosave: day %ld", (long)d + 1); gfx_text((COLS - (int)strlen(m)) / 2, 23, m, C_DIM, -1); }
+    gfx_fill(0, ROWY(25) - 3, SCR_W, 1, C_DARK);
+    draw_keys(1, 25, "Up/Dn:move Ent:select");
+    gfx_text(31, 25, "made for PicoCalc", C_DIM, -1);
 }
 
 int key_menu(int k) {
@@ -1456,8 +1488,7 @@ int key_menu(int k) {
 #define NCASH NUM_START_CASH
 
 void scr_newgame(void) {
-    gfx_rows(0, 1, C_BAR);
-    gfx_text(0, 0, "NEW GAME", C_HI, C_BAR);
+    ui_title("NEW GAME", NULL, 0);
     char c[20]; fmt_money(c, U.ng_cash_i == CASH_CUSTOM ? U.ng.cash : CASHES[U.ng_cash_i]);
     struct { const char *l; char v[24]; } f[6];
     f[0].l = "World seed";     snprintf(f[0].v, 24, "%s", U.ng_seed);
@@ -1475,6 +1506,7 @@ void scr_newgame(void) {
     gfx_text(0, 17, "Same seed + settings = same world.", C_DIM, -1);
     gfx_text(0, 18, "Type digits for the seed or cash. Left/Right.", C_DIM, -1);
     gfx_text(0, 19, "Enter on START. Esc back.", C_DIM, -1);
+    draw_keys(0, 25, "Up/Dn </>:change 0-9:type Ent:start Esc:back");
 }
 
 int key_newgame(int k) {

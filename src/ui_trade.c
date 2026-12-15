@@ -188,21 +188,32 @@ int ticket_key(int k) {
 void ticket_draw(void) {
     const Asset *a = &G.a[U.t.asset];
     int c0 = 3, r0 = 4, w = 47, h = 19;
-    gfx_fill(c0 * CW - 2, ROWY(r0) - 3, w * CW + 6, h * CH + 6, C_DIM);
-    gfx_fill(c0 * CW - 1, ROWY(r0) - 2, w * CW + 4, h * CH + 4, C_PANEL);
     int col = is_buy(U.t.side) ? C_UP : C_DN;
     char b1[24], b2[24], b3[24];
-    gfx_rows(r0, 1, C_BG);
-    gfx_fill(c0 * CW - 1, ROWY(r0), w * CW + 4, CH, col == C_UP ? C_UPBG : C_DNBG);
-    gfx_textf(c0, r0, C_FG, -1, "%s %s  %s", U.t_amend ? "AMEND" : "ORDER", SIDE_NAME[U.t.side], a->tk);
+    /* a modal: the screen behind dims, the card casts a shadow */
+    gfx_shadow(0, ROWY(2), SCR_W, ROWY(24) - ROWY(2));
+    int px = c0 * CW - 3, py = ROWY(r0) - 3, pw = w * CW + 8, ph = h * CH + 6;
+    gfx_shadow(px + 4, py + 4, pw, ph);
+    gfx_shadow(px + 4, py + 4, pw, ph);
+    gfx_round(px - 1, py - 1, pw + 2, ph + 2, col);
+    gfx_round(px, py, pw, ph, C_PANEL);
+    /* title band in the side's colour */
+    gfx_fill(px, py, pw, CH + 3, col == C_UP ? C_UPBG : C_DNBG);
+    gfx_fill(px, py + CH + 3, pw, 1, col);
+    gfx_round(c0 * CW, ROWY(r0) - 1, (int)strlen(SIDE_NAME[U.t.side]) * CW + 3, CH - 1, col);
+    gfx_text_px(c0 * CW + 2, ROWY(r0) - 1, SIDE_NAME[U.t.side], C_BG, -1);
+    gfx_textf(c0 + (int)strlen(SIDE_NAME[U.t.side]) + 1, r0, C_FG, -1, "%s%s", U.t_amend ? "amend " : "", a->tk);
     fmt_price(b1, bid_of(a)); fmt_price(b2, ask_of(a));
-    gfx_textf(c0 + 22, r0, C_DIM, -1, "%s / %s", b1, b2);
+    gfx_textf(c0 + 22, r0, C_DIM, -1, "bid");
+    gfx_textf(c0 + 26, r0, C_FG, -1, "%s", b1);
+    gfx_textf(c0 + 35, r0, C_DIM, -1, "ask");
+    gfx_textf(c0 + 39, r0, C_FG, -1, "%s", b2);
 
     int row = r0 + 2;
     for (int f = 0; f < NTF; f++) {
         if (!field_visible(f)) continue;
         int sel = U.t_field == f;
-        if (sel) gfx_fill(c0 * CW, ROWY(row), w * CW, CH, C_SEL);
+        if (sel && f != TF_SEND) { gfx_fill(c0 * CW, ROWY(row), w * CW, CH, C_SEL); gfx_fill(c0 * CW, ROWY(row), 2, CH, C_HI); }
         int bg = sel ? C_SEL : -1;
         const char *label = "";
         char val[48] = "";
@@ -226,18 +237,26 @@ void ticket_draw(void) {
             case TF_TP: label = "Take-profit"; if (U.t.tp > 0) fmt_price(val, U.t.tp); else strcpy(val, "off"); break;
             case TF_SEND: label = ""; break;
         }
-        if (f == TF_SEND) {
-            gfx_textf(c0 + 14, row, col, bg, "[ SEND ORDER ]");
+        if (f == TF_SEND) {   /* a button: filled when selected */
+            int bx = (c0 + 14) * CW - 2, by = ROWY(row) + 1, bw = 14 * CW + 4;
+            if (sel) { gfx_round(bx, by, bw, CH + 1, col); gfx_text_px(bx + 3 + CW, by, "SEND ORDER", C_BG, -1); }
+            else { gfx_round(bx, by, bw, CH + 1, col); gfx_round(bx + 1, by + 1, bw - 2, CH - 1, C_PANEL); gfx_text_px(bx + 3 + CW, by, "SEND ORDER", col, -1); }
         } else {
-            gfx_text(c0 + 1, row, label, C_DIM, bg);
+            gfx_text(c0 + 1, row, label, sel ? C_FG : C_DIM, bg);
             if (sel && U.t_edit) gfx_textf(c0 + 14, row, C_HI, bg, "%s_", U.t_buf);
-            else gfx_textf(c0 + 14, row, C_FG, bg, "%s%s%s", f == TF_QTY || f == TF_SIDE || f == TF_TYPE || f == TF_TIF || f == TF_PRICE || f == TF_SL || f == TF_TP ? "< " : "", val, " >");
+            else {
+                gfx_text(c0 + 14, row, "<", sel ? C_HI : C_DARK, bg);
+                int n = gfx_text(c0 + 16, row, val, C_FG, bg);
+                gfx_text(c0 + 17 + n, row, ">", sel ? C_HI : C_DARK, bg);
+            }
         }
         row++;
     }
     /* estimate */
     row = r0 + 11;
-    gfx_fill(c0 * CW, ROWY(row) - 2, w * CW, 1, C_DARK);
+    gfx_fill(c0 * CW, ROWY(row) - 3, w * CW, 1, C_DARK);
+    gfx_fill(c0 * CW + 4, ROWY(row) - 4, 10 * CW, 3, C_PANEL);
+    gfx_text_px(c0 * CW + 4, ROWY(row) - 9, " ESTIMATE ", C_DIM, -1);
     float q = U.t.qty;
     float avg = 0, touch = is_buy(U.t.side) ? ask_of(a) : bid_of(a);
     if (U.t.type == OT_MARKET || U.t.type == OT_TWAP) {
@@ -258,7 +277,7 @@ void ticket_draw(void) {
     gfx_textf(c0 + 1, row++, C_DIM, -1, "Free cash %s  max %s", b3, b1);
     float pos = G.acc[0].pos[U.t.asset];
     if (pos) { fmt_qty(b1, a, pos); gfx_textf(c0 + 1, row++, C_DIM, -1, "You hold %s", b1); }
-    gfx_textf(c0 + 1, r0 + h - 1, C_DIM, -1, "Up/Dn field  </> change  0-9 type  Ent send");
+    draw_keys(c0 + 1, r0 + h - 1, "Up/Dn:field </>:change 0-9:type Ent:send");
 }
 
 /* ================= command line ================= */

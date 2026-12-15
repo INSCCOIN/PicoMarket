@@ -78,6 +78,8 @@ void draw_header(void);
 void draw_chart(int x, int y, int w, int h, int ai, int days, int candles);
 void draw_series(int x, int y, int w, int h, const float *ring, const double *dring, int n, int color);
 void hl_row(int row, int bg);
+void draw_keys(int col, int row, const char *s);   /* a key-hint line, keys as keycaps */
+void ui_title(const char *title, const char *note, int note_col);   /* full-screen page title band */
 int  pct_color(float v);
 void fmt_pct(char *b, float v);
 int  visible_assets(int *out);

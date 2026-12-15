@@ -1,6 +1,6 @@
 # Tour of the features added with SD saves (run from platform/desktop).
 shot OUT/20_menu.ppm
-key down down enter
+key down down down enter
 shot OUT/21_settings.ppm
 key down down down down down down down
 shot OUT/22_settings_scroll.ppm

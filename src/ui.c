@@ -234,7 +234,7 @@ static void no_cents(char *e) {
 }
 
 void draw_header(void) {
-    gfx_rows(0, 1, C_BAR);
+    gfx_fill(0, 0, SCR_W, ROWY(0) + CH, C_BAR);   /* up to the top edge, no underline */
     /* the items the settings ask for, left to right */
     enum { NI = 6 };
     char txt[NI][28]; int col[NI]; int n = 0, used = 0;
@@ -251,17 +251,28 @@ void draw_header(void) {
     int bat = plat_battery();
     int right = bat >= 0 ? 47 : 51;          /* the CPU dot takes the last column */
     for (int i = 0; i < n; i++) used += (int)strlen(txt[i]) + 1;
-    int c = 0;
-    if (used + 11 <= right) { gfx_text(0, 0, "PicoMarket", C_HI, C_BAR); c = 11; }
-    else if (used + 3 <= right) { gfx_text(0, 0, "PM", C_HI, C_BAR); c = 3; }
+    int c = 0, y0 = ROWY(0);
+    /* the logo: a badge in the accent colour */
+    const char *logo = used + 12 <= right ? "PicoMarket" : used + 4 <= right ? "PM" : NULL;
+    if (logo) {
+        int lw = (int)strlen(logo);
+        gfx_round(0, y0, lw * CW + 3, CH - 1, C_HI);
+        gfx_text_px(2, y0, logo, C_BG, -1);
+        c = lw + 1;
+    }
     /* spread what is left so the bar does not look crowded */
     int gap = n > 1 ? (right - c - used + n) / n : 1;
     if (gap < 1) gap = 1;
     if (gap > 3) gap = 3;
+    int speed_i = CFG.hdr_date && CFG.date_fmt != DATE_HIDDEN ? 1 : 0;
     for (int i = 0; i < n; i++) {
         int w = (int)strlen(txt[i]);
         if (c + w > right) break;
-        gfx_text(c, 0, txt[i], col[i], C_BAR);
+        if (CFG.hdr_speed && i == speed_i) {   /* the clock: a pill, orange when paused */
+            gfx_round(c * CW, y0 + 1, w * CW + 3, CH - 3, U.running ? C_UPBG : C_ORANGE);
+            gfx_text_px(c * CW + 2, y0, txt[i], U.running ? C_UP : C_BG, -1);
+        } else gfx_text(c, 0, txt[i], col[i], C_BAR);
+        if (i + 1 < n && gap >= 2) gfx_fill((c + w) * CW + gap * CW / 2 + 1, y0 + 2, 1, CH - 5, C_DARK);
         c += w + gap;
     }
     if (bat >= 0) gfx_textf(48, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
@@ -280,9 +291,17 @@ void draw_header(void) {
     for (int i = 0; i < NUM_SCR; i++) {
         if (i == SCR_BROKERS && !CFG.f_leaders) continue;
         int on = U.screen == i || (i == SCR_ASSET && (U.screen == SCR_CHART || U.screen == SCR_OPTIONS)) || (i == SCR_MARKET && U.screen == SCR_HEAT);
-        char t[10]; snprintf(t, sizeof t, "%d%s", (i + 1) % 10, tabs[i]);
-        gfx_text(c, 1, t, on ? C_BG : C_DIM, on ? C_HI : C_PANEL);
-        c += (int)strlen(t) + 1;
+        int len = (int)strlen(tabs[i]) + 1, x = c * CW, y = ROWY(1);
+        char d[2] = { (char)('0' + (i + 1) % 10), 0 };
+        if (on) {   /* the open tab: a pill in the accent colour */
+            gfx_round(x, y, len * CW + 3, CH - 1, C_HI);
+            gfx_text_px(x + 1, y, d, C_BG, -1);
+            gfx_text_px(x + 1 + CW, y, tabs[i], C_BG, -1);
+        } else {
+            gfx_text_px(x + 1, y, d, C_HI, -1);
+            gfx_text_px(x + 1 + CW, y, tabs[i], C_DIM, -1);
+        }
+        c += len + 1;
     }
     if (CFG.boxed) {
         gfx_fill(0, ROWY(1) + (CFG.tabs_bottom ? 0 : CH - 1), SCR_W, 1, C_DARK);
@@ -290,17 +309,60 @@ void draw_header(void) {
     }
 }
 
+/* the title band of a full-screen page: the band reaches the top edge, the
+ * title sits in an accent badge, an optional note follows in a quieter colour */
+void ui_title(const char *title, const char *note, int note_col) {
+    gfx_fill(0, 0, SCR_W, ROWY(0) + CH, C_BAR);
+    gfx_fill(0, ROWY(0) + CH - 1, SCR_W, 1, C_HI);
+    int w = (int)strlen(title);
+    gfx_round(0, ROWY(0) - 1, w * CW + 5, CH - 1, C_HI);
+    gfx_text_px(3, ROWY(0) - 1, title, C_BG, -1);
+    if (note && note[0]) gfx_text_px((w + 2) * CW, ROWY(0) - 1, note, note_col, -1);
+}
+
+/* the key line: keys drawn as small keycaps, what they do in a quieter colour.
+ * "Ent:open" is a key and its action; a word with no lower-case letters ("V",
+ * "B/S", "</>") or a key name (Up/Dn, Esc...) is a key on its own. */
+static int is_key_word(const char *w, int n) {
+    static const char *NAMES[] = { "Up/Dn", "Arrows", "Esc", "Spc", "Ent", "Enter", "Up/Down", "PgUp/PgDn",
+                                   "Left/Right", "Backspace", "Tab" };
+    for (unsigned k = 0; k < sizeof NAMES / sizeof *NAMES; k++)
+        if ((int)strlen(NAMES[k]) == n && !strncmp(NAMES[k], w, n)) return 1;
+    if (n == 1 && w[0] == '/') return 0;           /* "a / b": a separator, not a key */
+    for (int i = 0; i < n; i++) if (w[i] >= 'a' && w[i] <= 'z') return 0;
+    return 1;
+}
+void draw_keys(int col, int row, const char *s) {
+    int y = ROWY(row);
+    while (*s && col < COLS) {
+        if (*s == ' ') { s++; col++; continue; }
+        int n = 0; while (s[n] && s[n] != ' ') n++;
+        int k = 0; while (k < n && s[k] != ':') k++;
+        int key = k < n ? k : (is_key_word(s, n) ? n : 0);
+        if (key) gfx_round(col * CW, y + 1, key * CW + 1, CH - 2, C_DARK);
+        for (int i = 0; i < n && col + i < COLS; i++) {
+            if (i == k && k < n) continue;                /* the ':' becomes a gap */
+            gfx_char_px((col + i) * CW + 1, y, s[i], i < key ? C_FG : C_DIM, -1);
+        }
+        col += n;
+        s += n;
+    }
+}
+
 static void draw_footer(void) {
     gfx_rows(24, 2, C_BG);
+    int y = ROWY(24);
     if (U.msg[0] && (plat_ms() < U.msg_until || !U.running)) {
-        gfx_rows(24, 1, U.msg_col == C_ORANGE ? C_DNBG : C_PANEL);
-        gfx_text(0, 24, U.msg, U.msg_col, -1);
-    } else {
-        /* scrolling-free ticker: newest headline */
-        if (G.news_n) {
-            const News *n = &G.news[(G.news_head - 1 + MAX_NEWS) % MAX_NEWS];
-            gfx_text(0, 24, n->text, n->tone > 0 ? C_UP : n->tone < 0 ? C_DN : C_DIM, -1);
-        }
+        /* a message: tinted band with a marker in its colour */
+        gfx_fill(0, y, SCR_W, CH, U.msg_col == C_ORANGE || U.msg_col == C_DN ? C_DNBG : U.msg_col == C_UP ? C_UPBG : C_PANEL);
+        gfx_fill(0, y + 1, 3, CH - 2, U.msg_col);
+        gfx_text_px(5, y, U.msg, U.msg_col == C_DIM ? C_FG : U.msg_col, -1);
+    } else if (G.news_n) {
+        /* the newest headline, with a bullet in its tone */
+        const News *n = &G.news[(G.news_head - 1 + MAX_NEWS) % MAX_NEWS];
+        int tc = n->tone > 0 ? C_UP : n->tone < 0 ? C_DN : C_DIM;
+        gfx_fill(1, y + 4, 3, 4, tc);
+        gfx_text_px(6, y, n->text, n->tone ? tc : C_LIGHT, -1);
     }
     if (U.cmd_on) { cmd_draw(); return; }
     static const char *hints[NUM_SCR] = {
@@ -320,8 +382,8 @@ static void draw_footer(void) {
                   : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:buy"
                   : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4" : "";
-    gfx_text(0, 25, h, C_DIM, -1);
-    gfx_text(47, 25, "Spc +-", C_DIM, -1);
+    draw_keys(0, 25, h);
+    draw_keys(47, 25, "Spc +-");
 }
 
 /* ---------- main loop ---------- */

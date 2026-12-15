@@ -4,7 +4,7 @@
  * and scripted screenshots.
  *   picomarket_host --selftest
  *   picomarket_host --bench DAYS [--seed N]
- *   picomarket_host --script FILE      (see tools/shots.txt)
+ *   picomarket_host --script FILE      (see tools/shots.txt; also: theme N)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -122,6 +122,7 @@ static int run_script(const char *fn) {
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
+        else if (!strcmp(line, "theme")) { CFG.theme = atoi(arg); settings_apply(); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);
     }
     fclose(f);
