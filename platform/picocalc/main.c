@@ -227,43 +227,70 @@ static void led(int on) {
 }
 
 #ifdef PICOMARKET_DIAG
-/* Hardware check: LED blinks, screen cycles colours, then shows key codes. */
+/* Hardware check. Each step writes what it is about to do, so if it stops
+ * the last line on screen names the step that hung. */
+static int drow = 1;
+static void step(const char *t) {
+    gfx_text(1, drow++, t, C_FG, C_BG);
+    gfx_flush(0);
+}
+static void wait_busy(int ms) { busy_wait_us_32((uint32_t)ms * 1000u); }
+
 int main(void) {
-    set_sys_clock_khz(133000, true);
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
     }
     led_init();
-    for (int i = 0; i < 3; i++) { led(1); sleep_ms(150); led(0); sleep_ms(150); }
-    kbd_init();
+    for (int i = 0; i < 3; i++) { led(1); wait_busy(150); led(0); wait_busy(150); }
     lcd_init();
-    static const int cols[] = { C_DN, C_UP, C_BAR, C_FG };
-    for (int i = 0; i < 4; i++) {
-        led(i & 1);
-        gfx_clear(cols[i]);
-        gfx_flush(1);
-        sleep_ms(700);
-    }
-    gfx_clear(C_BG);
-    gfx_text(1, 1, "PicoMarket hardware check", C_HI, -1);
-    gfx_text(1, 3, "Screen OK. Press keys:", C_FG, -1);
-    gfx_flush(1);
-    int row = 5, n = 0;
+    gfx_clear(C_DN); gfx_flush(1);           /* red */
+    wait_busy(500);
+    gfx_clear(C_UP); gfx_flush(1);           /* green */
+    wait_busy(500);
+    gfx_clear(C_BG); gfx_flush(1);
+    step("1 screen redraw OK");
+    step("2 busy-wait 500ms...");
+    wait_busy(500);
+    step("  ok");
+    step("3 sleep_ms 500ms...");
+    sleep_ms(500);
+    step("  ok");
+    step("4 keyboard I2C init...");
+    kbd_init();
+    step("  ok");
+    step("5 reading keyboard...");
+    for (int i = 0; i < 200; i++) { plat_key(); busy_wait_us_32(1000); }
+    step("  ok");
+    step("6 printf with decimals...");
+    gfx_textf(3, drow++, C_FG, C_BG, "%.2f %.4f", 3.14159, 0.5f);
+    step("  ok");
+    step("7 flash read...");
+    int32_t d; double e; uint32_t sd;
+    gfx_textf(3, drow++, C_FG, C_BG, "autosave %s", slot_info(0, &d, &e, &sd) ? "found" : "empty");
+    step("  ok");
+    step("8 building a test world...");
+    NewGameOpts o = { 1, 100000, 24, 10, 24 };
+    world_new(&o);
+    step("  ok");
+    step("9 simulating 7 hours...");
+    for (int i = 0; i < 7; i++) sim_tick();
+    step("  ok");
+    step("ALL OK. Press keys (codes below):");
+    int n = 0;
     for (;;) {
         int k = plat_key();
         if (k >= 0) {
-            gfx_textf(1 + (n % 4) * 13, row, C_UP, -1, "0x%02X %c", k, k >= 32 && k < 127 ? k : ' ');
-            if (++n % 4 == 0 && ++row > 24) { row = 5; gfx_rows(5, 20, C_BG); }
-            gfx_textf(1, 25, C_DIM, C_BG, "battery %d%%   keys %d", plat_battery(), n);
+            gfx_rows(22, 3, C_BG);
+            gfx_textf(1, 22, C_UP, -1, "key 0x%02X %c   count %d", k, k >= 32 && k < 127 ? k : ' ', ++n);
+            gfx_textf(1, 23, C_DIM, -1, "battery %d%%", plat_battery());
             gfx_flush(0);
         }
         led((plat_ms() / 500) & 1);
-        sleep_ms(2);
+        busy_wait_us_32(2000);
     }
 }
 #else
 int main(void) {
-    set_sys_clock_khz(133000, true);
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
     }
