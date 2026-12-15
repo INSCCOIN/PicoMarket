@@ -103,7 +103,7 @@ static int run_script(const char *fn) {
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
-        else if (!strcmp(line, "print")) printf("day %d hour %d eq %.2f cash %.2f screen %d opts %d msg '%s'\n", G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), U.msg);
+        else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d msg '%s'\n", G.nstocks, G.nassets - G.nstocks, G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), U.msg);
     }
     fclose(f);
     return 0;
@@ -404,6 +404,25 @@ static int selftest(void) {
     CHECK(fin, "max world runs 200 days with finite prices");
     CHECK(save_game(5) > 0 && load_game(5) == 1 && G.nassets == MAX_ASSETS, "max world saves and loads");
     delete_save(5);
+
+    /* worlds with no stocks, or no coins */
+    {
+        int sizes[3][2] = { { 0, 10 }, { 0, 0 }, { 12, 0 } };
+        for (int z = 0; z < 3; z++) {
+            NewGameOpts zo = { 31 + z, 100000, sizes[z][0], sizes[z][1], 12 };
+            world_new(&zo);
+            for (int d = 0; d < 300 * HOURS_PER_DAY; d++) sim_tick();
+            int ok = G.nassets > 0, nonstable = 0;
+            for (int i = 0; i < G.nassets; i++) {
+                if (!(G.a[i].price > 0 && isfinite(G.a[i].price)) && !G.a[i].delisted) ok = 0;
+                if (!G.a[i].stable) nonstable++;
+            }
+            ok = ok && nonstable > 0 && isfinite(equity_of(0));
+            CHECK(ok && save_game(7) > 0 && load_game(7) == 1, "%d stocks, %d coins asked: %d stocks, %d coins, 300 days, saves and loads",
+                  sizes[z][0], sizes[z][1], G.nstocks, G.nassets - G.nstocks);
+        }
+        delete_save(7);
+    }
 
     /* determinism */
     new_world(99, 16); for (int i = 0; i < 700; i++) sim_tick(); uint32_t h1 = state_hash();

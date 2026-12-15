@@ -264,8 +264,8 @@ void scr_asset(void) {
 
 int key_asset(int k) {
     int side;
-    if (k == K_LEFT || k == ',' || k == '<') { do U.cur = (U.cur + G.nassets - 1) % G.nassets; while (G.a[U.cur].delisted || (G.a[U.cur].crypto && !CFG.f_crypto)); return 1; }
-    if (k == K_RIGHT || k == '>') { do U.cur = (U.cur + 1) % G.nassets; while (G.a[U.cur].delisted || (G.a[U.cur].crypto && !CFG.f_crypto)); return 1; }
+    if (k == K_LEFT || k == ',' || k == '<') { step_asset(-1, 0); return 1; }
+    if (k == K_RIGHT || k == '>') { step_asset(1, 0); return 1; }
     if (k == 'g' || k == 'G') { U.screen = SCR_CHART; U.ch_cursor = 0; return 1; }
     if (k == 'o' || k == 'O') {
         if (!CFG.f_options) { ui_msg(C_DIM, "Options are off in Settings"); return 1; }
@@ -1057,9 +1057,13 @@ int key_newgame(int k) {
             break;
         }
         case 1: U.ng_cash_i = (U.ng_cash_i + d + NCASH) % NCASH; break;
-        case 2: U.ng.nstocks += d * 2; if (U.ng.nstocks < 6) U.ng.nstocks = 6; if (U.ng.nstocks > MAX_STOCKS) U.ng.nstocks = MAX_STOCKS; break;
+        case 2: U.ng.nstocks += d * 2; if (U.ng.nstocks < 0) U.ng.nstocks = 0; if (U.ng.nstocks > MAX_STOCKS) U.ng.nstocks = MAX_STOCKS; break;
         case 3: U.ng.ncoins += d; if (U.ng.ncoins < 0) U.ng.ncoins = 0; if (U.ng.ncoins > MAX_COINS) U.ng.ncoins = MAX_COINS; break;
         case 4: U.ng.nbrokers += d * 2; if (U.ng.nbrokers < 0) U.ng.nbrokers = 0; if (U.ng.nbrokers > MAX_BROKERS) U.ng.nbrokers = MAX_BROKERS; break;
+    }
+    if (U.ng.nstocks == 0 && U.ng.ncoins < 2) {          /* a world needs something to trade */
+        U.ng.ncoins = 2;
+        ui_msg(C_DIM, "No stocks: at least 2 coins (1 is the stablecoin)");
     }
     if (k == K_ENTER) {
         U.ng.seed = (uint32_t)strtoul(U.ng_seed, NULL, 10);

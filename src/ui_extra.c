@@ -46,7 +46,7 @@ static const SItem SITEMS[] = {
     LST("Trading fees", fees, L_FEES), LST("Market volatility", volatility, L_VOL),
     HEAD("NEW GAMES"),
     LST("Starting cash", start_cash, L_CASH),
-    NUM("Stocks", stocks, 6, MAX_STOCKS, 2), NUM("Crypto coins", coins, 0, MAX_COINS, 1),
+    NUM("Stocks", stocks, 0, MAX_STOCKS, 2), NUM("Crypto coins", coins, 0, MAX_COINS, 1),
     NUM("AI brokers", brokers, 0, MAX_BROKERS, 2),
     HEAD("SAVING"),
     LST("Autosave every", autosave, L_AUTOSAVE), ONF("Autosave on exit to menu", save_on_menu),
@@ -393,8 +393,8 @@ int key_chart(int k) {
     if (k == ']') { if (U.ch_range < 3) U.ch_range++; return 1; }
     if (k == 'v' || k == 'V') { U.candles = !U.candles; return 1; }
     if (k == 'm' || k == 'M') { U.ch_ma = !U.ch_ma; return 1; }
-    if (k == K_UP) { do U.cur = (U.cur + G.nassets - 1) % G.nassets; while (G.a[U.cur].delisted); return 1; }
-    if (k == K_DOWN) { do U.cur = (U.cur + 1) % G.nassets; while (G.a[U.cur].delisted); return 1; }
+    if (k == K_UP) { step_asset(-1, 0); return 1; }
+    if (k == K_DOWN) { step_asset(1, 0); return 1; }
     if (k == K_ESC || k == 'g' || k == 'G' || k == K_BS) { U.screen = SCR_ASSET; return 1; }
     (void)side;
     return 0;

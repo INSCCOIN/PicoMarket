@@ -123,7 +123,7 @@ void settings_apply(void) {
     CFG.updown = clampi(CFG.updown, 0, NUM_UPDOWN - 1);
     CFG.volume = clampi(CFG.volume, 1, 10);
     CFG.speed = clampi(CFG.speed, 0, 5);
-    CFG.stocks = clampi(CFG.stocks, 6, MAX_STOCKS);
+    CFG.stocks = clampi(CFG.stocks, 0, MAX_STOCKS);
     CFG.coins = clampi(CFG.coins, 0, MAX_COINS);
     CFG.brokers = clampi(CFG.brokers, 0, MAX_BROKERS);
     CFG.accent = clampi(CFG.accent, 0, NUM_ACCENTS - 1);
@@ -215,7 +215,7 @@ static const Key KEYS[] = {
     E("fees", "fees: percent, none or flat (5 per trade)", fees, FEEK),
     E("volatility", "volatility: calm normal chaotic", volatility, VOLK),
     E("start_cash", "rules for new games: start_cash 10k 25k 50k 100k 250k 1m", start_cash, CASHK),
-    N("stocks", "world size for new games: stocks 6-64, coins 0-32, ai_brokers 0-48", stocks, 0, 0),
+    N("stocks", "world size for new games: stocks 0-64, coins 0-32 (no stocks needs 2+ coins), ai_brokers 0-48", stocks, 0, 0),
     N("coins", 0, coins, 0, 0),
     N("ai_brokers", 0, brokers, 0, 0),
     B("journal", "trade journal: trades.csv and networth.csv", csv_on),

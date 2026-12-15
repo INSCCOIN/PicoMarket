@@ -19,7 +19,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 
 ## Features
 
-- **Worlds generated from a seed.** You choose 6–64 companies across 10
+- **Worlds generated from a seed.** You choose 0–64 companies across 10
   sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
   same seed and settings always produce the same world.
 - **Price limits.** A stock that closes above 1000 splits 10-for-1. A coin

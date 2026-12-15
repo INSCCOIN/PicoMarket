@@ -253,9 +253,10 @@ void world_new(const NewGameOpts *o) {
 
     int ns = o->nstocks, nc = o->ncoins;
     if (ns > MAX_STOCKS) ns = MAX_STOCKS;
-    if (ns < 1) ns = 1;
+    if (ns < 0) ns = 0;
     if (nc > MAX_COINS) nc = MAX_COINS;
     if (nc < 0) nc = 0;
+    if (ns == 0 && nc < 2) nc = 2;   /* something besides the stablecoin to trade */
     G.nstocks = ns;
     for (int i = 0; i < ns; i++) {
         G.nassets = i;              /* so find_asset sees earlier tickers */

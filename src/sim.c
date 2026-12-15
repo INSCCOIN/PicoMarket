@@ -285,7 +285,7 @@ static void end_of_day(void) {
         Asset *a = &G.a[i];
         bar_set(a, hp, a->open, a->hi, a->lo, a->price, a->vol_today);
     }
-    G.idx_hist[hp] = (float)(1000.0 * index_value(0) / G.idx_base);
+    G.idx_hist[hp] = G.idx_base > 0 ? (float)(1000.0 * index_value(0) / G.idx_base) : 0;
     G.cidx_hist[hp] = G.cidx_base > 0 ? (float)(1000.0 * index_value(1) / G.cidx_base) : 0;
     G.eq_hist[hp] = equity_of(0);
     G.hist_pos = (hp + 1) % HIST;
@@ -438,8 +438,8 @@ void sim_tick(void) {
     price_step();
     float p = rnd_f();
     if (!CFG.f_news) { }
-    else if (p < 0.06f) company_news();
-    else if (p < 0.07f) sector_news();
+    else if (p < 0.06f) { if (G.nstocks) company_news(); }
+    else if (p < 0.07f) { if (G.nstocks) sector_news(); }
     else if (p < 0.095f && G.nassets > G.nstocks + 1 && CFG.f_crypto) crypto_news();
     retail_flow();
     brokers_tick();

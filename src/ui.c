@@ -57,6 +57,16 @@ static float sort_key(int i) {
     return -(float)i;
 }
 
+void step_asset(int dir, int stocks_only) {
+    for (int n = 1; n <= G.nassets; n++) {
+        int i = ((U.cur + dir * n) % G.nassets + G.nassets) % G.nassets;
+        const Asset *a = &G.a[i];
+        if (a->delisted || (a->crypto && (!CFG.f_crypto || stocks_only))) continue;
+        U.cur = i;
+        return;
+    }
+}
+
 int visible_assets(int *out) {
     int n = 0;
     if (U.filter == F_WATCH) {

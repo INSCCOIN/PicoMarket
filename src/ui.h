@@ -75,6 +75,7 @@ void hl_row(int row, int bg);
 int  pct_color(float v);
 void fmt_pct(char *b, float v);
 int  visible_assets(int *out);
+void step_asset(int dir, int stocks_only);   /* next listed, visible asset; stays put if none */
 
 /* ui_screens.c */
 void scr_market(void);   int key_market(int k);
