@@ -96,7 +96,10 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     prices run free and big ones print as 1.23M.
   - **Rules:** trading fees (percent, none, or a flat 5 per trade) and
     market volatility (calm, normal or chaotic).
-  - **New games:** starting cash (10,000 to 1,000,000) and world size.
+  - **New games:** starting cash (10,000 to 1,000,000, or Custom: any amount
+    from 100 to 1,000,000,000, typed with the number keys or stepped 1-2-5
+    with Left/Right) and world size. The New Game screen takes a typed
+    amount too.
   - **Saving:** autosave interval, autosave on leaving to the menu,
     overwrite confirmation, quick-save slot.
   - **Trade journal:** writes `trades.csv` and `networth.csv` for a

@@ -3,7 +3,7 @@
 
 enum { TH_DARK, TH_AMBER, TH_GREEN, TH_LIGHT, TH_CONTRAST, TH_OCEAN, TH_SYNTH, TH_PAPER,
        TH_MONO, TH_SOLAR, TH_TERMINAL, TH_FOREST, NUM_THEMES };
-enum { NUM_ACCENTS = 9, NUM_START_CASH = 6 };
+enum { NUM_ACCENTS = 9, NUM_START_CASH = 7, CASH_CUSTOM = 6, CUSTOM_CASH_MIN = 100, CUSTOM_CASH_MAX = 1000000000 };
 enum { FEE_PCT, FEE_NONE, FEE_FLAT, NUM_FEES };
 enum { VOL_CALM, VOL_NORMAL, VOL_CHAOTIC };
 enum { DATE_MONTH, DATE_DAYNUM, DATE_HIDDEN };
@@ -34,6 +34,7 @@ typedef struct {
     int f_ipo, f_bankrupt, f_takeover, f_news, f_earnings, f_leaders, f_splits, f_bonds;
     /* rules */
     int fees, start_cash, volatility;
+    int custom_cash;              /* dollars, used when start_cash is Custom */
     /* look */
     int short_nums, money_dec, price_dec, date_fmt, accent;
     int hdr_date, hdr_speed, hdr_cash, hdr_equity, hdr_daypl, hdr_return;
@@ -45,6 +46,8 @@ typedef struct {
 } Settings;
 
 extern const double START_CASH[NUM_START_CASH];
+double start_cash_value(int i);   /* the amount for a start_cash choice (Custom = custom_cash) */
+int    cash_step(int v, int d);   /* next amount on a 1-2-5 ladder */
 extern int KEY_REPEAT_MS;      /* read by the platform: 0 = arrows do not repeat */
 
 extern Settings CFG;

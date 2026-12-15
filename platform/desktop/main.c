@@ -461,6 +461,13 @@ static int selftest(void) {
     Settings want = CFG;
     settings_save(); settings_defaults(); settings_load();
     CHECK(!memcmp(&want, &CFG, sizeof CFG), "all %d settings read back exactly", (int)(sizeof CFG / sizeof(int)));
+    /* custom starting cash */
+    settings_defaults(); CFG.start_cash = CASH_CUSTOM; CFG.custom_cash = 1234567;
+    settings_save(); settings_defaults(); settings_load(); settings_apply();
+    CHECK(CFG.start_cash == CASH_CUSTOM && start_cash_value(CFG.start_cash) == 1234567, "custom starting cash read back");
+    CHECK(cash_step(1234567, 1) == 2000000 && cash_step(1234567, -1) == 1000000 && cash_step(100, -1) == 100 &&
+          cash_step(1000000000, 1) == 1000000000 && cash_step(5000, 1) == 10000, "custom cash steps 1-2-5");
+    CFG.custom_cash = 5; settings_apply(); CHECK(CFG.custom_cash == 100, "custom cash kept at least 100");
     settings_defaults(); settings_apply();
 
     /* feature switches */

@@ -287,7 +287,7 @@ void ui_init(void) {
     U.confirm_slot = -1;
     U.range = 1;
     U.candles = 1;
-    U.ng_cash_i = CFG.start_cash; U.ng.cash = START_CASH[CFG.start_cash];
+    U.ng_cash_i = CFG.start_cash; U.ng.cash = start_cash_value(CFG.start_cash);
     U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
     U.dirty = 1;
     U.last_day_autosave = -1;

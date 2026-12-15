@@ -1020,7 +1020,7 @@ int key_menu(int k) {
         case 1:
             snprintf(U.ng_seed, sizeof U.ng_seed, "%lu", (unsigned long)(hash32(plat_ms() ^ 0xA5A5) % 1000000));
             U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
-            U.ng_cash_i = CFG.start_cash; U.ng.cash = START_CASH[CFG.start_cash];
+            U.ng_cash_i = CFG.start_cash; U.ng.cash = start_cash_value(CFG.start_cash);
             U.ng_sel = 0; U.screen = SCR_NEWGAME; break;
         case 2: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
         case 3: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
@@ -1036,7 +1036,7 @@ int key_menu(int k) {
 void scr_newgame(void) {
     gfx_rows(0, 1, C_BAR);
     gfx_text(0, 0, "NEW GAME", C_HI, C_BAR);
-    char c[20]; fmt_money(c, CASHES[U.ng_cash_i]);
+    char c[20]; fmt_money(c, U.ng_cash_i == CASH_CUSTOM ? U.ng.cash : CASHES[U.ng_cash_i]);
     struct { const char *l; char v[24]; } f[6];
     f[0].l = "World seed";     snprintf(f[0].v, 24, "%s", U.ng_seed);
     f[1].l = "Starting cash";  snprintf(f[1].v, 24, "%s", c);
@@ -1051,7 +1051,7 @@ void scr_newgame(void) {
         if (f[i].v[0]) gfx_textf(20, row, C_HI, -1, "< %s >", f[i].v);
     }
     gfx_text(0, 17, "Same seed + settings = same world.", C_DIM, -1);
-    gfx_text(0, 18, "Type digits for the seed. Left/Right to change.", C_DIM, -1);
+    gfx_text(0, 18, "Type digits for the seed or cash. Left/Right.", C_DIM, -1);
     gfx_text(0, 19, "Enter on START. Esc back.", C_DIM, -1);
 }
 
@@ -1068,7 +1068,16 @@ int key_newgame(int k) {
             else if (d) { unsigned long v = strtoul(U.ng_seed, NULL, 10) + d; snprintf(U.ng_seed, sizeof U.ng_seed, "%lu", v); }
             break;
         }
-        case 1: U.ng_cash_i = (U.ng_cash_i + d + NCASH) % NCASH; break;
+        case 1:
+            if (U.ng_cash_i == CASH_CUSTOM && ((k >= '0' && k <= '9') || k == K_BS)) {   /* type an amount */
+                double v = k == K_BS ? floor(U.ng.cash / 10) : U.ng.cash * 10 + (k - '0');
+                U.ng.cash = v > CUSTOM_CASH_MAX ? CUSTOM_CASH_MAX : v;
+            } else if (k >= '0' && k <= '9') { U.ng_cash_i = CASH_CUSTOM; U.ng.cash = k - '0'; }
+            else if (d) {
+                U.ng_cash_i = (U.ng_cash_i + d + NCASH) % NCASH;
+                if (U.ng_cash_i == CASH_CUSTOM) U.ng.cash = CFG.custom_cash;
+            }
+            break;
         case 2: U.ng.nstocks += d * 2; if (U.ng.nstocks < 0) U.ng.nstocks = 0; if (U.ng.nstocks > MAX_STOCKS) U.ng.nstocks = MAX_STOCKS; break;
         case 3: U.ng.ncoins += d; if (U.ng.ncoins < 0) U.ng.ncoins = 0; if (U.ng.ncoins > MAX_COINS) U.ng.ncoins = MAX_COINS; break;
         case 4: U.ng.nbrokers += d * 2; if (U.ng.nbrokers < 0) U.ng.nbrokers = 0; if (U.ng.nbrokers > MAX_BROKERS) U.ng.nbrokers = MAX_BROKERS; break;
@@ -1079,7 +1088,8 @@ int key_newgame(int k) {
     }
     if (k == K_ENTER) {
         U.ng.seed = (uint32_t)strtoul(U.ng_seed, NULL, 10);
-        U.ng.cash = CASHES[U.ng_cash_i];
+        if (U.ng_cash_i != CASH_CUSTOM) U.ng.cash = CASHES[U.ng_cash_i];
+        if (U.ng.cash < CUSTOM_CASH_MIN) U.ng.cash = CUSTOM_CASH_MIN;
         world_new(&U.ng);
         U.have_game = 1;
         U.screen = SCR_MARKET; U.msel = U.mscroll = 0; U.cur = 0;

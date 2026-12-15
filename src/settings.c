@@ -62,7 +62,25 @@ static const char *ACCENT_NAMES[NUM_ACCENTS] = { "From theme", "Gold", "Sky", "V
 static const char *ACCENT_KEYS[NUM_ACCENTS] = { "theme", "gold", "sky", "violet", "orange", "green", "pink", "mono", "red" };
 const char *accent_name(int a) { return ACCENT_NAMES[a]; }
 
-const double START_CASH[NUM_START_CASH] = { 10000, 25000, 50000, 100000, 250000, 1000000 };
+const double START_CASH[NUM_START_CASH] = { 10000, 25000, 50000, 100000, 250000, 1000000, 0 };
+
+double start_cash_value(int i) {
+    if (i == CASH_CUSTOM) return CFG.custom_cash;
+    return START_CASH[i < 0 || i >= NUM_START_CASH ? 3 : i];
+}
+
+static long long ladder_next(long long x) {   /* 100 200 500 1000 2000 5000 ... */
+    long long p = 1; while (p * 10 <= x) p *= 10;
+    long long t = x / p;
+    return t < 2 ? 2 * p : t < 5 ? 5 * p : 10 * p;
+}
+
+int cash_step(int v, int d) {
+    long long x = CUSTOM_CASH_MIN, prev = CUSTOM_CASH_MIN;
+    if (d > 0) { while (x <= v) x = ladder_next(x); return (int)(x > CUSTOM_CASH_MAX ? CUSTOM_CASH_MAX : x); }
+    while (x < v) { prev = x; x = ladder_next(x); }
+    return (int)prev;
+}
 int KEY_REPEAT_MS = 90;
 static const int REPEAT_MS[4] = { 0, 160, 90, 45 };
 float vol_mult(void) { return CFG.volatility == VOL_CALM ? 0.6f : CFG.volatility == VOL_CHAOTIC ? 1.7f : 1.0f; }
@@ -105,7 +123,7 @@ void settings_defaults(void) {
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
     CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = 1;
-    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.volatility = VOL_NORMAL;
+    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
     CFG.s_trade = CFG.s_alert = CFG.s_fill = CFG.s_bankrupt = 1;
@@ -129,6 +147,7 @@ void settings_apply(void) {
     CFG.accent = clampi(CFG.accent, 0, NUM_ACCENTS - 1);
     CFG.fees = clampi(CFG.fees, 0, NUM_FEES - 1);
     CFG.start_cash = clampi(CFG.start_cash, 0, NUM_START_CASH - 1);
+    CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
     CFG.volatility = clampi(CFG.volatility, 0, 2);
     CFG.money_dec = clampi(CFG.money_dec, 0, 2);
     CFG.price_dec = clampi(CFG.price_dec, 0, 6);
@@ -157,7 +176,7 @@ static const char *const DATEK[] = { "month", "day", "hidden" };
 static const char *const NUMK[] = { "full", "short" };
 static const char *const REPK[] = { "off", "slow", "normal", "fast" };
 static const char *const CSVK[] = { "day", "week", "month", "save" };
-static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m" };
+static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m", "custom" };
 static const char *const PDECK[] = { "auto", "0", "1", "2", "3", "4", "6" };
 
 /* one line per setting: key, comment (printed above it), value */
@@ -215,7 +234,8 @@ static const Key KEYS[] = {
     B("splits", "splits: off = prices run free and show as 1.2K / 3.4M", f_splits),
     E("fees", "fees: percent, none or flat (5 per trade)", fees, FEEK),
     E("volatility", "volatility: calm normal chaotic", volatility, VOLK),
-    E("start_cash", "rules for new games: start_cash 10k 25k 50k 100k 250k 1m", start_cash, CASHK),
+    E("start_cash", "rules for new games: start_cash 10k 25k 50k 100k 250k 1m custom", start_cash, CASHK),
+    N("custom_cash", "custom_cash: starting cash when start_cash=custom, 100 to 1000000000", custom_cash, 0, 0),
     N("stocks", "world size for new games: stocks 0-64, coins 0-32 (no stocks needs 2+ coins), ai_brokers 0-48", stocks, 0, 0),
     N("coins", 0, coins, 0, 0),
     N("ai_brokers", 0, brokers, 0, 0),

@@ -23,7 +23,7 @@ static const char *const L_TABS[] = { "Top", "Bottom" };
 static const char *const L_PANELS[] = { "Plain", "Boxed" };
 static const char *const L_FEES[] = { "Percent", "None", "Flat 5 a trade" };
 static const char *const L_VOL[] = { "Calm", "Normal", "Chaotic" };
-static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000" };
+static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000", "Custom" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
 static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
@@ -46,6 +46,7 @@ static const SItem SITEMS[] = {
     LST("Trading fees", fees, L_FEES), LST("Market volatility", volatility, L_VOL),
     HEAD("NEW GAMES"),
     LST("Starting cash", start_cash, L_CASH),
+    NUM("  Custom amount", custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX, 0),
     NUM("Stocks", stocks, 0, MAX_STOCKS, 2), NUM("Crypto coins", coins, 0, MAX_COINS, 1),
     NUM("AI brokers", brokers, 0, MAX_BROKERS, 2),
     HEAD("SAVING"),
@@ -88,7 +89,8 @@ static void item_val(const SItem *it, char *val) {
         case V_LIST:  strcpy(val, it->names[v]); break;
         case V_FUNC:  strcpy(val, it->namef(v)); break;
         case V_NUM:
-            if (it->v == &CFG.volume) { for (int i = 0; i < 10; i++) val[i] = i < v ? '#' : '.'; val[10] = 0; }
+            if (it->v == &CFG.custom_cash) { fmt_money(val, v); if (CFG.start_cash != CASH_CUSTOM) strcat(val, " (unused)"); }
+            else if (it->v == &CFG.volume) { for (int i = 0; i < 10; i++) val[i] = i < v ? '#' : '.'; val[10] = 0; }
             else if (it->hi > 9) sprintf(val, "%d (max %d)", v, it->hi);
             else sprintf(val, "%d", v);
             break;
@@ -104,7 +106,8 @@ static void change_item(const SItem *it, int d) {
         case V_ONOFF: *v ^= 1; break;
         case V_LIST:  *v = (*v + d + it->n) % it->n; break;
         case V_FUNC:  *v = (*v + d + it->n) % it->n; break;
-        case V_NUM:   *v += d * it->step; if (*v < it->lo) *v = it->lo; if (*v > it->hi) *v = it->hi; break;
+        case V_NUM:   if (v == &CFG.custom_cash) { *v = cash_step(*v, d); break; }
+                      *v += d * it->step; if (*v < it->lo) *v = it->lo; if (*v > it->hi) *v = it->hi; break;
         default: return;
     }
     settings_apply();
@@ -216,6 +219,7 @@ void scr_settings(void) {
 }
 
 static void leave_settings(void) {
+    settings_apply();
     if (settings_save()) ui_msg(C_UP, "Settings saved to the SD card");
     else ui_msg(C_ORANGE, "No SD card: settings last until power-off");
     U.screen = SCR_MENU;
@@ -242,7 +246,13 @@ int key_settings(int k) {
     const SItem *it = &SITEMS[U.set_sel];
     int d = k == K_RIGHT ? 1 : k == K_LEFT ? -1 : 0;
     if (k == K_ENTER && it->kind != V_ACT) d = 1;
-    if (d && it->kind != V_ACT) { change_item(it, d); return 1; }
+    if (it->v == &CFG.custom_cash && ((k >= '0' && k <= '9') || k == K_BS)) {   /* type the amount */
+        long long v = k == K_BS ? CFG.custom_cash / 10 : (long long)CFG.custom_cash * 10 + (k - '0');
+        if (v > CUSTOM_CASH_MAX) v = CUSTOM_CASH_MAX;
+        CFG.custom_cash = (int)v; CFG.start_cash = CASH_CUSTOM;   /* clamped to the minimum on leaving */
+        return 1;
+    }
+    if (d && it->kind != V_ACT) { change_item(it, d); if (it->v == &CFG.custom_cash) CFG.start_cash = CASH_CUSTOM; return 1; }
     if (k == K_ENTER) {
         if (it->act == A_SDCARD) { U.set_sd = 1; U.set_sd_sel = 0; U.confirm_slot = -1; }
         else if (it->act == A_DEFAULTS) {
