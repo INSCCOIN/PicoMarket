@@ -54,7 +54,9 @@ double short_value(int who) {
     for (int i = 0; i < G.nassets; i++) if (c->pos[i] < 0) v -= (double)c->pos[i] * G.a[i].price;
     return v;
 }
-double equity_of(int who) { return G.acc[who].cash + long_value(who) - short_value(who); }
+double equity_of(int who) {
+    return G.acc[who].cash + long_value(who) - short_value(who) + (who == OWNER_PLAYER ? opt_value() : 0);
+}
 double free_cash(int who) { return G.acc[who].cash - SHORT_LOCK * short_value(who); }
 
 /* ---------- logs ---------- */
@@ -105,6 +107,7 @@ static float settle_acct(int who, int ai, float dq, float price) {
     c->cash -= (double)dq * price + fee;
     c->fees += fee;
     c->trades++;
+    if (who == OWNER_PLAYER) game_sfx(dq > 0 ? SFX_BUY : SFX_SELL);
     return pnl;
 }
 
@@ -363,6 +366,7 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
     Asset *a = &G.a[o.asset];
     err[0] = 0;
     if (o.asset >= G.nassets) { snprintf(err, errlen, "Unknown asset"); return 0; }
+    if (a->delisted) { snprintf(err, errlen, "%s is no longer listed", a->tk); return 0; }
     if (a->halted) { snprintf(err, errlen, "%s is halted: orders rejected", a->tk); return 0; }
     o.qty = lot_round(a, o.qty);
     if (o.qty <= 0) { snprintf(err, errlen, "Quantity must be positive"); return 0; }

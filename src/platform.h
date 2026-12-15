@@ -32,9 +32,21 @@ int      plat_key(void);                      /* -1 when no key waiting */
 void     plat_lcd_row(int y, const uint8_t *row4);  /* 320 px, 4 bpp, high nibble first */
 void     plat_lcd_done(void);
 int      plat_battery(void);                  /* percent, -1 unknown */
-int      plat_store_write(int slot, const void *data, uint32_t len);
-int      plat_store_read(int slot, void *data, uint32_t len);
-int      plat_store_slots(void);
 void     plat_idle(void);                     /* nap a little when nothing to do */
 
-extern const uint32_t PALETTE[16];            /* 0xRRGGBB */
+/* SD card. Every name is a plain file name inside the PicoMarket folder at
+ * the root of the card ("save1.txt", "settings.config"). */
+int      plat_fs_ready(void);                 /* mounts on demand; 1 = card usable */
+void     plat_fs_rescan(void);                /* forget the mount, try again next call */
+int      plat_fs_info(char *buf, int len);    /* one-line description of the card */
+void    *plat_fopen(const char *name, int write);   /* NULL on failure */
+int      plat_fwrite(void *f, const void *data, int len);   /* bytes written */
+int      plat_fread(void *f, void *data, int len);          /* bytes read, 0 at end */
+int      plat_fclose(void *f);                /* 1 = ok (data reached the card) */
+int      plat_fremove(const char *name);
+
+/* sound: queue a note (0 Hz = rest); returns at once */
+void     plat_tone(int hz, int ms, int volume);
+
+extern uint32_t PALETTE[16];                  /* 0xRRGGBB, set by the theme */
+void     plat_palette_changed(void);

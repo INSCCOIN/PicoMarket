@@ -11,6 +11,7 @@
 
 void add_news(int asset, int tone, const char *fmt, ...) {
     News *n = &G.news[G.news_head];
+    memset(n, 0, sizeof *n);
     n->day = G.day; n->hour = G.hour; n->asset = asset; n->tone = tone;
     va_list ap; va_start(ap, fmt);
     vsnprintf(n->text, sizeof n->text, fmt, ap);
@@ -41,7 +42,7 @@ double index_value(int crypto) {
     double v = 0;
     for (int i = 0; i < G.nassets; i++) {
         const Asset *a = &G.a[i];
-        if (a->crypto != crypto || a->stable) continue;
+        if (a->crypto != crypto || a->stable || a->delisted) continue;
         v += (double)a->price * (crypto ? a->supply : a->shares);
     }
     return v;
@@ -49,7 +50,7 @@ double index_value(int crypto) {
 
 /* move an asset's price by a news gap; halt on big moves */
 static void gap(Asset *a, float lg) {
-    if (a->stable) return;
+    if (a->stable || a->delisted) return;
     a->mid *= expf(lg);
     a->price = tick_round(a, a->mid);
     if (a->price > a->hi) a->hi = a->price;
@@ -82,6 +83,7 @@ static void apply_fund_news(Asset *a, float frac_rev, float d_growth, float d_ma
 static void company_news(void) {
     int i = rnd_int(G.nstocks);
     Asset *a = &G.a[i];
+    if (a->delisted) return;
     bool good = rnd_f() < 0.5f + 0.1f * G.m.sentiment;
     int k = rnd_int(7);
     if (good) {
@@ -177,7 +179,7 @@ static float quarter_eps(const Asset *a) {
 
 void force_earnings(int ai) {
     Asset *a = &G.a[ai];
-    if (a->crypto) return;
+    if (a->crypto || a->delisted || (a->listed_day >= 0 && G.day - a->listed_day < 20)) return;
     float actual = quarter_eps(a) * (1 + rnd_gauss() * 0.06f);
     float est = a->est_eps;
     float scale = fabsf(est);
@@ -201,7 +203,7 @@ void force_earnings(int ai) {
         a->div_amt = actual * a->payout;
         a->div_day = G.day + 10;
         char ds[16]; fmt_price(ds, a->div_amt);
-        add_news(ai, 0, "%s declares $%s dividend, ex-date in 2 wks", a->tk, ds);
+        add_news(ai, 0, "%s declares %s%s dividend, ex-date in 2 wks", a->tk, CUR, ds);
     }
 }
 
@@ -275,6 +277,7 @@ static void end_of_day(void) {
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         a->h_open[hp] = a->open; a->h_hi[hp] = a->hi; a->h_lo[hp] = a->lo; a->h_close[hp] = a->price;
+        a->h_vol[hp] = a->vol_today;
     }
     G.idx_hist[hp] = (float)(1000.0 * index_value(0) / G.idx_base);
     G.cidx_hist[hp] = G.cidx_base > 0 ? (float)(1000.0 * index_value(1) / G.cidx_base) : 0;
@@ -321,6 +324,9 @@ static void end_of_day(void) {
         }
         c->cash -= fee; c->fees += fee;
     }
+    opt_expire();
+    corp_daily();
+
     /* day orders expire */
     int expired = 0;
     for (int i = 0; i < MAX_ORDERS; i++) {
@@ -350,7 +356,7 @@ static void price_step(void) {
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         a->flow = 0;
-        if (a->halted) { a->halted--; continue; }
+        if (a->halted) { if (!a->delisted) a->halted--; continue; }
         if (a->stable) { a->mid = 1.0f; a->price = tick_round(a, 1.0f + rnd_gauss() * 0.0002f); continue; }
         /* half of yesterday's hour of impact fades */
         a->mid *= expf(-a->tmp_imp);
@@ -423,6 +429,127 @@ void sim_tick(void) {
     for (int w = 0; w <= G.nbrokers; w++) if (G.acc[w].active) margin_check(w);
     G.hour++;
     if (G.hour >= HOURS_PER_DAY) { G.hour = 0; end_of_day(); }
+}
+
+/* ---------- corporate life: debt crises, bankruptcies, takeovers, IPOs ---------- */
+int asset_listed(int ai) { return ai >= 0 && ai < G.nassets && !G.a[ai].delisted; }
+
+static int player_exposed(int ai) {
+    if (G.acc[0].pos[ai] != 0) return 1;
+    for (int k = 0; k < MAX_OPTS; k++) if (G.opt[k].active && G.opt[k].asset == ai) return 1;
+    return 0;
+}
+
+/* remove a stock from the exchange; every holder is paid (or pays) px */
+static void delist(int ai, float px) {
+    Asset *a = &G.a[ai];
+    double before = index_value(0);
+    for (int i = 0; i < MAX_ORDERS; i++) if (G.ord[i].active && G.ord[i].asset == ai) G.ord[i].active = 0;
+    for (int w = 0; w <= G.nbrokers; w++) {
+        Account *c = &G.acc[w];
+        double q = c->pos[ai];
+        if (q == 0) continue;
+        float pnl = (float)(((double)px - c->avg[ai]) * q);
+        c->cash += q * px;
+        c->realized += pnl;
+        c->pos[ai] = 0; c->avg[ai] = 0;
+        if (w == OWNER_PLAYER) log_player(ai, q > 0 ? SIDE_SELL : SIDE_COVER, 4, (float)q, px, pnl);
+        if (c->whale_target == ai) { c->whale_target = -1; c->whale_days = 10; }
+    }
+    opt_settle_asset(ai, px);
+    for (int k = 0; k < MAX_ALERTS; k++) if (G.alerts[k].asset == ai) G.alerts[k].active = 0;
+    for (int k = 0; k < G.nwatch; k++) if (G.watch[k] == ai) { G.watch[k] = G.watch[--G.nwatch]; k--; }
+    a->mm_inv = a->retail_pos = a->short_int = 0;
+    a->mm_recent = a->tmp_imp = a->flow = 0;
+    a->div_day = -1; a->distress = 0;
+    a->delisted = 1; a->halted = 255;
+    a->price = a->mid = px > 0 ? px : 0;
+    a->relist_in = (int16_t)(10 + rnd_int(30));
+    double after = index_value(0);
+    if (before > 0 && after > 0) G.idx_base *= (float)(after / before);
+}
+
+void force_bankrupt(int ai) {
+    Asset *a = &G.a[ai];
+    if (a->crypto || a->delisted) return;
+    int mine = player_exposed(ai);
+    add_news(ai, -1, "%s files for bankruptcy; shares cancelled", a->name);
+    delist(ai, 0);
+    G.n_bankrupt++;
+    if (mine) {
+        snprintf(EV.msg, sizeof EV.msg, "%s went bankrupt: your position is worth 0", a->tk);
+        EV.flags |= EV_PAUSE;
+    }
+}
+
+static void takeover(int ai) {
+    Asset *a = &G.a[ai];
+    int mine = player_exposed(ai);
+    float px = tick_round(a, a->price * rnd_range(1.2f, 1.45f));
+    char ps[16]; fmt_price(ps, px);
+    add_news(ai, 1, "%s acquired for %s%s a share in cash", a->name, CUR, ps);
+    delist(ai, px);
+    if (mine) {
+        snprintf(EV.msg, sizeof EV.msg, "%s bought out at %s%s: position cashed out", a->tk, CUR, ps);
+        EV.flags |= EV_PAUSE;
+    }
+}
+
+static void ipo(int ai) {
+    double before = index_value(0);
+    world_ipo_stock(ai);
+    Asset *a = &G.a[ai];
+    G.n_ipo++;
+    double after = index_value(0);
+    if (before > 0 && after > 0) G.idx_base *= (float)(after / before);
+    char ps[16], cap[24]; fmt_price(ps, a->price); fmt_money(cap, (double)a->price * a->shares * 1e6);
+    add_news(ai, 1, "IPO: %s (%s) lists at %s%s, worth %s", a->name, a->tk, CUR, ps, cap);
+    snprintf(EV.msg, sizeof EV.msg, "New listing: %s (%s) at %s%s", a->tk, sector_name(a->sector), CUR, ps);
+}
+
+void corp_daily(void) {
+    for (int i = 0; i < G.nstocks; i++) {
+        Asset *a = &G.a[i];
+        if (a->delisted) { if (--a->relist_in <= 0) ipo(i); continue; }
+        if (a->distress > 0) {
+            if (--a->distress > 0) continue;
+            float survive = 0.4f + (a->margin > 0.02f ? 0.2f : 0) +
+                            (G.m.phase == PH_EXPANSION || G.m.phase == PH_RECOVERY ? 0.1f : 0);
+            if (rnd_f() < survive) {
+                a->shares *= rnd_range(2.0f, 3.5f);         /* debt swapped for new shares */
+                a->debt *= 0.35f;
+                a->margin = a->margin > a->base_margin * 0.5f ? a->margin : a->base_margin * 0.5f;
+                float old = a->fair; recompute_fair(a);
+                gap(a, 0.6f * logf(a->fair / old));
+                add_news(i, 0, "%s agrees rescue deal; shareholders heavily diluted", a->name);
+            } else force_bankrupt(i);
+            continue;
+        }
+        /* debt crisis hazard: heavy debt, losses and recessions raise it */
+        float ebit = a->revenue * a->margin;
+        float floor_e = a->revenue * 0.01f;
+        float lev = a->debt / (ebit > floor_e ? ebit : floor_e);
+        float h = 0.0002f * (1 + (lev > 2.5f ? (lev - 2.5f) * 0.6f : 0));
+        if (a->margin < 0) h *= 3;
+        if (G.m.phase == PH_CONTRACTION || G.m.phase == PH_TROUGH) h *= 2;
+        if (h > 0.003f) h = 0.003f;
+        if (a->listed_day >= 0 && G.day - a->listed_day < 60) h *= 0.2f;
+        if (rnd_f() < h) {
+            a->distress = (int16_t)(8 + rnd_int(15));
+            a->margin -= 0.04f;
+            a->debt *= 1.3f;
+            float old = a->fair; recompute_fair(a);
+            gap(a, 0.5f * logf(a->fair / old) - rnd_range(0.25f, 0.45f));
+            a->last_news = (int16_t)G.day; a->news_sig = -0.4f;
+            add_news(i, -1, "%s misses a debt payment; bankruptcy feared", a->name);
+            if (player_exposed(i)) {
+                snprintf(EV.msg, sizeof EV.msg, "%s is in a debt crisis: it could go bankrupt", a->tk);
+                EV.flags |= EV_PAUSE;
+            }
+        } else if (rnd_f() < 0.0001f) {
+            takeover(i);
+        }
+    }
 }
 
 /* ---------- admin ---------- */

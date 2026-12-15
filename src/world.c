@@ -59,6 +59,7 @@ static const char *FIRM_C[] = { "Capital", "Partners", "Fund", "Asset Mgmt", "Ad
 
 int find_asset(const char *tk) {
     for (int i = 0; i < G.nassets; i++) {
+        if (G.a[i].delisted) continue;
         const char *a = G.a[i].tk, *b = tk;
         while (*a && *b && ((*a | 0x20) == (*b | 0x20))) { a++; b++; }
         if (!*a && !*b) return i;
@@ -116,6 +117,7 @@ static void init_history(Asset *a) {
 
 static void make_stock(Asset *a, int sector) {
     memset(a, 0, sizeof *a);
+    a->listed_day = -1;
     const char *p = PRE[rnd_int(NPRE)];
     const char *s = SUF[sector][rnd_int(5)];
     snprintf(a->name, sizeof a->name, "%s %s", p, s);
@@ -149,6 +151,7 @@ static const int COIN_CATS[] = { SEC_C_L1, SEC_C_L1, SEC_C_DEFI, SEC_C_MEME, SEC
 
 static void make_coin(Asset *a, int cat) {
     memset(a, 0, sizeof *a);
+    a->listed_day = -1;
     a->crypto = 1;
     a->sector = cat;
     a->div_day = -1;
@@ -283,6 +286,34 @@ void world_new(const NewGameOpts *o) {
     add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
 }
 
+/* a new company takes over slot i (which must be a delisted stock) */
+void world_ipo_stock(int i) {
+    Asset *a = &G.a[i];
+    int sector = rnd_int(NUM_STOCK_SECTORS);
+    a->tk[0] = 0;                      /* the old ticker is free again */
+    static Asset fresh;                /* 4 KB: too big for the Pico stack */
+    for (int tries = 0; tries < 20; tries++) {
+        make_stock(&fresh, sector);
+        if (find_asset(fresh.tk) < 0) break;
+        sector = rnd_int(NUM_STOCK_SECTORS);
+    }
+    /* young companies grow faster and swing harder */
+    fresh.base_growth += rnd_range(0.03f, 0.15f);
+    fresh.growth = fresh.base_growth;
+    fresh.vol *= 1.25f;
+    fresh.payout = 0;
+    fresh.debt *= 0.5f;
+    recompute_fair(&fresh);
+    float ipo = tick_round(&fresh, fresh.fair * rnd_range(0.8f, 0.95f));   /* priced to pop */
+    fresh.price = fresh.mid = fresh.prev_close = fresh.open = fresh.hi = fresh.lo = ipo;
+    fresh.adv = fresh.shares * 1e6f * rnd_range(0.01f, 0.025f);
+    fresh.spread = clampf(0.0006f + 30.0f / (ipo * 1000.0f) + fresh.vol * 0.002f, 0.0004f, 0.01f);
+    for (int k = 0; k < HIST; k++) { fresh.h_open[k] = fresh.h_hi[k] = fresh.h_lo[k] = fresh.h_close[k] = ipo; fresh.h_vol[k] = 0; }
+    fresh.listed_day = (int16_t)(G.day + 1);
+    fresh.earn_off = (int16_t)((EARN_PERIOD - (G.day + 40) % EARN_PERIOD) % EARN_PERIOD);   /* first report in ~40 days */
+    *a = fresh;
+}
+
 /* ---------- formatting helpers ---------- */
 static void commas(char *out, double v, int decimals) {
     char tmp[32];
@@ -302,9 +333,9 @@ static void commas(char *out, double v, int decimals) {
 void fmt_money(char *buf, double v) {
     double av = v < 0 ? -v : v;
     const char *sg = v < 0 ? "-" : "";
-    if (av >= 1e9) sprintf(buf, "%s$%.2fB", sg, av / 1e9);
-    else if (av >= 1e7) sprintf(buf, "%s$%.2fM", sg, av / 1e6);
-    else { char t[24]; commas(t, av, av >= 1e5 ? 0 : 2); sprintf(buf, "%s$%s", sg, t); }
+    if (av >= 1e9) sprintf(buf, "%s%s%.2fB", sg, CUR, av / 1e9);
+    else if (av >= 1e7) sprintf(buf, "%s%s%.2fM", sg, CUR, av / 1e6);
+    else { char t[24]; commas(t, av, av >= 1e5 ? 0 : 2); sprintf(buf, "%s%s%s", sg, CUR, t); }
 }
 
 void fmt_price(char *buf, float p) {
@@ -328,8 +359,10 @@ void fmt_qty(char *buf, const Asset *a, float q) {
 static const char *MONTHS[12] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
 static const char *WD[5] = { "Mon","Tue","Wed","Thu","Fri" };
 void fmt_date(char *buf, int day, int hour) {
-    int y = day / DAYS_PER_YEAR + 1, t = day % DAYS_PER_YEAR;
+    /* days before the game started (generated history) fall in year 0 */
+    int y = (day >= 0 ? day / DAYS_PER_YEAR : -((-day + DAYS_PER_YEAR - 1) / DAYS_PER_YEAR)) + 1;
+    int t = day - (y - 1) * DAYS_PER_YEAR;
     int mo = t / 21, dm = (t % 21) * 30 / 21 + 1;
-    if (hour >= 0) sprintf(buf, "%s %s %2d Y%d %02d:00", WD[day % 5], MONTHS[mo], dm, y, 10 + hour);
+    if (hour >= 0) sprintf(buf, "%s %s %2d Y%d %02d:00", WD[((day % 5) + 5) % 5], MONTHS[mo], dm, y, 10 + hour);
     else sprintf(buf, "%s %2d Y%d", MONTHS[mo], dm, y);
 }

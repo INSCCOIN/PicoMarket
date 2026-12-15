@@ -7,7 +7,7 @@
 #include <stddef.h>
 
 #define GAME_MAGIC   0x504D4B54u   /* 'PMKT' */
-#define GAME_VERSION 3
+#define GAME_VERSION 4
 
 #define MAX_ASSETS   44
 #define MAX_BROKERS  32
@@ -19,6 +19,10 @@
 #define MAX_TAPE     60
 #define MAX_ALERTS   12
 #define MAX_WATCH    12
+#define MAX_OPTS     24
+#define OPT_MULT     100                 /* shares per option contract */
+#define OPT_CYCLE    21                  /* trading days between expiries */
+#define NUM_SAVE_SLOTS 9                 /* 0 = autosave, 1..8 */
 
 #define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
 #define DAYS_PER_YEAR 252
@@ -84,7 +88,15 @@ typedef struct {
     int16_t last_news;  /* day of last company news, -1 none */
     float news_sig;     /* signed size of last company news */
 
-    float h_open[HIST], h_hi[HIST], h_lo[HIST], h_close[HIST];
+    /* corporate life: distress, bankruptcy, IPO */
+    int16_t distress;   /* days left in a debt crisis, 0 = healthy */
+    int16_t listed_day; /* day of IPO, -1 = listed since the start */
+    uint8_t delisted;   /* 1 = bankrupt, slot waits for the next IPO */
+    uint8_t pad_c[3];
+    int16_t relist_in;  /* days until the IPO that fills this slot */
+    int16_t pad_d;
+
+    float h_open[HIST], h_hi[HIST], h_lo[HIST], h_close[HIST], h_vol[HIST];
 } Asset;
 
 typedef struct {
@@ -137,6 +149,16 @@ typedef struct {
     float qty, price;
 } Tape;
 
+/* a long option position held by the player */
+typedef struct {
+    uint8_t active, asset, call, pad;
+    int16_t expiry;     /* trading day it expires at the close */
+    int16_t pad2;
+    float   strike;
+    float   qty;        /* contracts */
+    float   cost;       /* average premium paid per share */
+} OptPos;
+
 typedef struct {
     uint8_t active, asset, above;
     float   price;
@@ -186,6 +208,9 @@ typedef struct {
     double   eq_hist[HIST];
     float    idx_base, cidx_base;
 
+    OptPos   opt[MAX_OPTS];
+    uint16_t n_ipo, n_bankrupt;
+
     double   start_cash;
     double   peak_eq;
     uint32_t checksum;
@@ -216,6 +241,7 @@ const char *sector_name(int s);
 const char *strat_name(int s);
 const char *phase_name(int p);
 int  find_asset(const char *tk);
+void world_ipo_stock(int i);
 
 /* ---- market.c ---- */
 float  ask_of(const Asset *a);
@@ -257,14 +283,40 @@ void brokers_tick(void);
 void brokers_daily(void);
 void broker_init(Account *b, int idx);
 
+/* ---- sim.c: corporate life ---- */
+void corp_daily(void);               /* distress, bankruptcies and IPOs */
+void force_bankrupt(int ai);
+int  asset_listed(int ai);
+
+/* ---- options.c ---- */
+int    opt_expiry(int k);            /* k-th upcoming expiry day (k = 0..2) */
+float  opt_strike(int ai, int k);    /* strike k steps from the money (k = -3..3) */
+float  opt_theo(int ai, int call, float strike, int expiry);
+float  opt_bid(int ai, int call, float strike, int expiry);
+float  opt_ask(int ai, int call, float strike, int expiry);
+int    opt_buy(int ai, int call, float strike, int expiry, float qty, char *err, int errlen);
+int    opt_sell(int idx, float qty, char *err, int errlen);
+double opt_value(void);              /* player's options marked at the bid */
+int    opt_count(void);
+float  opt_delta(int ai, int call, float strike, int expiry);
+void   opt_expire(void);             /* at the close: settle what expires today */
+void   opt_settle_asset(int ai, float price);   /* underlying delisted */
+
 /* ---- save.c ---- */
-uint32_t game_checksum(void);
+/* load_game: 1 ok, 2 ok but the file was edited, 0 no save, -1 unreadable */
 int  save_game(int slot);
 int  load_game(int slot);
 int  slot_info(int slot, int32_t *day, double *eq, uint32_t *seed);
+const char *slot_file(int slot);
+int  delete_save(int slot);
+
+/* ---- sound (ui.c) ---- */
+enum { SFX_BUY, SFX_SELL, SFX_OPT_BUY, SFX_OPT_SELL, SFX_ERROR };
+void game_sfx(int kind);
 
 /* ---- util ---- */
 void fmt_money(char *buf, double v);          /* $1,234.56 / $12.3M */
+extern const char *CUR;                       /* currency symbol from settings */
 void fmt_price(char *buf, float p);
 void fmt_qty(char *buf, const Asset *a, float q);
 void fmt_date(char *buf, int day, int hour);

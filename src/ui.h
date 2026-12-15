@@ -2,10 +2,11 @@
 #include "game.h"
 #include "gfx.h"
 #include "platform.h"
+#include "settings.h"
 
 enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_NEWS, SCR_LOG, SCR_ORDERS,
        SCR_BROKERS, SCR_MACRO, SCR_SAVES, SCR_HELP, NUM_SCR,
-       SCR_MENU = 100, SCR_NEWGAME };
+       SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS };
 
 enum { F_ALL, F_STOCKS, F_CRYPTO, F_WATCH, NUM_F };
 enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, NUM_SORT };
@@ -49,6 +50,16 @@ typedef struct {
     uint32_t t_amend;  /* order id being amended */
 
     int last_day_autosave;
+
+    /* settings menu */
+    int set_sel, set_scroll, set_sd, set_sd_sel, set_confirm;
+    /* saves screen: slot waiting for a second key to confirm */
+    int confirm_slot, confirm_key;
+    /* full-screen chart */
+    int ch_range, ch_cursor, ch_ma, ch_back;
+    /* options chain */
+    int op_exp, op_row, op_put, op_qty;
+    int op_typed;
 } UI;
 
 extern UI U;
@@ -78,6 +89,13 @@ void scr_saves(void);    int key_saves(int k);
 void scr_help(void);     int key_help(int k);
 void scr_menu(void);     int key_menu(int k);
 void scr_newgame(void);  int key_newgame(int k);
+
+/* ui_extra.c: settings, full chart, options chain */
+void scr_settings(void); int key_settings(int k);
+void scr_chart(void);    int key_chart(int k);
+void scr_options(void);  int key_options(int k);
+void bar_at(int ai, int k, int n, float *o, float *h, float *l, float *c);
+int  bars_available(int ai);
 
 /* ui_trade.c */
 void ticket_open(int ai, int side);

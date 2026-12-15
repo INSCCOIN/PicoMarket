@@ -99,13 +99,13 @@ void scr_market(void) {
         else sprintf(vs, "%.0fK", dv / 1e3);
         float pos = G.acc[0].pos[i];
         if (pos) fmt_qty(ps, a, pos); else strcpy(ps, "");
-        gfx_text(1, row, a->tk, a->halted ? C_ORANGE : (a->crypto ? C_CYAN : C_FG), bg);
+        gfx_text(1, row, a->tk, (a->halted || a->distress) ? C_ORANGE : (a->crypto ? C_CYAN : C_FG), bg);
         gfx_textf(6, row, C_FG, bg, "%11s", pr);
         gfx_textf(18, row, pct_color(dc), bg, "%7s", ch);
         gfx_textf(26, row, pct_color(ret_days(a, 20)), bg, "%7s", m20);
         gfx_textf(34, row, C_DIM, bg, "%6s", vs);
         gfx_textf(40, row, pos < 0 ? C_DN : C_HI, bg, "%7s", ps);
-        spark(48 * CW + 2, TOP + row * CH + 2, 30, CH - 4, a);
+        spark(48 * CW + 2, ROWY(row) + 2, 30, CH - 4, a);
     }
     if (n == 0) gfx_text(2, LIST_TOP + 1, U.filter == F_WATCH ? "Watchlist empty: press W on an asset." : "Nothing here.", C_DIM, -1);
     gfx_textf(0, 23, C_DIM, -1, "%d/%d", n ? U.msel + 1 : 0, n);
@@ -172,7 +172,14 @@ void scr_asset(void) {
     gfx_text(0, 2, a->tk, a->crypto ? C_CYAN : C_HI, -1);
     gfx_textf(6, 2, C_FG, -1, "%s", a->name);
     gfx_textf(29, 2, C_DIM, -1, "[%s]", sector_name(a->sector));
-    if (a->halted) gfx_text(43, 2, "HALTED", C_BG, C_ORANGE);
+    if (a->delisted) {
+        gfx_text(0, 4, "This company is no longer listed.", C_ORANGE, -1);
+        gfx_text(0, 5, "A new company will IPO in its place soon.", C_DIM, -1);
+        return;
+    }
+    if (a->distress) gfx_text(41, 2, "DEBT CRISIS", C_BG, C_DN);
+    else if (a->halted) gfx_text(43, 2, "HALTED", C_BG, C_ORANGE);
+    else if (a->listed_day >= 0 && G.day - a->listed_day < 30) gfx_text(46, 2, "NEW", C_BG, C_HI);
     float dc = a->price / a->prev_close - 1;
     fmt_price(b1, a->price); fmt_pct(b2, dc);
     gfx_text(0, 3, b1, C_FG, -1);
@@ -181,7 +188,7 @@ void scr_asset(void) {
     gfx_textf(22, 3, C_DIM, -1, "bid %s  ask %s", b1, b3);
 
     int days = RANGES[U.range];
-    draw_chart(0, TOP + 4 * CH, SCR_W, 8 * CH, ai, days, U.candles && days <= 60);
+    draw_chart(0, ROWY(4), SCR_W, 8 * CH, ai, days, U.candles && days <= 60);
     gfx_textf(0, 12, C_DIM, -1, "O %s", (fmt_price(b1, a->open), b1));
     gfx_textf(12, 12, C_DIM, -1, "H %s", (fmt_price(b1, a->hi), b1));
     gfx_textf(24, 12, C_DIM, -1, "L %s", (fmt_price(b1, a->lo), b1));
@@ -220,7 +227,7 @@ void scr_asset(void) {
     if (G.reveal) { fmt_price(b1, a->fair); gfx_textf(0, 21, C_MAG, -1, "Fair %s (revealed)", b1); }
     book_side(27, 13, ai, 1);
     book_side(27, 13, ai, 0);
-    gfx_fill(28 * CW, TOP + 18 * CH, 24 * CW, 1, C_DARK);
+    gfx_fill(28 * CW, ROWY(18), 24 * CW, 1, C_DARK);
 
     /* position */
     float pos = me->pos[ai];
@@ -239,8 +246,13 @@ void scr_asset(void) {
 
 int key_asset(int k) {
     int side;
-    if (k == K_LEFT || k == ',' || k == '<') { U.cur = (U.cur + G.nassets - 1) % G.nassets; return 1; }
-    if (k == K_RIGHT || k == '>') { U.cur = (U.cur + 1) % G.nassets; return 1; }
+    if (k == K_LEFT || k == ',' || k == '<') { do U.cur = (U.cur + G.nassets - 1) % G.nassets; while (G.a[U.cur].delisted); return 1; }
+    if (k == K_RIGHT || k == '>') { do U.cur = (U.cur + 1) % G.nassets; while (G.a[U.cur].delisted); return 1; }
+    if (k == 'g' || k == 'G') { U.screen = SCR_CHART; U.ch_cursor = 0; return 1; }
+    if (k == 'o' || k == 'O') {
+        if (G.a[U.cur].crypto) { ui_msg(C_DIM, "Options trade on stocks only"); return 1; }
+        U.screen = SCR_OPTIONS; U.op_row = 3; U.op_qty = 1; U.op_typed = 0; return 1;
+    }
     if (k == '[') { if (U.range > 0) U.range--; return 1; }
     if (k == ']') { if (U.range < 3) U.range++; return 1; }
     if (k == 'v' || k == 'V') { U.candles = !U.candles; return 1; }
@@ -261,9 +273,11 @@ int key_asset(int k) {
 }
 
 /* ================= 3: portfolio ================= */
+/* stock positions, then option positions coded as 1000 + slot */
 static int my_positions(int *out) {
     int n = 0;
     for (int i = 0; i < G.nassets; i++) if (G.acc[0].pos[i] != 0) out[n++] = i;
+    for (int i = 0; i < MAX_OPTS; i++) if (G.opt[i].active) out[n++] = 1000 + i;
     return n;
 }
 
@@ -289,7 +303,7 @@ void scr_port(void) {
         float dd = (float)(eq / G.peak_eq - 1);
         gfx_textf(0, 6, C_DIM, -1, "Drawdown from peak %.1f%%", dd * 100);
     }
-    static int list[MAX_ASSETS];
+    static int list[MAX_ASSETS + MAX_OPTS];
     int n = my_positions(list);
     gfx_rows(7, 1, C_PANEL);
     gfx_text(0, 7, " TICK       QTY       AVG      LAST     VALUE   P&L%", C_DIM, C_PANEL);
@@ -297,10 +311,27 @@ void scr_port(void) {
     static int scroll;
     scroll_fix(&U.psel, &scroll, n, rows);
     for (int r = 0; r < rows && scroll + r < n; r++) {
-        int i = list[scroll + r]; const Asset *a = &G.a[i];
+        int i = list[scroll + r];
         int row = 8 + r, sel = scroll + r == U.psel, bg = sel ? C_SEL : -1;
         if (sel) hl_row(row, C_SEL);
         char q[16], av[16], la[16], v[16];
+        if (i >= 1000) {
+            const OptPos *o = &G.opt[i - 1000]; const Asset *oa = &G.a[o->asset];
+            float bid = opt_bid(o->asset, o->call, o->strike, o->expiry);
+            double val = (double)bid * o->qty * OPT_MULT;
+            fmt_price(la, o->strike);
+            gfx_textf(1, row, C_FG, bg, "%s", oa->tk);
+            gfx_textf(6, row, o->call ? C_UP : C_DN, bg, "%s%c %dd", la, o->call ? 'C' : 'P', o->expiry - G.day);
+            gfx_textf(17, row, C_FG, bg, "%4.0f", o->qty);
+            gfx_textf(22, row, C_DIM, bg, "%7.2f", o->cost);
+            gfx_textf(30, row, C_FG, bg, "%7.2f", bid);
+            if (fabs(val) >= 1e6) sprintf(v, "%.2fM", val / 1e6); else sprintf(v, "%.0f", val);
+            gfx_textf(37, row, C_FG, bg, "%8s", v);
+            float pp = o->cost > 0 ? bid / o->cost - 1 : 0;
+            gfx_textf(46, row, pct_color(pp), bg, "%+6.1f", pp * 100);
+            continue;
+        }
+        const Asset *a = &G.a[i];
         fmt_qty(q, a, me->pos[i]); fmt_price(av, me->avg[i]); fmt_price(la, a->price);
         double val = (double)me->pos[i] * a->price;
         double av_ = fabs(val);
@@ -315,16 +346,27 @@ void scr_port(void) {
     }
     if (!n) gfx_text(1, 9, "No positions. Press 1, pick an asset, B to buy.", C_DIM, -1);
     gfx_text(0, 19, "Equity history", C_DIM, -1);
-    draw_series(0, TOP + 20 * CH, SCR_W, 4 * CH - 2, NULL, G.eq_hist, 120, C_HI);
+    draw_series(0, ROWY(20), SCR_W, 4 * CH - 2, NULL, G.eq_hist, 120, C_HI);
 }
 
 int key_port(int k) {
-    static int list[MAX_ASSETS];
+    static int list[MAX_ASSETS + MAX_OPTS];
     int n = my_positions(list);
     int side;
     if (nav(k, &U.psel, n)) return 1;
     if (!n) return 0;
     int ai = list[U.psel < n ? U.psel : 0];
+    if (ai >= 1000) {
+        int oi = ai - 1000;
+        if (k == 'x' || k == 'X') {
+            char err[64];
+            if (opt_sell(oi, G.opt[oi].qty, err, sizeof err)) { ui_msg(C_UP, "%s", EV.msg); EV.msg[0] = 0; }
+            else { ui_msg(C_DN, "%s", err); game_sfx(SFX_ERROR); }
+            return 1;
+        }
+        if (k == K_ENTER) { U.cur = G.opt[oi].asset; U.screen = SCR_OPTIONS; U.op_qty = 1; U.op_typed = 0; return 1; }
+        return 0;
+    }
     if (k == K_ENTER) { ui_goto_asset(ai); return 1; }
     if (k == 'x' || k == 'X') {
         char line[32]; snprintf(line, sizeof line, "close %s", G.a[ai].tk);
@@ -389,6 +431,10 @@ void scr_log(void) {
             int row = 4 + r;
             gfx_textf(0, row, C_DIM, -1, "D%-4d%02dh", e->day + 1, 10 + e->hour);
             if (e->kind == 1) gfx_text(9, row, "DIV", C_HI, -1);
+            else if (e->kind == 4) gfx_text(9, row, e->price > 0 ? "BUYOUT" : "BUST", e->price > 0 ? C_UP : C_DN, -1);
+            else if (e->kind >= 5) gfx_text(9, row, e->kind == 5 ? (e->side == SIDE_BUY ? "+CALL" : "+PUT") :
+                                                e->kind == 6 ? (e->side == SIDE_BUY ? "-CALL" : "-PUT") : "EXPIRY",
+                                    e->kind == 5 ? C_UP : C_DN, -1);
             else gfx_text(9, row, SIDE_S[e->side], e->side == SIDE_BUY || e->side == SIDE_COVER ? C_UP : C_DN, -1);
             gfx_text(15, row, a->tk, a->crypto ? C_CYAN : C_FG, -1);
             fmt_qty(b1, a, e->qty); fmt_price(b2, e->price);
@@ -562,7 +608,7 @@ int key_brokers(int k) {
 /* ================= 8: macro ================= */
 static void bar(int col, int row, int width, float v, int c) {
     /* v in -1..1 drawn around the centre */
-    int x0 = col * CW + 1, y = TOP + row * CH + 3, w = width * CW;
+    int x0 = col * CW + 1, y = ROWY(row) + 3, w = width * CW;
     gfx_fill(x0, y, w, CH - 6, C_PANEL);
     int mid = x0 + w / 2;
     int len = (int)(v * w / 2);
@@ -612,49 +658,82 @@ void scr_macro(void) {
     }
     gfx_text(0, 19, "Stock index", C_DIM, -1);
     gfx_text(27, 19, "Crypto index", C_DIM, -1);
-    draw_series(0, TOP + 20 * CH, 26 * CW, 4 * CH - 2, G.idx_hist, NULL, 199, C_HI);
-    draw_series(27 * CW, TOP + 20 * CH, 26 * CW, 4 * CH - 2, G.cidx_hist, NULL, 199, C_CYAN);
+    draw_series(0, ROWY(20), 26 * CW, 4 * CH - 2, G.idx_hist, NULL, 199, C_HI);
+    draw_series(27 * CW, ROWY(20), 26 * CW, 4 * CH - 2, G.cidx_hist, NULL, 199, C_CYAN);
 }
 int key_macro(int k) { (void)k; return 0; }
 
 /* ================= 9: saves ================= */
-static void slot_line(int row, int slot, int sel) {
-    int32_t d; double e; uint32_t s;
+static void slot_line(int row, int slot, int sel, int card) {
+    int32_t d = 0; double e = 0; uint32_t s = 0;
     int bg = sel ? C_SEL : -1;
     if (sel) hl_row(row, C_SEL);
     gfx_textf(1, row, C_HI, bg, slot == 0 ? "Auto" : "Slot %d", slot);
-    if (slot_info(slot, &d, &e, &s)) {
+    if (card && slot_info(slot, &d, &e, &s)) {
         char eq[20], dt[20]; fmt_money(eq, e); fmt_date(dt, d, -1);
-        gfx_textf(9, row, C_FG, bg, "Day %-5ld %-12s %s", (long)d + 1, dt, eq);
-        gfx_textf(44, row, C_DIM, bg, "#%lu", (unsigned long)(s % 100000));
+        gfx_textf(9, row, C_FG, bg, "Day %-5ld %-11s %s", (long)d + 1, dt, eq);
+        gfx_textf(45, row, C_DIM, bg, "#%lu", (unsigned long)(s % 100000));
     } else gfx_text(9, row, "empty", C_DIM, bg);
 }
 
 void scr_saves(void) {
     gfx_text(0, 2, "SAVED GAMES", C_HI, -1);
-    int ns = plat_store_slots();
-    for (int i = 0; i < ns; i++) slot_line(4 + i * 2, i, U.ssel == i);
-    gfx_text(0, 14, "Saves hold the whole world: prices, books, every", C_DIM, -1);
-    gfx_text(0, 15, "account, news and logs. Auto saves every 20 days.", C_DIM, -1);
-    gfx_text(0, 16, "F5 quick-saves to slot 1 from any screen.", C_DIM, -1);
-    gfx_textf(0, 18, C_DIM, -1, "World seed %lu   Day %ld", (unsigned long)G.seed, (long)G.day + 1);
-    if (G.cheated) gfx_text(0, 19, "Admin commands used in this game.", C_MAG, -1);
+    char info[64];
+    int card = plat_fs_info(info, sizeof info);
+    gfx_text(14, 2, card ? "SD card: PicoMarket/" : "NO SD CARD", card ? C_DIM : C_DN, -1);
+    for (int i = 0; i < NUM_SAVE_SLOTS; i++) slot_line(3 + i, i, U.ssel == i, card);
+    int r = 4 + NUM_SAVE_SLOTS;
+    if (U.confirm_slot >= 0)
+        gfx_textf(0, r, C_ORANGE, -1, "Press %c again to %s %s", U.confirm_key,
+                  U.confirm_key == 'D' ? "delete" : "overwrite", slot_file(U.confirm_slot));
+    else if (!card) gfx_text(0, r, "Insert an SD card to save. R: look again.", C_ORANGE, -1);
+    else gfx_textf(0, r, C_DIM, -1, "File: %s", slot_file(U.ssel));
+    gfx_text(0, r + 2, "Saves are plain-text files with the whole world:", C_DIM, -1);
+    gfx_text(0, r + 3, "prices, books, every account, news and logs.", C_DIM, -1);
+    char as[24];
+    if (CFG.autosave) snprintf(as, sizeof as, "every %d days", AUTOSAVE_DAYS[CFG.autosave]); else strcpy(as, "off");
+    gfx_textf(0, r + 4, C_DIM, -1, "Autosave %s. F5 quick-saves to slot %d.", as, CFG.quick_slot);
+    gfx_textf(0, r + 6, C_DIM, -1, "World seed %lu   Day %ld", (unsigned long)G.seed, (long)G.day + 1);
+    if (G.cheated) gfx_text(0, r + 7, "Admin commands used in this game.", C_MAG, -1);
 }
 
 int key_saves(int k) {
-    int ns = plat_store_slots();
+    int ns = NUM_SAVE_SLOTS;
+    if (k != 's' && k != 'S' && k != 'd' && k != 'D') U.confirm_slot = -1;
     if (nav(k, &U.ssel, ns)) return 1;
+    if (k == 'r' || k == 'R') { plat_fs_rescan(); ui_msg(plat_fs_ready() ? C_UP : C_DN, plat_fs_ready() ? "SD card ready" : "No SD card found"); return 1; }
+    if (!plat_fs_ready() && (k == 's' || k == 'S' || k == 'd' || k == 'D' || k == K_ENTER || k == 'l' || k == 'L')) {
+        ui_msg(C_DN, "No SD card: insert one, then press R"); game_sfx(SFX_ERROR); return 1;
+    }
+    int32_t d; double e; uint32_t sd;
     if (k == 's' || k == 'S') {
-        if (U.ssel == 0) { ui_msg(C_DIM, "Slot 0 is the autosave; pick 1-%d", ns - 1); return 1; }
+        if (U.ssel == 0) { ui_msg(C_DIM, "Auto is the autosave; pick slot 1-%d", ns - 1); return 1; }
+        if (CFG.confirm_overwrite && slot_info(U.ssel, &d, &e, &sd) && !(U.confirm_slot == U.ssel && U.confirm_key == 'S')) {
+            U.confirm_slot = U.ssel; U.confirm_key = 'S'; return 1;
+        }
+        U.confirm_slot = -1;
         int ok = ui_save(U.ssel);
-        ui_msg(ok ? C_UP : C_DN, ok ? "Saved to slot %d" : "Save to slot %d failed", U.ssel);
+        ui_msg(ok ? C_UP : C_DN, ok ? "Saved to %s" : "Save to %s failed", slot_file(U.ssel));
+        return 1;
+    }
+    if (k == 'd' || k == 'D') {
+        if (!slot_info(U.ssel, &d, &e, &sd)) { ui_msg(C_DIM, "Nothing to delete"); return 1; }
+        if (!(U.confirm_slot == U.ssel && U.confirm_key == 'D')) { U.confirm_slot = U.ssel; U.confirm_key = 'D'; return 1; }
+        U.confirm_slot = -1;
+        int ok = delete_save(U.ssel);
+        ui_msg(ok ? C_UP : C_DN, ok ? "Deleted %s" : "Could not delete %s", slot_file(U.ssel));
         return 1;
     }
     if (k == K_ENTER || k == 'l' || k == 'L') {
+        ui_msg(C_HI, "Loading %s...", slot_file(U.ssel));
         int r = load_game(U.ssel);
-        if (r > 0) { U.running = 0; ui_msg(C_UP, "Loaded slot %d", U.ssel); U.screen = SCR_MARKET; }
-        else if (r < 0) { ui_msg(C_DN, "Slot %d is corrupt", U.ssel); U.have_game = 0; U.screen = SCR_MENU; }
-        else ui_msg(C_DN, "Slot %d is empty", U.ssel);
+        if (r > 0) {
+            U.running = 0; U.have_game = 1; U.screen = SCR_MARKET;
+            if (r == 2) ui_msg(C_ORANGE, "Loaded %s (edited outside the game)", slot_file(U.ssel));
+            else ui_msg(C_UP, "Loaded %s", slot_file(U.ssel));
+        }
+        else if (r < 0) ui_msg(C_DN, "%s is not a PicoMarket save", slot_file(U.ssel));
+        else ui_msg(C_DN, "%s is empty", slot_file(U.ssel));
         return 1;
     }
     if (k == 'n' || k == 'N') { U.running = 0; U.screen = SCR_NEWGAME; return 1; }
@@ -726,6 +805,37 @@ static const char *HELP[][18] = {
     "admin help            cheats & sandbox tools",
     "",
     "Tickers are not case-sensitive." },
+  { "OPTIONS",
+    "On a stock's page press O for its option chain.",
+    "A CALL pays if the price ends above the strike,",
+    "a PUT if it ends below. 1 contract = 100 shares;",
+    "the most you can lose is what you paid.",
+    "  Up/Down strike   Left/Right call or put",
+    "  [ ] expiry       digits contracts  Enter buy",
+    "Expiries come every 21 trading days. At the",
+    "close on expiry day options in the money pay",
+    "out in cash; the rest expire worthless.",
+    "Sell early from the portfolio (3): pick, X.",
+    "",
+    "G on a stock's page opens the big chart:",
+    "Left/Right move the cursor, [ ] range,",
+    "V candles/line, M moving averages 20 & 50." },
+  { "COMPANIES COME AND GO",
+    "Heavily indebted or loss-making companies can",
+    "hit a debt crisis (orange ticker). Weeks later",
+    "they are rescued (shares diluted) or go",
+    "bankrupt: shares are cancelled, worth 0, and",
+    "shorts keep their gains. Some companies are",
+    "bought out at a premium in cash.",
+    "A new company then IPOs in the empty slot,",
+    "usually priced below fair value: it may pop.",
+    "",
+    "SAVES live on the SD card in PicoMarket/ as",
+    "readable text files (autosave.txt, save1-8.txt)",
+    "with settings in settings.config. No card: you",
+    "can play but not save. Settings (themes,",
+    "currency, sounds, autosave) are on the main",
+    "menu." },
 };
 #define NHELP (int)(sizeof HELP / sizeof HELP[0])
 
@@ -743,7 +853,8 @@ int key_help(int k) {
 }
 
 /* ================= main menu ================= */
-static const char *MENU[] = { "Continue (autosave)", "New game", "Load game", "Help" };
+static const char *MENU[] = { "Continue (autosave)", "New game", "Load game", "Settings", "Help" };
+#define NMENU 5
 
 void scr_menu(void) {
     gfx_fill(0, 0, SCR_W, 92, C_BAR);
@@ -758,35 +869,44 @@ void scr_menu(void) {
         s = hash32(s + x); y += ((int)(s % 21) - 10) * 0.9f; if (y < 100) y = 100; if (y > 140) y = 140;
         gfx_line(px, py, x, (int)y, C_UP); px = x; py = (int)y;
     }
-    int32_t d; double e; uint32_t sd;
+    int32_t d = 0; double e = 0; uint32_t sd = 0;
     int has_auto = slot_info(0, &d, &e, &sd);
-    for (int i = 0; i < 4; i++) {
-        int row = 13 + i * 2;
+    for (int i = 0; i < NMENU; i++) {
+        int row = 12 + i * 2;
         int dis = i == 0 && !has_auto;
         int sel = U.menu_sel == i;
-        if (sel) gfx_fill(60, TOP + row * CH - 2, 200, CH + 3, C_SEL);
+        if (sel) gfx_fill(60, ROWY(row) - 2, 200, CH + 3, C_SEL);
         gfx_text(12, row, MENU[i], dis ? C_DARK : sel ? C_HI : C_FG, -1);
     }
-    if (has_auto) { char m[20]; fmt_money(m, e); gfx_textf(12, 21, C_DIM, -1, "Auto: day %ld, %s", (long)d + 1, m); }
-    gfx_text(4, 24, "Up/Down + Enter.  An original game for PicoCalc.", C_DIM, -1);
+    if (has_auto) { char m[20]; fmt_money(m, e); gfx_textf(12, 22, C_DIM, -1, "Auto: day %ld, %s", (long)d + 1, m); }
+    if (!plat_fs_ready()) gfx_text(4, 23, "No SD card: you can play, but not save.", C_ORANGE, -1);
+    else if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(4, 23, U.msg, U.msg_col, -1);
+    gfx_text(4, 25, "Up/Down + Enter.  An original game for PicoCalc.", C_DIM, -1);
 }
 
 int key_menu(int k) {
     int32_t d; double e; uint32_t sd;
     int has_auto = slot_info(0, &d, &e, &sd);
-    if (k == K_UP) { U.menu_sel = (U.menu_sel + 3) % 4; if (U.menu_sel == 0 && !has_auto) U.menu_sel = 3; return 1; }
-    if (k == K_DOWN) { U.menu_sel = (U.menu_sel + 1) % 4; if (U.menu_sel == 0 && !has_auto) U.menu_sel = 1; return 1; }
+    if (k == K_UP) { U.menu_sel = (U.menu_sel + NMENU - 1) % NMENU; if (U.menu_sel == 0 && !has_auto) U.menu_sel = NMENU - 1; return 1; }
+    if (k == K_DOWN) { U.menu_sel = (U.menu_sel + 1) % NMENU; if (U.menu_sel == 0 && !has_auto) U.menu_sel = 1; return 1; }
     if (k == K_ESC && U.have_game) { U.screen = SCR_MARKET; return 1; }
     if (k != K_ENTER) return 0;
     switch (U.menu_sel) {
         case 0:
-            if (has_auto && load_game(0) > 0) { U.have_game = 1; U.screen = SCR_MARKET; U.running = 0; ui_msg(C_UP, "Welcome back. Space to start the clock."); }
+            if (has_auto) {
+                int r = load_game(0);
+                if (r > 0) {
+                    U.have_game = 1; U.screen = SCR_MARKET; U.running = 0;
+                    ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Autosave was edited outside the game" : "Welcome back. Space to start the clock.");
+                } else ui_msg(C_DN, "Could not read autosave.txt");
+            }
             break;
         case 1:
             snprintf(U.ng_seed, sizeof U.ng_seed, "%lu", (unsigned long)(hash32(plat_ms() ^ 0xA5A5) % 1000000));
             U.ng_sel = 0; U.screen = SCR_NEWGAME; break;
         case 2: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
-        case 3: if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.have_game = 1; U.screen = SCR_HELP; break;
+        case 3: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
+        case 4: if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.have_game = 1; U.screen = SCR_HELP; break;
     }
     return 1;
 }
@@ -842,7 +962,7 @@ int key_newgame(int k) {
         world_new(&U.ng);
         U.have_game = 1;
         U.screen = SCR_MARKET; U.msel = U.mscroll = 0; U.cur = 0;
-        U.running = 0;
+        U.running = 0; U.speed = CFG.speed;
         ui_msg(C_HI, "New world ready. Press Space to start the clock.");
     }
     return 1;

@@ -1,40 +1,433 @@
-/* Save slots: the whole Game struct, guarded by magic, version and checksum. */
+/* Saved games as readable text files on the SD card (PicoMarket/saveN.txt).
+ *
+ *   # PicoMarket saved game
+ *   format=PicoMarket-4
+ *   day=212
+ *   ...
+ *   [asset 3]
+ *   tk=NOVA
+ *   price=41.37
+ *   h_close=40.1,40.6,...
+ *   ...
+ *   checksum=1A2B3C4D
+ *
+ * Every field of the world is written by name from the tables below, so a
+ * save can be read (and edited) with any text editor. The last line is a
+ * checksum of everything above it: an edited file still loads, but the game
+ * says so. Records that are all zero (unused orders, empty slots) are left
+ * out, and missing keys load as zero. */
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include "game.h"
 #include "platform.h"
 
-uint32_t game_checksum(void) {
-    uint32_t saved = G.checksum, h = 2166136261u;
-    G.checksum = 0;
-    const uint8_t *p = (const uint8_t *)&G;
-    for (size_t i = 0; i < sizeof G; i++) { h ^= p[i]; h *= 16777619u; }
-    G.checksum = saved;
-    return h;
+#define SAVE_FORMAT "PicoMarket-4"
+
+enum { T_U8, T_I8, T_I16, T_U16, T_U32, T_I32, T_U64, T_F32, T_F64, T_STR };
+static const uint8_t TSIZE[] = { 1, 1, 2, 2, 4, 4, 8, 4, 8, 1 };
+
+typedef struct { const char *name; uint32_t off; uint8_t type; uint16_t n; } Fld;
+
+#define ELEMS(S, f, t) (uint16_t)(sizeof(((S *)0)->f) / TSIZE[t])
+#define F(S, f, t) { #f, offsetof(S, f), t, ELEMS(S, f, t) }
+#define END { NULL, 0, 0, 0 }
+
+static const Fld F_GAME[] = {
+    F(Game, seed, T_U32), F(Game, rng, T_U64), F(Game, day, T_I32), F(Game, hour, T_U8),
+    F(Game, nassets, T_U8), F(Game, nstocks, T_U8), F(Game, nbrokers, T_U8),
+    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8),
+    F(Game, next_oid, T_U32),
+    F(Game, news_n, T_I16), F(Game, news_head, T_I16),
+    F(Game, mylog_n, T_I16), F(Game, mylog_head, T_I16),
+    F(Game, tape_n, T_I16), F(Game, tape_head, T_I16),
+    F(Game, watch, T_U8), F(Game, nwatch, T_U8),
+    F(Game, hist_n, T_I16), F(Game, hist_pos, T_I16),
+    F(Game, idx_base, T_F32), F(Game, cidx_base, T_F32),
+    F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
+    F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
+    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64),
+    END
+};
+
+static const Fld F_MACRO[] = {
+    F(Macro, phase, T_U8), F(Macro, phase_left, T_I16), F(Macro, gdp, T_F32), F(Macro, infl, T_F32),
+    F(Macro, rate, T_F32), F(Macro, unemp, T_F32), F(Macro, sentiment, T_F32), F(Macro, c_sent, T_F32),
+    F(Macro, c_bull, T_U8), F(Macro, c_left, T_I16),
+    END
+};
+
+static const Fld F_ASSET[] = {
+    F(Asset, tk, T_STR), F(Asset, name, T_STR),
+    F(Asset, sector, T_U8), F(Asset, crypto, T_U8), F(Asset, stable, T_U8), F(Asset, halted, T_U8),
+    F(Asset, price, T_F32), F(Asset, mid, T_F32), F(Asset, fair, T_F32),
+    F(Asset, prev_close, T_F32), F(Asset, open, T_F32), F(Asset, hi, T_F32), F(Asset, lo, T_F32),
+    F(Asset, vol, T_F32), F(Asset, beta, T_F32), F(Asset, cyc, T_F32),
+    F(Asset, revenue, T_F32), F(Asset, margin, T_F32), F(Asset, growth, T_F32), F(Asset, shares, T_F32),
+    F(Asset, debt, T_F32), F(Asset, payout, T_F32), F(Asset, base_margin, T_F32), F(Asset, base_growth, T_F32),
+    F(Asset, est_eps, T_F32), F(Asset, last_eps, T_F32), F(Asset, div_amt, T_F32),
+    F(Asset, div_day, T_I16), F(Asset, earn_off, T_I16),
+    F(Asset, adoption, T_F32), F(Asset, supply, T_F32), F(Asset, inflation, T_F32),
+    F(Asset, spread, T_F32), F(Asset, adv, T_F32), F(Asset, mm_inv, T_F64), F(Asset, retail_pos, T_F64),
+    F(Asset, mm_recent, T_F32), F(Asset, vol_today, T_F32), F(Asset, short_int, T_F64),
+    F(Asset, last_ret, T_F32), F(Asset, tmp_imp, T_F32), F(Asset, flow, T_F32),
+    F(Asset, last_news, T_I16), F(Asset, news_sig, T_F32),
+    F(Asset, distress, T_I16), F(Asset, listed_day, T_I16), F(Asset, delisted, T_U8), F(Asset, relist_in, T_I16),
+    F(Asset, h_open, T_F32), F(Asset, h_hi, T_F32), F(Asset, h_lo, T_F32), F(Asset, h_close, T_F32),
+    F(Asset, h_vol, T_F32),
+    END
+};
+
+static const Fld F_ACCT[] = {
+    F(Account, name, T_STR), F(Account, strat, T_U8), F(Account, uni, T_U8), F(Account, can_short, T_U8),
+    F(Account, active, T_U8), F(Account, risk, T_F32), F(Account, act_p, T_F32), F(Account, bias_seed, T_F32),
+    F(Account, cash, T_F64), F(Account, start, T_F64), F(Account, realized, T_F64), F(Account, fees, T_F64),
+    F(Account, trades, T_U32), F(Account, eq_prev, T_F64),
+    F(Account, whale_target, T_I16), F(Account, whale_days, T_I16),
+    F(Account, pos, T_F64), F(Account, avg, T_F32),
+    END
+};
+
+static const Fld F_ORDER[] = {
+    F(Order, id, T_U32), F(Order, active, T_U8), F(Order, owner, T_U8), F(Order, asset, T_U8), F(Order, side, T_U8),
+    F(Order, type, T_U8), F(Order, gtc, T_U8), F(Order, twap_left, T_U8), F(Order, twap_n, T_U8),
+    F(Order, qty, T_F32), F(Order, price, T_F32), F(Order, stop, T_F32), F(Order, trail, T_F32),
+    F(Order, ref, T_F32), F(Order, sl, T_F32), F(Order, tp, T_F32), F(Order, oco, T_U32), F(Order, day, T_I16),
+    END
+};
+
+static const Fld F_NEWS[] = {
+    F(News, day, T_I16), F(News, hour, T_U8), F(News, asset, T_U8), F(News, tone, T_I8), F(News, text, T_STR),
+    END
+};
+
+static const Fld F_LOG[] = {
+    F(LogEntry, day, T_I16), F(LogEntry, hour, T_U8), F(LogEntry, asset, T_U8), F(LogEntry, side, T_U8),
+    F(LogEntry, kind, T_U8), F(LogEntry, qty, T_F32), F(LogEntry, price, T_F32),
+    F(LogEntry, cash_after, T_F64), F(LogEntry, pos_after, T_F32), F(LogEntry, pnl, T_F32),
+    END
+};
+
+static const Fld F_TAPE[] = {
+    F(Tape, day, T_I16), F(Tape, hour, T_U8), F(Tape, asset, T_U8), F(Tape, owner, T_U8), F(Tape, side, T_U8),
+    F(Tape, qty, T_F32), F(Tape, price, T_F32),
+    END
+};
+
+static const Fld F_ALERT[] = {
+    F(Alert, active, T_U8), F(Alert, asset, T_U8), F(Alert, above, T_U8), F(Alert, price, T_F32),
+    END
+};
+
+static const Fld F_OPT[] = {
+    F(OptPos, active, T_U8), F(OptPos, asset, T_U8), F(OptPos, call, T_U8), F(OptPos, expiry, T_I16),
+    F(OptPos, strike, T_F32), F(OptPos, qty, T_F32), F(OptPos, cost, T_F32),
+    END
+};
+
+typedef struct { const char *name; const Fld *f; uint32_t base, stride; int n; } Sect;
+
+static const Sect SECTS[] = {
+    { "game",  F_GAME,  0, 0, 1 },
+    { "macro", F_MACRO, offsetof(Game, m), 0, 1 },
+    { "asset", F_ASSET, offsetof(Game, a), sizeof(Asset), MAX_ASSETS },
+    { "account", F_ACCT, offsetof(Game, acc), sizeof(Account), MAX_ACCTS },
+    { "order", F_ORDER, offsetof(Game, ord), sizeof(Order), MAX_ORDERS },
+    { "news",  F_NEWS,  offsetof(Game, news), sizeof(News), MAX_NEWS },
+    { "log",   F_LOG,   offsetof(Game, mylog), sizeof(LogEntry), MAX_MYLOG },
+    { "tape",  F_TAPE,  offsetof(Game, tape), sizeof(Tape), MAX_TAPE },
+    { "alert", F_ALERT, offsetof(Game, alerts), sizeof(Alert), MAX_ALERTS },
+    { "option", F_OPT,  offsetof(Game, opt), sizeof(OptPos), MAX_OPTS },
+};
+#define NSECTS (int)(sizeof SECTS / sizeof SECTS[0])
+
+/* ------------------------------------------------------------------ */
+/* file names                                                          */
+
+const char *slot_file(int slot) {
+    static char b[16];
+    if (slot == 0) return "autosave.txt";
+    snprintf(b, sizeof b, "save%d.txt", slot);
+    return b;
+}
+
+int delete_save(int slot) { return plat_fremove(slot_file(slot)); }
+
+/* ------------------------------------------------------------------ */
+/* writing                                                             */
+
+static struct { void *f; char buf[2048]; int n; uint32_t sum; int err; } W;
+
+static void w_flush(void) {
+    if (W.n && !W.err && plat_fwrite(W.f, W.buf, W.n) != W.n) W.err = 1;
+    W.n = 0;
+}
+
+static void w_raw(const char *s, int len, int count) {
+    for (int i = 0; i < len; i++) {
+        if (W.n == (int)sizeof W.buf) w_flush();
+        W.buf[W.n++] = s[i];
+        if (count) { W.sum ^= (uint8_t)s[i]; W.sum *= 16777619u; }
+    }
+}
+static void w_str(const char *s) { w_raw(s, (int)strlen(s), 1); }
+
+/* shortest text that reads back to exactly the same number */
+static void fmt_f32(char *b, float v) {
+    for (int p = 6; p <= 9; p++) { snprintf(b, 24, "%.*g", p, (double)v); if (strtof(b, NULL) == v) return; }
+}
+static void fmt_f64(char *b, double v) {
+    for (int p = 9; p <= 17; p += 2) { snprintf(b, 32, "%.*g", p, v); if (strtod(b, NULL) == v) return; }
+    snprintf(b, 32, "%.17g", v);
+}
+
+static void w_value(const uint8_t *p, int type) {
+    char b[32];
+    switch (type) {
+        case T_U8:  snprintf(b, sizeof b, "%u", *p); break;
+        case T_I8:  snprintf(b, sizeof b, "%d", *(const int8_t *)p); break;
+        case T_I16: { int16_t v; memcpy(&v, p, 2); snprintf(b, sizeof b, "%d", v); break; }
+        case T_U16: { uint16_t v; memcpy(&v, p, 2); snprintf(b, sizeof b, "%u", v); break; }
+        case T_U32: { uint32_t v; memcpy(&v, p, 4); snprintf(b, sizeof b, "%lu", (unsigned long)v); break; }
+        case T_I32: { int32_t v; memcpy(&v, p, 4); snprintf(b, sizeof b, "%ld", (long)v); break; }
+        case T_U64: { uint64_t v; memcpy(&v, p, 8); snprintf(b, sizeof b, "%08lX%08lX", (unsigned long)(v >> 32), (unsigned long)(v & 0xFFFFFFFFu)); break; }
+        case T_F32: { float v; memcpy(&v, p, 4); if (v == 0) strcpy(b, "0"); else fmt_f32(b, v); break; }
+        case T_F64: { double v; memcpy(&v, p, 8); if (v == 0) strcpy(b, "0"); else fmt_f64(b, v); break; }
+        default: b[0] = 0;
+    }
+    w_str(b);
+}
+
+static int all_zero(const uint8_t *p, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) if (p[i]) return 0;
+    return 1;
+}
+
+static void w_record(const uint8_t *base, const Fld *f) {
+    for (; f->name; f++) {
+        const uint8_t *p = base + f->off;
+        int sz = TSIZE[f->type];
+        if (f->type != T_STR && all_zero(p, (uint32_t)sz * f->n)) continue;   /* zero is the default */
+        w_str(f->name); w_str("=");
+        if (f->type == T_STR) {
+            char s[80]; int n = f->n < (int)sizeof s ? f->n : (int)sizeof s - 1;
+            memcpy(s, p, n); s[n] = 0;
+            for (char *c = s; *c; c++) if (*c == '\n' || *c == '\r') *c = ' ';
+            w_str(s);
+        } else {
+            for (int i = 0; i < f->n; i++) { if (i) w_str(","); w_value(p + i * sz, f->type); }
+        }
+        w_str("\n");
+    }
 }
 
 int save_game(int slot) {
+    if (!plat_fs_ready()) return 0;
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
     G.hdr_eq = equity_of(0);
-    G.checksum = game_checksum();
-    return plat_store_write(slot, &G, sizeof G);
+    memset(&W, 0, sizeof W);
+    W.sum = 2166136261u;
+    W.f = plat_fopen(slot_file(slot), 1);
+    if (!W.f) return 0;
+
+    char b[96], m[24];
+    w_str("# PicoMarket saved game. Plain text: read it with any editor.\n");
+    w_str("# Editing it is allowed, but the game will notice and say so.\n");
+    w_str("format=" SAVE_FORMAT "\n");
+    snprintf(b, sizeof b, "summary_day=%ld\n", (long)G.day); w_str(b);
+    fmt_f64(m, G.hdr_eq); snprintf(b, sizeof b, "summary_equity=%s\n", m); w_str(b);
+    snprintf(b, sizeof b, "summary_seed=%lu\n", (unsigned long)G.seed); w_str(b);
+
+    for (int s = 0; s < NSECTS; s++) {
+        const Sect *S = &SECTS[s];
+        for (int i = 0; i < S->n; i++) {
+            const uint8_t *base = (const uint8_t *)&G + S->base + (uint32_t)i * S->stride;
+            if (S->n > 1) {
+                if (all_zero(base, S->stride)) continue;
+                snprintf(b, sizeof b, "\n[%s %d]\n", S->name, i);
+            } else snprintf(b, sizeof b, "\n[%s]\n", S->name);
+            w_str(b);
+            w_record(base, S->f);
+        }
+    }
+    w_str("\n");
+    snprintf(b, sizeof b, "checksum=%08lX\n", (unsigned long)W.sum);
+    w_raw(b, (int)strlen(b), 0);
+    w_flush();
+    int ok = plat_fclose(W.f) && !W.err;
+    return ok ? 1 : 0;
 }
 
-static uint8_t hdr_buf[offsetof(Game, m)];
-#define HDR(field, var) memcpy(&(var), hdr_buf + offsetof(Game, field), sizeof(var))
+/* ------------------------------------------------------------------ */
+/* reading                                                             */
 
-int slot_info(int slot, int32_t *day, double *eq, uint32_t *seed) {
-    if (plat_store_read(slot, hdr_buf, sizeof hdr_buf) <= 0) return 0;
-    uint32_t magic, version, size;
-    HDR(magic, magic); HDR(version, version); HDR(size, size);
-    if (magic != GAME_MAGIC || version != GAME_VERSION || size != sizeof(Game)) return 0;
-    HDR(day, *day); HDR(seed, *seed); HDR(hdr_eq, *eq);
+static struct { void *f; char buf[1024]; int pos, len, eof; } R;
+static char line[8192];
+
+/* next line without its newline; returns length, -1 at end of file.
+ * Lines longer than the buffer are cut (only an edited file has those). */
+static int r_line(uint32_t *sum) {
+    int n = 0, got = 0;
+    for (;;) {
+        if (R.pos >= R.len) {
+            if (R.eof) break;
+            R.len = plat_fread(R.f, R.buf, sizeof R.buf); R.pos = 0;
+            if (R.len <= 0) { R.eof = 1; R.len = 0; break; }
+        }
+        char c = R.buf[R.pos++];
+        got = 1;
+        if (c == '\n') break;
+        if (n < (int)sizeof line - 1) line[n++] = c;
+    }
+    line[n] = 0;
+    if (!got) return -1;
+    if (sum && strncmp(line, "checksum=", 9) != 0) {
+        for (int i = 0; i < n; i++) { *sum ^= (uint8_t)line[i]; *sum *= 16777619u; }
+        *sum ^= '\n'; *sum *= 16777619u;
+    }
+    return n;
+}
+
+static int r_open(int slot) {
+    memset(&R, 0, sizeof R);
+    R.f = plat_fopen(slot_file(slot), 0);
+    return R.f != NULL;
+}
+static void r_close(void) { if (R.f) plat_fclose(R.f); R.f = NULL; }
+
+static void set_value(uint8_t *p, int type, const char *s) {
+    switch (type) {
+        case T_U8:  *p = (uint8_t)strtoul(s, NULL, 10); break;
+        case T_I8:  *(int8_t *)p = (int8_t)strtol(s, NULL, 10); break;
+        case T_I16: { int16_t v = (int16_t)strtol(s, NULL, 10); memcpy(p, &v, 2); break; }
+        case T_U16: { uint16_t v = (uint16_t)strtoul(s, NULL, 10); memcpy(p, &v, 2); break; }
+        case T_U32: { uint32_t v = (uint32_t)strtoul(s, NULL, 10); memcpy(p, &v, 4); break; }
+        case T_I32: { int32_t v = (int32_t)strtol(s, NULL, 10); memcpy(p, &v, 4); break; }
+        case T_U64: {
+            char hi[9] = {0}; size_t l = strlen(s); memcpy(hi, s, l < 8 ? l : 8);
+            uint64_t v = ((uint64_t)strtoul(hi, NULL, 16) << 32) | strtoul(s + (strlen(s) > 8 ? 8 : strlen(s)), NULL, 16);
+            memcpy(p, &v, 8); break;
+        }
+        case T_F32: { float v = strtof(s, NULL); memcpy(p, &v, 4); break; }
+        case T_F64: { double v = strtod(s, NULL); memcpy(p, &v, 8); break; }
+    }
+}
+
+static void load_field(uint8_t *base, const Fld *f, const char *val) {
+    uint8_t *p = base + f->off;
+    if (f->type == T_STR) {
+        memset(p, 0, f->n);
+        strncpy((char *)p, val, f->n - 1);
+        return;
+    }
+    int sz = TSIZE[f->type];
+    for (int i = 0; i < f->n && *val; i++) {
+        char item[40]; int k = 0;
+        while (*val && *val != ',' && k < (int)sizeof item - 1) item[k++] = *val++;
+        item[k] = 0;
+        while (*val && *val != ',') val++;
+        if (*val == ',') val++;
+        set_value(p + i * sz, f->type, item);
+    }
+}
+
+/* keep indices in range whatever the file says */
+static void sanitize(void) {
+    if (G.nstocks > MAX_ASSETS) G.nstocks = MAX_ASSETS;
+    if (G.nassets > MAX_ASSETS) G.nassets = MAX_ASSETS;
+    if (G.nassets < G.nstocks) G.nassets = G.nstocks;
+    if (G.nbrokers > MAX_BROKERS) G.nbrokers = MAX_BROKERS;
+    if (G.hour >= HOURS_PER_DAY) G.hour = 0;
+    if (G.day < 0) G.day = 0;
+#define RING(n, head, max) do { if ((n) < 0 || (n) > (max)) (n) = 0; if ((head) < 0 || (head) >= (max)) (head) = 0; } while (0)
+    RING(G.news_n, G.news_head, MAX_NEWS);
+    RING(G.mylog_n, G.mylog_head, MAX_MYLOG);
+    RING(G.tape_n, G.tape_head, MAX_TAPE);
+    RING(G.hist_n, G.hist_pos, HIST);
+    if (G.nwatch > MAX_WATCH) G.nwatch = MAX_WATCH;
+    for (int i = 0; i < G.nwatch; i++) if (G.watch[i] >= G.nassets) G.watch[i] = 0;
+    for (int i = 0; i < MAX_ORDERS; i++) if (G.ord[i].asset >= G.nassets) G.ord[i].active = 0;
+    for (int i = 0; i < MAX_ALERTS; i++) if (G.alerts[i].asset >= G.nassets) G.alerts[i].active = 0;
+    for (int i = 0; i < MAX_OPTS; i++) if (G.opt[i].asset >= G.nassets) G.opt[i].active = 0;
+    for (int i = 0; i < MAX_NEWS; i++) if (G.news[i].asset >= G.nassets) G.news[i].asset = 255;
+    for (int i = 0; i < G.nassets; i++) {
+        Asset *a = &G.a[i];
+        a->tk[sizeof a->tk - 1] = 0; a->name[sizeof a->name - 1] = 0;
+        if (a->sector >= NUM_SECTORS) a->sector = 0;
+        if (!a->crypto && !(a->shares > 0)) a->shares = 1;
+        if (a->crypto && !(a->supply > 0)) a->supply = 1;
+        if (!(a->adv > 0)) a->adv = 1;
+        if (!(a->mid > 0)) a->mid = a->price > 0 ? a->price : 1;
+        if (!(a->prev_close > 0)) a->prev_close = a->mid;
+    }
+    if (!G.rng) G.rng = 1;
+    if (!(G.start_cash > 0)) G.start_cash = 1;
+    G.acc[0].active = 1;
+}
+
+/* 1 = read through, checksum line found; *match tells whether it agreed */
+static int verify(int slot, int *match) {
+    if (!r_open(slot)) return 0;
+    uint32_t sum = 2166136261u, want = 0;
+    int have_fmt = 0, have_sum = 0, n;
+    while ((n = r_line(&sum)) >= 0) {
+        if (!strcmp(line, "format=" SAVE_FORMAT)) have_fmt = 1;
+        else if (!strncmp(line, "checksum=", 9)) { want = (uint32_t)strtoul(line + 9, NULL, 16); have_sum = 1; }
+    }
+    r_close();
+    if (!have_fmt) return -1;
+    *match = have_sum && want == sum;
     return 1;
 }
 
 int load_game(int slot) {
-    int32_t d; double e; uint32_t s;
-    if (!slot_info(slot, &d, &e, &s)) return 0;
-    if (plat_store_read(slot, &G, sizeof G) <= 0) return 0;
-    if (G.checksum != game_checksum() || G.magic != GAME_MAGIC) return -1;
-    return 1;
+    if (!plat_fs_ready()) return 0;
+    int match = 0, v = verify(slot, &match);
+    if (v <= 0) return v;
+    if (!r_open(slot)) return 0;
+    memset(&G, 0, sizeof G);
+    const Sect *S = NULL; uint8_t *base = NULL;
+    while (r_line(NULL) >= 0) {
+        char *l = line;
+        while (*l == ' ' || *l == '\t') l++;
+        if (!*l || *l == '#') continue;
+        if (*l == '[') {
+            char name[16] = {0}; int idx = 0;
+            sscanf(l + 1, "%15[a-z] %d", name, &idx);
+            S = NULL; base = NULL;
+            for (int s = 0; s < NSECTS; s++) if (!strcmp(SECTS[s].name, name)) {
+                if (idx >= 0 && idx < SECTS[s].n) { S = &SECTS[s]; base = (uint8_t *)&G + S->base + (uint32_t)idx * S->stride; }
+                break;
+            }
+            continue;
+        }
+        if (!S) continue;
+        char *eq = strchr(l, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char *key = l, *val = eq + 1;
+        for (char *e = eq - 1; e >= key && (*e == ' ' || *e == '\t'); e--) *e = 0;
+        size_t vl = strlen(val);
+        while (vl && (val[vl - 1] == '\r' || val[vl - 1] == ' ')) val[--vl] = 0;
+        for (const Fld *f = S->f; f->name; f++) if (!strcmp(f->name, key)) { load_field(base, f, val); break; }
+    }
+    r_close();
+    G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
+    sanitize();
+    G.hdr_eq = equity_of(0);
+    return match ? 1 : 2;
+}
+
+/* reads just the summary lines at the top of the file */
+int slot_info(int slot, int32_t *day, double *eq, uint32_t *seed) {
+    if (!plat_fs_ready() || !r_open(slot)) return 0;
+    int ok = 0;
+    for (int i = 0; i < 12 && r_line(NULL) >= 0; i++) {
+        if (!strcmp(line, "format=" SAVE_FORMAT)) ok = 1;
+        else if (!strncmp(line, "summary_day=", 12)) *day = (int32_t)strtol(line + 12, NULL, 10);
+        else if (!strncmp(line, "summary_equity=", 15)) *eq = strtod(line + 15, NULL);
+        else if (!strncmp(line, "summary_seed=", 13)) *seed = (uint32_t)strtoul(line + 13, NULL, 10);
+    }
+    r_close();
+    return ok;
 }

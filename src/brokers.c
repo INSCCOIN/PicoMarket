@@ -20,7 +20,7 @@ static float zret(const Asset *a, int days) {
 }
 
 static bool in_universe(const Account *b, const Asset *a) {
-    if (a->stable) return false;
+    if (a->stable || a->delisted) return false;
     if (b->uni == UNI_STOCKS) return !a->crypto;
     if (b->uni == UNI_CRYPTO) return a->crypto;
     return true;

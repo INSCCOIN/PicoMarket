@@ -2,3 +2,5 @@ build/
 platform/desktop/picomarket_host
 platform/desktop/saves/
 *.ppm
+platform/desktop/host_asan
+platform/desktop/sdcard/

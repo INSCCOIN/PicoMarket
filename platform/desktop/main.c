@@ -10,11 +10,11 @@
 #include <math.h>
 #include <time.h>
 #include "../../src/ui.h"
+#include "../../src/settings.h"
 
 static uint32_t vclock = 1000;
 static uint8_t rgb[SCR_H][SCR_W][3];
 static int keyq[256], kh, kt;
-static const char *save_dir = "saves";
 
 uint32_t plat_ms(void) { return vclock; }
 int plat_key(void) { if (kh == kt) return -1; int k = keyq[kh]; kh = (kh + 1) & 255; return k; }
@@ -29,21 +29,33 @@ void plat_lcd_row(int y, const uint8_t *row4) {
 void plat_lcd_done(void) {}
 int plat_battery(void) { return -1; }
 void plat_idle(void) {}
-int plat_store_slots(void) { return 4; }
 
-static void slot_path(char *b, int slot) { snprintf(b, 256, "%s/slot%d.bin", save_dir, slot); }
-int plat_store_write(int slot, const void *data, uint32_t len) {
-    char p[256]; slot_path(p, slot);
-    FILE *f = fopen(p, "wb"); if (!f) return -1;
-    size_t n = fwrite(data, 1, len, f); fclose(f);
-    return n == len ? 1 : -1;
+/* the SD card is a folder: <sd_root>/PicoMarket/... ; --nosd removes it */
+static const char *sd_root = "sdcard";
+static int no_sd;
+int tones;
+static void sd_path(char *b, const char *name) { snprintf(b, 512, "%s/PicoMarket/%s", sd_root, name); }
+int plat_fs_ready(void) {
+    if (no_sd) return 0;
+    char cmd[600]; snprintf(cmd, sizeof cmd, "mkdir -p %s/PicoMarket", sd_root);
+    return system(cmd) == 0;
 }
-int plat_store_read(int slot, void *data, uint32_t len) {
-    char p[256]; slot_path(p, slot);
-    FILE *f = fopen(p, "rb"); if (!f) return 0;
-    size_t n = fread(data, 1, len, f); fclose(f);
-    return n == len ? 1 : 0;
+void plat_fs_rescan(void) {}
+int plat_fs_info(char *buf, int len) {
+    if (no_sd) { snprintf(buf, len, "No SD card"); return 0; }
+    snprintf(buf, len, "Desktop folder %s/PicoMarket", sd_root); return 1;
 }
+void *plat_fopen(const char *name, int write) {
+    if (!plat_fs_ready()) return NULL;
+    char p[512]; sd_path(p, name);
+    return fopen(p, write ? "wb" : "rb");
+}
+int plat_fwrite(void *f, const void *d, int n) { return (int)fwrite(d, 1, (size_t)n, f); }
+int plat_fread(void *f, void *d, int n) { return (int)fread(d, 1, (size_t)n, f); }
+int plat_fclose(void *f) { return fclose(f) == 0; }
+int plat_fremove(const char *name) { if (no_sd) return 0; char p[512]; sd_path(p, name); return remove(p) == 0; }
+void plat_tone(int hz, int ms, int vol) { (void)hz; (void)ms; (void)vol; tones++; }
+void plat_palette_changed(void) {}
 
 static void shot(const char *fn) {
     gfx_flush(1);
@@ -83,7 +95,7 @@ static int run_script(const char *fn) {
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
-        else if (!strcmp(line, "print")) printf("day %d hour %d eq %.2f cash %.2f msg '%s'\n", G.day, G.hour, equity_of(0), G.acc[0].cash, U.msg);
+        else if (!strcmp(line, "print")) printf("day %d hour %d eq %.2f cash %.2f screen %d opts %d msg '%s'\n", G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), U.msg);
     }
     fclose(f);
     return 0;
@@ -97,6 +109,35 @@ static double total_units(int ai) {
     double s = G.a[ai].mm_inv + G.a[ai].retail_pos;
     for (int w = 0; w <= G.nbrokers; w++) s += G.acc[w].pos[ai];
     return s;
+}
+
+static uint32_t state_hash(void) {
+    uint32_t h = 2166136261u;
+    G.hdr_eq = 0;
+    const uint8_t *p = (const uint8_t *)&G;
+    for (size_t i = 0; i < sizeof G; i++) { h ^= p[i]; h *= 16777619u; }
+    return h;
+}
+
+static int files_equal(const char *a, const char *b) {
+    char pa[512], pb[512]; sd_path(pa, a); sd_path(pb, b);
+    FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
+    int same = fa && fb;
+    while (same) { int ca = fgetc(fa), cb = fgetc(fb); if (ca != cb) same = 0; if (ca == EOF) break; }
+    if (fa) fclose(fa);
+    if (fb) fclose(fb);
+    return same;
+}
+
+/* change the first line starting with `key` to `repl`+rest */
+static void edit_file(const char *name, const char *key, const char *repl) {
+    char p[512]; sd_path(p, name);
+    FILE *f = fopen(p, "rb"); if (!f) return;
+    static char buf[1 << 21]; size_t n = fread(buf, 1, sizeof buf - 1, f); fclose(f); buf[n] = 0;
+    char *at = strstr(buf, key); if (!at) return;
+    f = fopen(p, "wb");
+    fwrite(buf, 1, (size_t)(at - buf), f); fputs(repl, f); fputs(at + strlen(key), f);
+    fclose(f);
 }
 
 static void new_world(uint32_t seed, int nb) {
@@ -237,25 +278,107 @@ static int selftest(void) {
     int active = 0; for (int w = 1; w <= G.nbrokers; w++) if (G.acc[w].trades) active++;
     CHECK(active >= G.nbrokers * 2 / 3, "%d/%d brokers trading", active, G.nbrokers);
 
-    /* save / load round trip */
+    /* save / load round trip: load, save again, files must match byte for byte */
     int32_t day = G.day;
-    CHECK(save_game(3) > 0, "save to slot 3");
-    uint32_t sum = game_checksum();
+    CHECK(save_game(3) > 0, "save to %s", slot_file(3));
+    uint32_t h0 = state_hash();
     sim_tick();
-    CHECK(load_game(3) > 0 && G.day == day && game_checksum() == sum, "load restores the exact state");
+    int lr = load_game(3);
+    CHECK(lr == 1 && G.day == day, "load restores the game (result %d)", lr);
+    CHECK(state_hash() == h0, "loaded state equals the saved state exactly");
+    save_game(4);
+    CHECK(files_equal("save3.txt", "save4.txt"), "re-saving gives an identical text file");
+    for (int i = 0; i < 70; i++) sim_tick();
+    uint32_t ha = state_hash();
+    load_game(3); for (int i = 0; i < 70; i++) sim_tick();
+    CHECK(state_hash() == ha, "a loaded game continues exactly as the original");
+    int32_t sd_ = 0; double se = 0; uint32_t ss = 0;
+    load_game(3);
+    CHECK(slot_info(3, &sd_, &se, &ss) && sd_ == G.day && ss == G.seed, "slot summary reads day %d seed %u", sd_ + 1, ss);
+    /* hand-edited save: still loads, flagged */
+    edit_file("save3.txt", "cash=", "cash=9");
+    CHECK(load_game(3) == 2, "an edited save loads but is flagged as edited");
+    CHECK(load_game(7) == 0, "missing slot reports empty");
+    delete_save(4);
+    CHECK(!slot_info(4, &sd_, &se, &ss), "deleted save is gone");
+
+    /* options */
+    new_world(5, 8);
+    G.acc[0].cash = 1e6;
+    int oi = 0; while (G.a[oi].crypto) oi++;
+    Asset *oa = &G.a[oi];
+    int ex = opt_expiry(0);
+    float k = opt_strike(oi, 0);
+    float c = opt_theo(oi, 1, k, ex), p = opt_theo(oi, 0, k, ex);
+    float t_ = ((float)(ex - G.day) + 1) / DAYS_PER_YEAR;
+    float parity = oa->mid - k * expf(-G.m.rate * t_);
+    CHECK(fabsf((c - p) - parity) < 0.02f * oa->mid, "put-call parity holds (C-P %.3f vs %.3f)", c - p, parity);
+    CHECK(opt_ask(oi, 1, k, ex) > opt_bid(oi, 1, k, ex), "option ask above bid");
+    double eq0 = equity_of(0);
+    CHECK(opt_buy(oi, 1, k, ex, 3, err, 64), "buy 3 calls: %s", err);
+    CHECK(opt_count() == 1 && equity_of(0) < eq0 && equity_of(0) > eq0 * 0.99, "call position held, spread cost only (%.0f -> %.0f)", eq0, equity_of(0));
+    CHECK(!opt_buy(G.nstocks + 1, 1, 1, ex, 1, err, 64), "crypto options refused: %s", err);
+    oa->mid = oa->price = k * 1.3f;
+    double cash0 = G.acc[0].cash;
+    while (G.day <= ex) sim_tick();
+    CHECK(opt_count() == 0 && G.acc[0].cash > cash0, "calls settle in cash at expiry (+%.0f)", G.acc[0].cash - cash0);
+    int ex2 = opt_expiry(1);
+    opt_buy(oi, 0, opt_strike(oi, 0), ex2, 2, err, 64);
+    double c1 = G.acc[0].cash;
+    CHECK(opt_sell(0, 2, err, 64) || opt_sell(1, 2, err, 64), "puts sold back before expiry");
+    CHECK(G.acc[0].cash > c1 && opt_count() == 0, "sale credits cash");
+
+    /* bankruptcy and IPO */
+    new_world(11, 12);
+    int bi = 2;
+    G.acc[0].cash = 1e6;
+    Order bo = {0}; bo.owner = 0; bo.asset = bi; bo.side = SIDE_BUY; bo.type = OT_MARKET; bo.qty = 100;
+    place_order(&bo, err, 64);
+    char oldtk[8]; strcpy(oldtk, G.a[bi].tk);
+    double before_bk = equity_of(0);
+    int nb_before = G.n_bankrupt;
+    force_bankrupt(bi);
+    CHECK(G.a[bi].delisted && G.acc[0].pos[bi] == 0 && G.n_bankrupt == nb_before + 1, "bankruptcy delists %s and wipes holders", oldtk);
+    CHECK(equity_of(0) < before_bk, "the position is lost");
+    CHECK(find_asset(oldtk) < 0, "dead ticker no longer found");
+    Order bo2 = bo; bo2.qty = 10;
+    CHECK(!place_order(&bo2, err, 64), "orders on a delisted stock are refused: %s", err);
+    int guard = 0;
+    while (G.a[bi].delisted && guard++ < 60 * HOURS_PER_DAY) sim_tick();
+    CHECK(!G.a[bi].delisted && G.n_ipo == 1, "a new company IPOs in the slot: %s %s", G.a[bi].tk, G.a[bi].name);
+    for (int i = 0; i < 10 * HOURS_PER_DAY; i++) sim_tick();
+    CHECK(isfinite(G.a[bi].price) && G.a[bi].price > 0, "the IPO trades (%s @ %.2f)", G.a[bi].tk, G.a[bi].price);
+    /* natural rate over a long run */
+    new_world(3, 24);
+    for (int i = 0; i < 1500 * HOURS_PER_DAY; i++) sim_tick();
+    printf("  1500 days: %d bankruptcies, %d IPOs\n", G.n_bankrupt, G.n_ipo);
+    CHECK(G.n_ipo >= 1 && G.n_ipo <= 30, "corporate events happen at a sane rate");
+    int okp = 1; for (int i = 0; i < G.nassets; i++) if (!G.a[i].delisted && !(G.a[i].price > 0 && isfinite(G.a[i].price))) okp = 0;
+    CHECK(okp, "prices stay finite through bankruptcies and IPOs");
+
     /* determinism */
-    new_world(99, 16); for (int i = 0; i < 700; i++) sim_tick(); uint32_t h1 = game_checksum();
-    new_world(99, 16); for (int i = 0; i < 700; i++) sim_tick(); uint32_t h2 = game_checksum();
+    new_world(99, 16); for (int i = 0; i < 700; i++) sim_tick(); uint32_t h1 = state_hash();
+    new_world(99, 16); for (int i = 0; i < 700; i++) sim_tick(); uint32_t h2 = state_hash();
     CHECK(h1 == h2, "same seed gives the same world and history");
+
+    /* settings file round trip */
+    settings_defaults(); CFG.theme = TH_AMBER; CFG.currency = 1; CFG.autosave = 2; CFG.tabs_bottom = 1; CFG.volume = 7;
+    CHECK(settings_save(), "settings.config written");
+    settings_defaults();
+    CHECK(settings_load() && CFG.theme == TH_AMBER && CFG.currency == 1 && CFG.autosave == 2 && CFG.tabs_bottom && CFG.volume == 7,
+          "settings.config read back");
+    settings_defaults(); settings_save(); settings_apply();
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;
 }
 
 int main(int argc, char **argv) {
-    const char *dir = getenv("PICOMARKET_SAVES");
-    if (dir) save_dir = dir;
-    char cmd[300]; snprintf(cmd, sizeof cmd, "mkdir -p %s", save_dir); if (system(cmd)) {}
+    const char *dir = getenv("PICOMARKET_SD");
+    if (dir) sd_root = dir;
+    if (getenv("PICOMARKET_NOSD")) no_sd = 1;
+    settings_load();
+    settings_apply();
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
     if (argc > 2 && !strcmp(argv[1], "--script")) return run_script(argv[2]);
     if (argc > 2 && !strcmp(argv[1], "--bench")) {

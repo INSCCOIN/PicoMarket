@@ -177,12 +177,12 @@ int ticket_key(int k) {
 void ticket_draw(void) {
     const Asset *a = &G.a[U.t.asset];
     int c0 = 3, r0 = 4, w = 47, h = 19;
-    gfx_fill(c0 * CW - 2, TOP + r0 * CH - 3, w * CW + 6, h * CH + 6, C_DIM);
-    gfx_fill(c0 * CW - 1, TOP + r0 * CH - 2, w * CW + 4, h * CH + 4, C_PANEL);
+    gfx_fill(c0 * CW - 2, ROWY(r0) - 3, w * CW + 6, h * CH + 6, C_DIM);
+    gfx_fill(c0 * CW - 1, ROWY(r0) - 2, w * CW + 4, h * CH + 4, C_PANEL);
     int col = is_buy(U.t.side) ? C_UP : C_DN;
     char b1[24], b2[24], b3[24];
     gfx_rows(r0, 1, C_BG);
-    gfx_fill(c0 * CW - 1, TOP + r0 * CH, w * CW + 4, CH, col == C_UP ? C_UPBG : C_DNBG);
+    gfx_fill(c0 * CW - 1, ROWY(r0), w * CW + 4, CH, col == C_UP ? C_UPBG : C_DNBG);
     gfx_textf(c0, r0, C_FG, -1, "%s %s  %s", U.t_amend ? "AMEND" : "ORDER", SIDE_NAME[U.t.side], a->tk);
     fmt_price(b1, bid_of(a)); fmt_price(b2, ask_of(a));
     gfx_textf(c0 + 22, r0, C_DIM, -1, "%s / %s", b1, b2);
@@ -191,7 +191,7 @@ void ticket_draw(void) {
     for (int f = 0; f < NTF; f++) {
         if (!field_visible(f)) continue;
         int sel = U.t_field == f;
-        if (sel) gfx_fill(c0 * CW, TOP + row * CH, w * CW, CH, C_SEL);
+        if (sel) gfx_fill(c0 * CW, ROWY(row), w * CW, CH, C_SEL);
         int bg = sel ? C_SEL : -1;
         const char *label = "";
         char val[48] = "";
@@ -226,7 +226,7 @@ void ticket_draw(void) {
     }
     /* estimate */
     row = r0 + 11;
-    gfx_fill(c0 * CW, TOP + row * CH - 2, w * CW, 1, C_DARK);
+    gfx_fill(c0 * CW, ROWY(row) - 2, w * CW, 1, C_DARK);
     float q = U.t.qty;
     float avg = 0, touch = is_buy(U.t.side) ? ask_of(a) : bid_of(a);
     if (U.t.type == OT_MARKET || U.t.type == OT_TWAP) {
@@ -326,7 +326,7 @@ static void trade_cmd(int side) {
 }
 
 static const char *ADMIN_HELP =
-    "admin cash N | price TK P | news TK|sector|market|crypto PCT | pump/dump TK PCT | earnings TK | nomargin | freetrade | reveal";
+    "admin cash N | price TK P | news TK|sector|market|crypto PCT | pump/dump TK PCT | earnings TK | bankrupt TK | nomargin | freetrade | reveal";
 
 static void admin_cmd(void) {
     if (ntok < 2 || eq(tok[1], "help")) {
@@ -350,6 +350,13 @@ static void admin_cmd(void) {
         if (a->price > a->hi) a->hi = a->price;
         if (a->price < a->lo) a->lo = a->price;
         ui_msg(C_MAG, "%s set to %s", a->tk, tok[3]);
+        return;
+    }
+    if (eq(tok[1], "bankrupt") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (G.a[ai].crypto) { ui_msg(C_DN, "Only stocks can go bankrupt"); return; }
+        force_bankrupt(ai);
+        ui_msg(C_MAG, "%s is bankrupt", G.a[ai].tk);
         return;
     }
     if ((eq(tok[1], "pump") || eq(tok[1], "dump")) && ntok > 2) {
@@ -457,16 +464,18 @@ void run_command(const char *line_in) {
         if (G.nwatch < MAX_WATCH) { G.watch[G.nwatch++] = ai; ui_msg(C_DIM, "Watching %s", G.a[ai].tk); }
     }
     else if (eq(c, "save")) {
-        int s = ntok > 1 ? atoi(tok[1]) : 1;
-        if (s < 1 || s >= plat_store_slots()) { ui_msg(C_DN, "Slots 1-%d", plat_store_slots() - 1); return; }
+        int s = ntok > 1 ? atoi(tok[1]) : CFG.quick_slot;
+        if (s < 1 || s >= NUM_SAVE_SLOTS) { ui_msg(C_DN, "Slots 1-%d", NUM_SAVE_SLOTS - 1); return; }
+        if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return; }
         int ok = ui_save(s);
-        ui_msg(ok ? C_UP : C_DN, ok ? "Saved to slot %d" : "Save to slot %d failed", s);
+        ui_msg(ok ? C_UP : C_DN, ok ? "Saved to %s" : "Save to %s failed", slot_file(s));
     }
     else if (eq(c, "load")) {
-        int s = ntok > 1 ? atoi(tok[1]) : 1;
+        int s = ntok > 1 ? atoi(tok[1]) : CFG.quick_slot;
+        if (s < 0 || s >= NUM_SAVE_SLOTS) { ui_msg(C_DN, "Slots 0-%d", NUM_SAVE_SLOTS - 1); return; }
         int r = load_game(s);
-        if (r > 0) { U.running = 0; ui_msg(C_UP, "Loaded slot %d", s); }
-        else ui_msg(C_DN, r < 0 ? "Slot %d is corrupt" : "Slot %d is empty", s);
+        if (r > 0) { U.running = 0; ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Loaded %s (edited)" : "Loaded %s", slot_file(s)); }
+        else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or no SD card", slot_file(s));
     }
     else if (eq(c, "speed")) {
         int s = ntok > 1 ? atoi(tok[1]) : 2;

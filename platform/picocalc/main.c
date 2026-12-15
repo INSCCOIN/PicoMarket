@@ -1,15 +1,18 @@
 /* PicoCalc platform layer (Raspberry Pi Pico 2 / Pico 2 W, RP2350).
  *   LCD:      320x320 ST7365P/ILI9488-compatible on SPI1, 18-bit colour
  *   Keyboard: STM32 "south bridge" on I2C1, address 0x1F, FIFO register 0x09
- *   Saves:    slots in the top of the Pico's own flash
+ *   Saves:    text files in /PicoMarket on the SD card (SPI0, FatFs)
+ *   Sound:    PWM on GP26/GP27
  * Pin assignments follow ClockworkPi's published PicoCalc schematic/examples. */
 #include <string.h>
+#include <stdio.h>
 #include "pico/stdlib.h"
-#include "pico/flash.h"
 #include "hardware/spi.h"
 #include "hardware/i2c.h"
-#include "hardware/flash.h"
 #include "hardware/sync.h"
+#include "hardware/pwm.h"
+#include "ff.h"
+#include "sd_spi.h"
 #include "hardware/clocks.h"
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
@@ -176,53 +179,154 @@ int plat_battery(void) { return bat_pct; }
 uint32_t plat_ms(void) { return to_ms_since_boot(get_absolute_time()); }
 void plat_idle(void) { sleep_ms(4); }
 
-/* ---------------- save slots in flash ---------------- */
-#define NSLOTS     4
-#define SLOT_BYTES (((sizeof(Game) + FLASH_SECTOR_SIZE - 1) / FLASH_SECTOR_SIZE) * FLASH_SECTOR_SIZE)
-#define SAVE_BASE  (PICO_FLASH_SIZE_BYTES - NSLOTS * SLOT_BYTES)
+/* ---------------- SD card (FatFs), files in /PicoMarket ---------------- */
+static FATFS fs;
+static int fs_mounted;
+static uint32_t fs_retry_at;
+static char fs_desc[64];
+static FIL files[2];
+static uint8_t file_used[2];
 
-int plat_store_slots(void) { return NSLOTS; }
-
-typedef struct { uint32_t off; const uint8_t *src; uint32_t len; } FlashJob;
-static uint8_t page[FLASH_PAGE_SIZE];
-
-static void flash_job(void *p) {
-    FlashJob *j = p;
-    flash_range_erase(j->off, SLOT_BYTES);
-    uint32_t full = j->len / FLASH_PAGE_SIZE * FLASH_PAGE_SIZE;
-    if (full) flash_range_program(j->off, j->src, full);
-    if (j->len > full) {
-        memset(page, 0xFF, sizeof page);
-        memcpy(page, j->src + full, j->len - full);
-        flash_range_program(j->off + full, page, FLASH_PAGE_SIZE);
-    }
+void plat_fs_rescan(void) {
+    if (fs_mounted) f_unmount("");
+    fs_mounted = 0;
+    sd_deinit();
+    fs_retry_at = 0;
 }
 
-int plat_store_write(int slot, const void *data, uint32_t len) {
-    if (slot < 0 || slot >= NSLOTS || len > SLOT_BYTES) return -1;
-    FlashJob j = { SAVE_BASE + slot * SLOT_BYTES, data, len };
-    return flash_safe_execute(flash_job, &j, 2000) == PICO_OK ? 1 : -1;
-}
-
-int plat_store_read(int slot, void *data, uint32_t len) {
-    if (slot < 0 || slot >= NSLOTS || len > SLOT_BYTES) return 0;
-    memcpy(data, (const void *)(XIP_BASE + SAVE_BASE + slot * SLOT_BYTES), len);
+int plat_fs_ready(void) {
+    if (fs_mounted) return 1;
+    uint32_t now = plat_ms();
+    if (fs_retry_at && (int32_t)(now - fs_retry_at) < 0) return 0;   /* don't stall every frame */
+    fs_retry_at = now + 3000;
+    if (f_mount(&fs, "", 1) != FR_OK) { sd_deinit(); return 0; }
+    FRESULT r = f_mkdir("PicoMarket");
+    if (r != FR_OK && r != FR_EXIST) { f_unmount(""); sd_deinit(); return 0; }
+    fs_mounted = 1;
+    DWORD freec; FATFS *pfs;
+    float tot = sd_sectors() / 2097152.0f;           /* GB */
+    if (f_getfree("", &freec, &pfs) == FR_OK) {
+        float fr = (float)freec * pfs->csize / 2097152.0f;
+        snprintf(fs_desc, sizeof fs_desc, "SD card ready: %.1f GB, %.1f GB free", tot, fr);
+    } else snprintf(fs_desc, sizeof fs_desc, "SD card ready: %.1f GB", tot);
     return 1;
 }
 
+int plat_fs_info(char *buf, int len) {
+    if (!plat_fs_ready()) { snprintf(buf, len, "No SD card found"); return 0; }
+    snprintf(buf, len, "%s", fs_desc);
+    return 1;
+}
+
+void *plat_fopen(const char *name, int write) {
+    if (!plat_fs_ready()) return NULL;
+    int i = !file_used[0] ? 0 : !file_used[1] ? 1 : -1;
+    if (i < 0) return NULL;
+    char path[48]; snprintf(path, sizeof path, "PicoMarket/%s", name);
+    FRESULT r = f_open(&files[i], path, write ? (FA_WRITE | FA_CREATE_ALWAYS) : FA_READ);
+    if (r != FR_OK) {
+        if (r == FR_NOT_READY || r == FR_DISK_ERR) plat_fs_rescan();
+        return NULL;
+    }
+    file_used[i] = 1;
+    return &files[i];
+}
+
+int plat_fwrite(void *f, const void *data, int len) {
+    UINT bw = 0;
+    if (f_write((FIL *)f, data, (UINT)len, &bw) != FR_OK) return -1;
+    return (int)bw;
+}
+
+int plat_fread(void *f, void *data, int len) {
+    UINT br = 0;
+    if (f_read((FIL *)f, data, (UINT)len, &br) != FR_OK) return -1;
+    return (int)br;
+}
+
+int plat_fclose(void *f) {
+    FRESULT r = f_close((FIL *)f);
+    for (int i = 0; i < 2; i++) if ((FIL *)f == &files[i]) file_used[i] = 0;
+    if (r != FR_OK) plat_fs_rescan();
+    return r == FR_OK;
+}
+
+int plat_fremove(const char *name) {
+    if (!plat_fs_ready()) return 0;
+    char path[48]; snprintf(path, sizeof path, "PicoMarket/%s", name);
+    return f_unlink(path) == FR_OK;
+}
+
+/* ---------------- sound: PWM on GP26 (left) and GP27 (right) ---------------- */
+#define SND_L 26
+#define SND_R 27
+static struct { uint16_t hz, ms; uint8_t vol; } notes[8];
+static volatile int note_h, note_t, note_busy;
+static int snd_ready;
+
+static void tone_off(void) {
+    pwm_set_enabled(pwm_gpio_to_slice_num(SND_L), false);
+    pwm_set_enabled(pwm_gpio_to_slice_num(SND_R), false);
+}
+
+static void tone_on(int hz, int vol) {
+    if (!snd_ready) {
+        gpio_set_function(SND_L, GPIO_FUNC_PWM);
+        gpio_set_function(SND_R, GPIO_FUNC_PWM);
+        snd_ready = 1;
+    }
+    uint32_t clk = clock_get_hz(clk_sys);
+    uint32_t div_q4 = (uint32_t)(((uint64_t)clk * 16) / ((uint64_t)hz * 65536u)) + 1;
+    if (div_q4 < 16) div_q4 = 16;
+    if (div_q4 > 255 * 16 + 15) div_q4 = 255 * 16 + 15;
+    uint32_t top = (uint32_t)(((uint64_t)clk * 16) / ((uint64_t)hz * div_q4));
+    if (top < 2) top = 2;
+    if (top > 65535) top = 65535;
+    uint32_t level = top / 2 * (uint32_t)vol / 10u;
+    if (level < 1) level = 1;
+    uint sl = pwm_gpio_to_slice_num(SND_L), sr = pwm_gpio_to_slice_num(SND_R);
+    pwm_set_clkdiv_int_frac(sl, (uint8_t)(div_q4 >> 4), div_q4 & 15);
+    pwm_set_clkdiv_int_frac(sr, (uint8_t)(div_q4 >> 4), div_q4 & 15);
+    pwm_set_wrap(sl, (uint16_t)top);
+    pwm_set_wrap(sr, (uint16_t)top);
+    pwm_set_gpio_level(SND_L, (uint16_t)level);
+    pwm_set_gpio_level(SND_R, (uint16_t)level);
+    pwm_set_enabled(sl, true);
+    pwm_set_enabled(sr, true);
+}
+
+static int64_t next_note(alarm_id_t id, void *u) {
+    (void)id; (void)u;
+    if (note_h == note_t) { tone_off(); note_busy = 0; return 0; }
+    int i = note_h;
+    note_h = (note_h + 1) & 7;
+    if (notes[i].hz) tone_on(notes[i].hz, notes[i].vol); else tone_off();
+    return (int64_t)notes[i].ms * 1000;      /* fire again when this note ends */
+}
+
+void plat_tone(int hz, int ms, int vol) {
+    uint32_t irq = save_and_disable_interrupts();
+    int nt = (note_t + 1) & 7;
+    if (nt != note_h) {
+        notes[note_t].hz = (uint16_t)(hz < 0 ? 0 : hz > 20000 ? 20000 : hz);
+        notes[note_t].ms = (uint16_t)(ms < 1 ? 1 : ms);
+        notes[note_t].vol = (uint8_t)(vol < 1 ? 1 : vol > 10 ? 10 : vol);
+        note_t = nt;
+    }
+    int start = !note_busy;
+    if (start) note_busy = 1;
+    restore_interrupts(irq);
+    if (start) add_alarm_in_us(10, next_note, NULL, true);
+}
+
+void plat_palette_changed(void) {
+    for (int i = 0; i < 16; i++) {
+        pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
+        pal565[i] = (uint16_t)(((pal_rgb[i][0] & 0xF8) << 8) | ((pal_rgb[i][1] & 0xFC) << 3) | (pal_rgb[i][2] >> 3));
+    }
+}
+
 /* ---------------- main ---------------- */
-static void led_init(void) {
-#ifdef PICO_DEFAULT_LED_PIN
-    gpio_init(PICO_DEFAULT_LED_PIN); gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);
-#endif
-}
-static void led(int on) {
-#ifdef PICO_DEFAULT_LED_PIN
-    gpio_put(PICO_DEFAULT_LED_PIN, on);
-#endif
-}
-
-
 /* ---------------- keyboard backlight heartbeat (Pico 2 W has no GPIO LED) ---------------- */
 static void kbd_light(uint8_t v) {
     uint8_t m[2] = { 0x0A | 0x80, v };
@@ -304,13 +408,12 @@ void __attribute__((naked)) isr_hardfault(void) {
 }
 
 int main(void) {
-    for (int i = 0; i < 16; i++) {
-        pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
-        pal565[i] = (uint16_t)(((pal_rgb[i][0] & 0xF8) << 8) | ((pal_rgb[i][1] & 0xFC) << 3) | (pal_rgb[i][2] >> 3));
-    }
+    plat_palette_changed();
 #ifdef PICOMARKET_DIAG
     hw_check(1);
-    step("Press keys:");
+    { char info[64]; plat_fs_info(info, sizeof info); step(info); }
+    plat_tone(880, 120, 5); plat_tone(1320, 120, 5);
+    step("Beep played. Press keys:");
     int n = 0;
     for (;;) {
         int k = plat_key();
@@ -324,19 +427,12 @@ int main(void) {
     }
 #else
     hw_check(0);
+    step("SD card...");
+    { char info[64]; plat_fs_info(info, sizeof info); step(info); }
     step("ui init...");
     ui_init();
-    step("first frame...");
     boot_stage = "running";
-    uint32_t hb = 0; int on = 0;
-    for (;;) {
-        ui_frame();
-        uint32_t now = plat_ms();
-        if (now - hb > 500 && U.screen == SCR_MENU) {   /* activity counter in the top corner */
-            hb = now; on++;
-            gfx_textf(48, 0, C_FG, C_BAR, "%4d", on % 10000);
-            gfx_flush(0);
-        }
-    }
+    gfx_invalidate();
+    for (;;) ui_frame();
 #endif
 }

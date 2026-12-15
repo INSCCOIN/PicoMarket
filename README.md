@@ -13,6 +13,8 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 |---|---|---|
 | ![menu](docs/screens/00_menu.png) | ![market](docs/screens/02_market.png) | ![asset](docs/screens/03_asset.png) |
 | ![ticket](docs/screens/04_ticket.png) | ![portfolio](docs/screens/06_portfolio.png) | ![brokers](docs/screens/11_brokers.png) |
+| ![chart](docs/screens/24_chart.png) | ![options](docs/screens/26_options.png) | ![settings](docs/screens/21_settings.png) |
+| ![options in portfolio](docs/screens/27_portfolio_opts.png) | ![green theme](docs/screens/30_green_theme.png) | ![light theme](docs/screens/33_light_theme.png) |
 
 ## Features
 
@@ -32,14 +34,33 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 - **AI brokers.** Each one runs a strategy: value, momentum, mean
   reversion, news, income, macro rotation, crypto hype, whale or index.
   A league table ranks them against you. Funds that blow up are replaced.
+- **Options.** Press `O` on a stock for its option chain: calls and puts
+  at seven strikes, three expiries (every 21 trading days), priced with
+  Black-Scholes from the stock's volatility and the policy rate. One
+  contract covers 100 shares. Buy, sell back from the portfolio, or hold to
+  expiry, when options in the money are paid out in cash.
+- **Companies come and go.** Indebted or loss-making companies can hit a
+  debt crisis. They are then rescued (shareholders diluted) or go bankrupt
+  (shares cancelled, shorts keep their gains). Others are bought out at a
+  premium. New companies IPO into the freed slots, often priced to pop.
+- **Big chart.** Press `G` on an asset for a full-screen chart with
+  candles, volume bars, 20/50-day moving averages and a cursor that reads
+  out each day's open, high, low, close and volume.
+- **Trade sounds** through the PicoCalc's speakers when your orders fill.
 - **10 screens.** Market, Asset (candles or line chart, fundamentals, live
   book), Portfolio, News, Log/tape, Orders, Brokers, Economy, Saves, Help.
 - **Command line.** Press `:`, then type something like
   `buy NOVA 100 @ 41.5 gtc sl 38 tp 50` or `sell NOVA all trail 8`.
 - **Real time with pause.** Choose from six speeds. The game pauses itself
   when a stop fires, an alert triggers or you get a margin call.
-- **Saves.** There are three save slots plus an autosave every 20 trading
-  days. They are stored in the Pico's flash.
+- **Saves on the SD card**, as readable text files (see below). There are
+  eight slots plus an autosave.
+- **Settings** (main menu only): autosave interval, autosave when leaving
+  to the menu, overwrite confirmation, quick-save slot, currency symbol
+  ($ € £ ¥ ₹ ₿ ₩ P$, cosmetic only), five colour themes, up/down colours
+  (including red-up and colour-blind blue/orange), bold text, tab bar at the
+  top or bottom, plain or boxed panels, sound and volume, starting speed,
+  auto-pause, and an SD card page for deleting saves.
 - **Admin sandbox.** Commands for cash, repricing, news shocks, pumps,
   forced earnings, no-margin mode, free trades and revealing fair values.
   Games where these were used are flagged.
@@ -54,10 +75,30 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |
 | `:` or `/` or `Tab` | Open the command line (`help` lists commands) |
-| `F5` | Quick-save to slot 1 |
+| `F5` | Quick-save (slot chosen in Settings) |
+| `G` / `O` | On an asset: full-screen chart / option chain |
 | `M` | Main menu |
 
-The in-game Help screen (`0`) explains orders, margin and every command.
+The in-game Help screen (`0`) explains orders, margin, options and every
+command.
+
+## SD card
+
+Everything the game keeps lives in a `PicoMarket` folder at the root of the
+card (FAT32 or exFAT). The folder is created on first use.
+
+```
+PicoMarket/
+  settings.config     settings, key=value with comments
+  autosave.txt        autosave
+  save1.txt … save8.txt
+```
+
+Saves are plain text. Every field of the world is written by name, in
+sections such as `[asset 3]` and `[account 0]`, so you can read a save on a
+PC. The last line is a checksum: if you edit a file it still loads, but the
+game tells you it was changed. Without a card the game still plays, but
+saving is disabled. Insert a card and press `R` on the Saves screen.
 
 ## Building for the PicoCalc
 
@@ -79,21 +120,23 @@ To flash it:
 2. Copy `build/picomarket.uf2` onto the drive that appears. A prebuilt copy
    is in `dist/picomarket.uf2`.
 
-If the screen stays black, flash `dist/picomarket_diag.uf2` first. This
-hardware check:
+If something doesn't work, flash `dist/picomarket_diag.uf2`. This hardware
+check:
 
-1. Blinks the Pico's LED.
-2. Fills the screen red, green, blue and then white.
+1. Fills the screen red, then green, then runs numbered checks.
+2. Reports whether it found the SD card, and plays a short beep.
 3. Shows the code of each key you press.
 
-The display (SPI1, GP10–15), keyboard (I2C1 at 0x1F, GP6/7) and pinout
-follow ClockworkPi's published PicoCalc examples. If your panel shows
-glitches, rebuild with a lower SPI clock, for example
-`-DLCD_SPI_HZ=20000000` added to the compile definitions.
+Pinout, following ClockworkPi's PicoCalc examples:
 
-Memory use: about 113 KB of code and 247 KB of RAM. The game state is
-184 KB, and a 4-bit framebuffer takes 51 KB. Saves use the top ~740 KB of
-the 4 MB flash.
+- display: SPI1, GP10–15. The driver is the one from CalcIDE: chip-select
+  held for a whole transaction, RGB565, blocking SPI.
+- SD card: SPI0, GP16–19
+- keyboard: I2C1 at 0x1F, GP6/7
+- speakers: PWM on GP26/27
+
+Memory use: about 190 KB of code and 300 KB of RAM. The game state is
+about 230 KB, and a 4-bit framebuffer takes 51 KB.
 
 ## Desktop harness (tests and screenshots)
 
@@ -105,6 +148,9 @@ cd platform/desktop && make
 ./picomarket_host --script ../../tools/shots.txt   # scripted tour, writes PPM screenshots
 ```
 
+The harness stands in for the SD card with a folder, `sdcard/PicoMarket/`.
+Set `PICOMARKET_NOSD=1` to play without a card.
+
 The self-test checks:
 
 - fills and rejects
@@ -113,14 +159,19 @@ The self-test checks:
 - margin calls
 - that units are conserved across every account
 - realised volatility against each asset's target
-- the save/load round trip
+- the save/load round trip: loaded state matches exactly, re-saving gives
+  an identical file, and edited files are detected
+- options: put-call parity, buying, expiry payouts, selling back
+- bankruptcy, delisting and the IPO that follows
+- the settings file round trip
 - determinism (same seed, same world)
 
 ## Layout
 
 ```
 src/                 game: model, simulation, AI brokers, UI (portable C11)
-platform/picocalc/   LCD, keyboard, flash saves for the PicoCalc
+platform/picocalc/   LCD, keyboard, SD card, sound for the PicoCalc
+third_party/fatfs/   FatFs R0.16 with upstream security patches (via CalcIDE)
 platform/desktop/    headless harness for tests and screenshots
 tools/               font converter, screenshot script
 ```
@@ -128,4 +179,6 @@ tools/               font converter, screenshot script
 ## Credits
 
 The font is [Spleen](https://github.com/fcambus/spleen) 6x12 by Frederic
-Cambus, BSD-2-Clause (see `FONT_LICENSE`). PicoMarket is an original game.
+Cambus, BSD-2-Clause (see `FONT_LICENSE`). The SD card uses FatFs by ChaN
+(see `third_party/fatfs`), and the LCD and SD drivers come from CalcIDE.
+PicoMarket is an original game.

@@ -63,6 +63,7 @@ int visible_assets(int *out) {
     } else {
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
+            if (a->delisted) continue;
             if (U.filter == F_STOCKS && a->crypto) continue;
             if (U.filter == F_CRYPTO && !a->crypto) continue;
             out[n++] = i;
@@ -79,7 +80,15 @@ int visible_assets(int *out) {
 }
 
 /* ---------- charts ---------- */
-static void bar_at(int ai, int k, int n, float *o, float *h, float *l, float *c) {
+/* bars since the asset listed (IPOs have a short history) */
+int bars_available(int ai) {
+    int n = G.hist_n;
+    const Asset *a = &G.a[ai];
+    if (a->listed_day >= 0) { int d = G.day - a->listed_day; if (d < n) n = d > 0 ? d : 0; }
+    return n;
+}
+
+void bar_at(int ai, int k, int n, float *o, float *h, float *l, float *c) {
     /* k = 0..n-1, last bar is today's live bar */
     const Asset *a = &G.a[ai];
     if (k == n - 1) { *o = a->open; *h = a->hi; *l = a->lo; *c = a->price; return; }
@@ -90,9 +99,10 @@ static void bar_at(int ai, int k, int n, float *o, float *h, float *l, float *c)
 
 void draw_chart(int x, int y, int w, int h, int ai, int days, int candles) {
     gfx_fill(x, y, w, h, C_PANEL);
+    if (CFG.boxed) gfx_box(x, y, w, h, C_DARK);
     int n = days + 1;
-    if (n > G.hist_n + 1) n = G.hist_n + 1;
-    if (n < 2) return;
+    if (n > bars_available(ai) + 1) n = bars_available(ai) + 1;
+    if (n < 2) { gfx_text_px(x + 4, y + 4, "New listing: history builds daily", C_DIM, -1); return; }
     float lo = 1e30f, hi = -1e30f;
     for (int k = 0; k < n; k++) {
         float o, hh, ll, c; bar_at(ai, k, n, &o, &hh, &ll, &c);
@@ -139,6 +149,7 @@ void draw_chart(int x, int y, int w, int h, int ai, int days, int candles) {
 /* line chart of a ring buffer aligned with the global history */
 void draw_series(int x, int y, int w, int h, const float *ring, const double *dring, int n, int color) {
     gfx_fill(x, y, w, h, C_PANEL);
+    if (CFG.boxed) gfx_box(x, y, w, h, C_DARK);
     if (n > G.hist_n) n = G.hist_n;
     if (n < 2) return;
     double lo = 1e300, hi = -1e300;
@@ -169,7 +180,9 @@ void draw_header(void) {
     const char *sp = U.running ? SPEED_TXT[U.speed] : "PAUSE";
     gfx_text(32, 0, sp, U.running ? C_UP : C_ORANGE, C_BAR);
     double eq = equity_of(0);
-    char e[20]; fmt_money(e, eq);
+    char e[24]; fmt_money(e, eq);
+    char *dot = strrchr(e, '.');
+    if (dot && dot[1] >= '0' && dot[1] <= '9' && strlen(e) > 8) *dot = 0;   /* no cents in the header */
     float r = (float)(eq / G.start_cash - 1);
     int bat = plat_battery();
     int ecol = 38;
@@ -181,10 +194,14 @@ void draw_header(void) {
     gfx_rows(1, 1, C_PANEL);
     int c = 0;
     for (int i = 0; i < NUM_SCR; i++) {
-        int on = U.screen == i;
+        int on = U.screen == i || (i == SCR_ASSET && (U.screen == SCR_CHART || U.screen == SCR_OPTIONS));
         char t[10]; snprintf(t, sizeof t, "%d%s", (i + 1) % 10, tabs[i]);
         gfx_text(c, 1, t, on ? C_BG : C_DIM, on ? C_HI : C_PANEL);
         c += (int)strlen(t) + 1;
+    }
+    if (CFG.boxed) {
+        gfx_fill(0, ROWY(1) + (CFG.tabs_bottom ? 0 : CH - 1), SCR_W, 1, C_DARK);
+        gfx_fill(0, ROWY(24) - 1, SCR_W, 1, C_DARK);
     }
 }
 
@@ -203,25 +220,32 @@ static void draw_footer(void) {
     if (U.cmd_on) { cmd_draw(); return; }
     static const char *hints[NUM_SCR] = {
         "Ent:open B/S/H/C:trade T:filter O:sort W:watch",
-        "</>:asset [ ]:range V:candles B/S/H/C A:alert",
-        "Up/Dn Ent:open X:close position",
+        "</> [ ] V B/S/H/C A:alert G:chart O:options",
+        "Up/Dn Ent:open X:close (options too)",
         "Up/Dn:scroll F:this asset only",
         "Up/Dn:scroll T:your trades / market tape",
         "Up/Dn X:cancel E:amend Z:cancel all",
         "Up/Dn: broker holdings",
         "Economy, rates, sectors and crypto cycle",
-        "Up/Dn Ent:load S:save here N:new game",
+        "Up/Dn Ent:load S:save D:delete N:new",
         "</>:page",
     };
-    gfx_text(0, 25, U.screen < NUM_SCR ? hints[U.screen] : "", C_DIM, -1);
+    const char *h = U.screen < NUM_SCR ? hints[U.screen]
+                  : U.screen == SCR_CHART ? "</>:day [ ]:range V:candle M:avg Esc"
+                  : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:buy" : "";
+    gfx_text(0, 25, h, C_DIM, -1);
     gfx_text(47, 25, "Spc +-", C_DIM, -1);
 }
 
 /* ---------- main loop ---------- */
 void ui_init(void) {
     memset(&U, 0, sizeof U);
+    settings_load();
+    settings_apply();
     U.screen = SCR_MENU;
-    U.speed = 1;
+    U.speed = CFG.speed;
+    U.ch_range = 2; U.ch_ma = 1; U.op_qty = 1;
+    U.confirm_slot = -1;
     U.range = 1;
     U.candles = 1;
     U.ng.cash = 100000; U.ng_cash_i = 2;
@@ -229,15 +253,21 @@ void ui_init(void) {
     U.dirty = 1;
     U.last_day_autosave = -1;
     int32_t d; double e; uint32_t s;
+    d = 0; e = 0; s = 0;
     U.menu_sel = slot_info(0, &d, &e, &s) ? 0 : 1;
 }
 
 static void draw(void) {
     gfx_clear(C_BG);
+    gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
     if (U.screen == SCR_NEWGAME) { scr_newgame(); gfx_flush(0); return; }
+    if (U.screen == SCR_SETTINGS) { scr_settings(); gfx_flush(0); return; }
+    gfx_tabs_bottom = CFG.tabs_bottom;
     draw_header();
     switch (U.screen) {
+        case SCR_CHART: scr_chart(); break;
+        case SCR_OPTIONS: scr_options(); break;
         case SCR_MARKET: scr_market(); break;
         case SCR_ASSET: scr_asset(); break;
         case SCR_PORT: scr_port(); break;
@@ -254,13 +284,33 @@ static void draw(void) {
     gfx_flush(0);
 }
 
-/* flash writes stall for a moment on the PicoCalc: say so first */
+/* writing a save takes a moment on the SD card: say so first */
 int ui_save(int slot) {
-    ui_msg(C_HI, "Saving to slot %d...", slot);
+    if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 0; }
+    ui_msg(C_HI, "Saving %s to the SD card...", slot_file(slot));
     draw();
     int ok = save_game(slot) > 0;
     U.msg[0] = 0;
+    if (!ok) plat_fs_rescan();
     return ok;
+}
+
+/* ---------- sound ---------- */
+void game_sfx(int kind) {
+    static uint32_t last;
+    static int last_kind = -1;
+    if (!CFG.sound) return;
+    uint32_t now = plat_ms();
+    if (kind == last_kind && now - last < 150) return;   /* one sound per order, not per fill */
+    last = now; last_kind = kind;
+    int v = CFG.volume;
+    switch (kind) {
+        case SFX_BUY:      plat_tone(880, 45, v);  plat_tone(1320, 70, v); break;
+        case SFX_SELL:     plat_tone(1320, 45, v); plat_tone(880, 70, v); break;
+        case SFX_OPT_BUY:  plat_tone(660, 35, v);  plat_tone(990, 35, v); plat_tone(1480, 60, v); break;
+        case SFX_OPT_SELL: plat_tone(1480, 35, v); plat_tone(990, 35, v); plat_tone(660, 60, v); break;
+        case SFX_ERROR:    plat_tone(220, 140, v); break;
+    }
 }
 
 static int global_key(int k) {
@@ -274,14 +324,20 @@ static int global_key(int k) {
     if (k == '.' && !U.running) { sim_tick(); return 1; }
     if (k == ':' || k == '/' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
     if (k == K_F5) {
-        int ok = ui_save(1);
-        ui_msg(ok ? C_UP : C_DN, ok ? "Quick-saved to slot 1" : "Save failed");
+        if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 1; }
+        int ok = ui_save(CFG.quick_slot);
+        ui_msg(ok ? C_UP : C_DN, ok ? "Quick-saved to %s" : "Save to %s failed", slot_file(CFG.quick_slot));
         return 1;
     }
     if (k == K_F1) { U.screen = SCR_HELP; return 1; }
     if (k >= '0' && k <= '9') { U.screen = k == '0' ? SCR_HELP : k - '1'; return 1; }
     if (k == K_ESC) { U.screen = SCR_MARKET; return 1; }
-    if (k == 'm' || k == 'M') { U.running = 0; U.screen = SCR_MENU; return 1; }
+    if (k == 'm' || k == 'M') {
+        U.running = 0;
+        if (CFG.save_on_menu && plat_fs_ready()) ui_save(0);
+        U.screen = SCR_MENU;
+        return 1;
+    }
     return 0;
 }
 
@@ -291,7 +347,7 @@ static void handle_events(void) {
         EV.msg[0] = 0;
     }
     if (EV.flags & EV_PAUSE) {
-        U.running = 0;
+        if (CFG.autopause) U.running = 0;
         EV.flags = 0;
     }
 }
@@ -304,6 +360,7 @@ void ui_frame(void) {
         U.dirty = 1;
         if (U.screen == SCR_MENU) { key_menu(k); continue; }
         if (U.screen == SCR_NEWGAME) { key_newgame(k); continue; }
+        if (U.screen == SCR_SETTINGS) { key_settings(k); continue; }
         if (U.t_on) { ticket_key(k); handle_events(); continue; }
         if (U.cmd_on) { cmd_key(k); handle_events(); continue; }
         int used = 0;
@@ -318,12 +375,15 @@ void ui_frame(void) {
             case SCR_MACRO: used = key_macro(k); break;
             case SCR_SAVES: used = key_saves(k); break;
             case SCR_HELP: used = key_help(k); break;
+            case SCR_CHART: used = key_chart(k); break;
+            case SCR_OPTIONS: used = key_options(k); break;
         }
         if (!used) global_key(k);
         handle_events();
     }
     uint32_t now = plat_ms();
-    if (U.screen < NUM_SCR && U.running && !U.t_on) {
+    int in_game = U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS;
+    if (in_game && U.running && !U.t_on) {
         uint32_t iv = SPEED_MS[U.speed];
         if ((int32_t)(now - U.next_tick) >= 0) {
             int n = iv ? 1 : 4;          /* MAX runs a few hours per frame */
@@ -331,10 +391,10 @@ void ui_frame(void) {
                 int day = G.day;
                 sim_tick();
                 handle_events();
-                if (G.day != day && G.day % 20 == 0 && G.day != U.last_day_autosave) {
+                int every = AUTOSAVE_DAYS[CFG.autosave];
+                if (every && G.day != day && G.day % every == 0 && G.day != U.last_day_autosave) {
                     U.last_day_autosave = G.day;
-                    ui_save(0);
-                    ui_msg(C_DIM, "Autosaved");
+                    if (plat_fs_ready()) ui_msg(C_DIM, ui_save(0) ? "Autosaved to the SD card" : "Autosave failed");
                 }
             }
             U.next_tick = (iv && (int32_t)(now - U.next_tick) < (int32_t)iv) ? U.next_tick + iv : now + iv;

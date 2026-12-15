@@ -7,7 +7,20 @@
 #include "font6x12.h"
 #include "platform.h"
 
-const uint32_t PALETTE[16] = {
+int gfx_bold, gfx_tabs_bottom;
+
+/* currency signs the ASCII font lacks: 0x80 euro, 0x81 pound, 0x82 yen,
+ * 0x83 rupee, 0x84 bitcoin, 0x85 won */
+static const uint8_t extra6x12[6][12] = {
+    {0x00,0x38,0x44,0x40,0xF0,0x40,0xF0,0x40,0x44,0x38,0x00,0x00},
+    {0x00,0x30,0x48,0x40,0x40,0xF0,0x40,0x40,0x44,0xF8,0x00,0x00},
+    {0x00,0x88,0x88,0x50,0x20,0xF8,0x20,0xF8,0x20,0x20,0x00,0x00},
+    {0x00,0xF8,0x10,0xF8,0x10,0xE0,0x10,0x20,0x40,0x20,0x10,0x00},
+    {0x50,0xF0,0x48,0x48,0x70,0x48,0x48,0x48,0xF0,0x50,0x00,0x00},
+    {0x00,0x88,0x88,0xFC,0xA8,0xA8,0xFC,0x50,0x50,0x50,0x00,0x00},
+};
+
+uint32_t PALETTE[16] = {
     0x0B0F14, 0xE8ECEF, 0x8A949E, 0x39424B, 0x3DDC84, 0xFF5C5C, 0x123A24, 0x4A1A1A,
     0xFFD166, 0x5BC8F5, 0x1C3A5E, 0xD07CFF, 0xFF9F43, 0x24486E, 0xC0C8D0, 0x161D26
 };
@@ -57,10 +70,12 @@ void gfx_line(int x0, int y0, int x1, int y1, int c) {
 
 void gfx_char_px(int x, int y, char ch, int fg, int bg) {
     unsigned char u = (unsigned char)ch;
-    if (u < 32 || u > 126) u = '?';
-    const uint8_t *g = font6x12[u - 32];
+    const uint8_t *g;
+    if (u >= 0x80 && u <= 0x85) g = extra6x12[u - 0x80];
+    else { if (u < 32 || u > 126) u = '?'; g = font6x12[u - 32]; }
     for (int r = 0; r < CH; r++) {
         uint8_t bits = g[r];
+        if (gfx_bold) bits |= bits >> 1;
         for (int c = 0; c < CW; c++) {
             if (bits & (0x80 >> c)) gfx_pixel(x + c, y + r, fg);
             else if (bg >= 0) gfx_pixel(x + c, y + r, bg);
@@ -70,8 +85,10 @@ void gfx_char_px(int x, int y, char ch, int fg, int bg) {
 
 void gfx_char_scaled(int x, int y, char ch, int scale, int fg) {
     unsigned char u = (unsigned char)ch;
-    if (u < 32 || u > 126) return;
-    const uint8_t *g = font6x12[u - 32];
+    const uint8_t *g;
+    if (u >= 0x80 && u <= 0x85) g = extra6x12[u - 0x80];
+    else if (u < 32 || u > 126) return;
+    else g = font6x12[u - 32];
     for (int r = 0; r < CH; r++)
         for (int c = 0; c < CW; c++)
             if (g[r] & (0x80 >> c)) gfx_fill(x + c * scale, y + r * scale, scale, scale, fg);
@@ -84,7 +101,7 @@ void gfx_text_px(int x, int y, const char *s, int fg, int bg) {
 int gfx_text(int col, int row, const char *s, int fg, int bg) {
     int n = 0;
     for (; *s && col < COLS; s++, col++, n++)
-        gfx_char_px(col * CW + 1, TOP + row * CH, *s, fg, bg);
+        gfx_char_px(col * CW + 1, gfx_row_y(row), *s, fg, bg);
     return n;
 }
 
@@ -96,9 +113,23 @@ int gfx_textf(int col, int row, int fg, int bg, const char *fmt, ...) {
     return gfx_text(col, row, buf, fg, bg);
 }
 
-void gfx_rows(int row, int nrows, int bg) {
-    gfx_fill(0, TOP + row * CH, SCR_W, nrows * CH, bg);
+/* text row -> pixel y. With the tab bar at the bottom, row 1 (tabs) moves
+ * to the last line and rows 2.. move up one. */
+int gfx_row_y(int row) {
+    if (gfx_tabs_bottom && row >= 1) row = row == 1 ? ROWS - 1 : row - 1;
+    return TOP + row * CH;
 }
+
+void gfx_rows(int row, int nrows, int bg) {
+    for (int r = row; r < row + nrows; r++) gfx_fill(0, gfx_row_y(r), SCR_W, CH, bg);
+}
+
+void gfx_box(int x, int y, int w, int h, int c) {
+    gfx_fill(x, y, w, 1, c); gfx_fill(x, y + h - 1, w, 1, c);
+    gfx_fill(x, y, 1, h, c); gfx_fill(x + w - 1, y, 1, h, c);
+}
+
+void gfx_invalidate(void) { memset(row_sum, 0, sizeof row_sum); }
 
 void gfx_flush(int force) {
     for (int y = 0; y < SCR_H; y++) {
