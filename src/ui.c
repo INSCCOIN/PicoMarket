@@ -216,7 +216,7 @@ void draw_header(void) {
     }
     if (CFG.hdr_return) { fmt_pct(txt[n], (float)(eq / G.start_cash - 1)); col[n++] = pct_color((float)(eq / G.start_cash - 1)); }
     int bat = plat_battery();
-    int right = bat >= 0 ? 48 : 53;
+    int right = bat >= 0 ? 47 : 51;          /* the CPU dot takes the last column */
     for (int i = 0; i < n; i++) used += (int)strlen(txt[i]) + 1;
     int c = 0;
     if (used + 11 <= right) { gfx_text(0, 0, "PicoMarket", C_HI, C_BAR); c = 11; }
@@ -231,7 +231,15 @@ void draw_header(void) {
         gfx_text(c, 0, txt[i], col[i], C_BAR);
         c += w + gap;
     }
-    if (bat >= 0) gfx_textf(49, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
+    if (bat >= 0) gfx_textf(48, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
+    {   /* CPU dot: green = dynamic boost active, red = 200 MHz or less, yellow = 250 MHz and up */
+        int mhz = plat_cpu_mhz();
+        int red = CFG.updown == 1 ? C_UP : C_DN, green = CFG.updown == 1 ? C_DN : C_UP;
+        int dc = CFG.cpu_dynamic && mhz > 150 ? green : mhz <= 200 ? red : C_HI;
+        int cx = 52 * CW + CW / 2, cy = ROWY(0) + CH / 2;
+        static const int8_t half[7] = { 1, 2, 3, 3, 3, 2, 1 };   /* a 7-pixel disc */
+        for (int dy = -3; dy <= 3; dy++) gfx_fill(cx - half[dy + 3], cy + dy, half[dy + 3] * 2 + 1, 1, dc);
+    }
 
     static const char *tabs[NUM_SCR] = { "Mkt", "Ast", "Port", "News", "Log", "Ord", "Brk", "Eco", "Save", "Help" };
     gfx_rows(1, 1, C_PANEL);

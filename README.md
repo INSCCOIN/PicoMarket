@@ -73,7 +73,9 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   at x8, x20 or MAX, and for a few seconds around saves, loads and new
   worlds. Speeds above 150 MHz are overclocking: they run warmer and use
   the battery faster. If a speed is unstable on your board, set
-  `cpu_mhz=150` in `settings.config` on a PC.
+  `cpu_mhz=150` in `settings.config` on a PC. A dot at the right end of
+  the header shows the CPU: red at 200 MHz or less, yellow at 250 MHz and
+  up, green while a dynamic boost is active.
 - **More realistic prices.** Volatility comes in streaks: calm spells and
   turbulent ones. Stocks in the same sector move together. Prices can drift
   away from fair value for long periods, and short-term momentum fades, so
