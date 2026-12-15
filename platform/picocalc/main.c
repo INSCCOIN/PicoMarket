@@ -228,76 +228,63 @@ static void led(int on) {
 #endif
 }
 
-#ifdef PICOMARKET_DIAG
-/* Hardware check. Each step writes what it is about to do, so if it stops
- * the last line on screen names the step that hung. */
+
+/* ---------------- keyboard backlight heartbeat (Pico 2 W has no GPIO LED) ---------------- */
+static void kbd_light(uint8_t v) {
+    uint8_t m[2] = { 0x0A | 0x80, v };
+    i2c_write_timeout_us(KBD_I2C, KBD_ADDR, m, 2, false, 20000);
+    busy_wait_us_32(2000);
+    uint8_t r[2];
+    i2c_read_timeout_us(KBD_I2C, KBD_ADDR, r, 2, false, 20000);
+}
+
+/* ---------------- step-by-step check (also run before the game) ---------------- */
 static int drow = 1;
+static volatile const char *boot_stage = "start";
 static void step(const char *t) {
+    boot_stage = t;
     gfx_text(1, drow++, t, C_FG, C_BG);
     gfx_flush(0);
 }
 static void wait_busy(int ms) { busy_wait_us_32((uint32_t)ms * 1000u); }
 
-int main(void) {
-    for (int i = 0; i < 16; i++) {
-        pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
-    }
-    led_init();
-    for (int i = 0; i < 3; i++) { led(1); wait_busy(150); led(0); wait_busy(150); }
+static void hw_check(int full) {
     lcd_init();
-    gfx_clear(C_DN); gfx_flush(1);           /* red */
-    wait_busy(500);
-    gfx_clear(C_UP); gfx_flush(1);           /* green */
-    wait_busy(500);
+    gfx_clear(C_DN); gfx_flush(1);
+    wait_busy(300);
+    gfx_clear(C_UP); gfx_flush(1);
+    wait_busy(300);
     gfx_clear(C_BG); gfx_flush(1);
+    step(full ? "PicoMarket hardware check" : "PicoMarket starting (build 7)");
     step("1 screen redraw OK");
-    step("2 busy-wait 500ms...");
-    wait_busy(500);
-    step("  ok");
-    step("3 sleep_ms 500ms...");
-    sleep_ms(500);
-    step("  ok");
+    step("2 busy-wait...");
+    wait_busy(300);
+    step("3 sleep_ms...");
+    sleep_ms(300);
     step("4 keyboard I2C init...");
     kbd_init();
-    step("  ok");
+    kbd_light(255);
     step("5 reading keyboard...");
-    for (int i = 0; i < 200; i++) { plat_key(); busy_wait_us_32(1000); }
-    step("  ok");
+    for (int i = 0; i < 100; i++) { plat_key(); busy_wait_us_32(1000); }
     step("6 printf with decimals...");
     gfx_textf(3, drow++, C_FG, C_BG, "%.2f %.4f", 3.14159, 0.5f);
-    step("  ok");
     step("7 flash read...");
     int32_t d; double e; uint32_t sd;
     gfx_textf(3, drow++, C_FG, C_BG, "autosave %s", slot_info(0, &d, &e, &sd) ? "found" : "empty");
-    step("  ok");
-    step("8 building a test world...");
-    NewGameOpts o = { 1, 100000, 24, 10, 24 };
-    world_new(&o);
-    step("  ok");
-    step("9 simulating 7 hours...");
-    for (int i = 0; i < 7; i++) sim_tick();
-    step("  ok");
-    step("ALL OK. Press keys (codes below):");
-    int n = 0;
-    for (;;) {
-        int k = plat_key();
-        if (k >= 0) {
-            gfx_rows(22, 3, C_BG);
-            gfx_textf(1, 22, C_UP, -1, "key 0x%02X %c   count %d", k, k >= 32 && k < 127 ? k : ' ', ++n);
-            gfx_textf(1, 23, C_DIM, -1, "battery %d%%", plat_battery());
-            gfx_flush(0);
-        }
-        led((plat_ms() / 500) & 1);
-        busy_wait_us_32(2000);
+    if (full) {
+        step("8 building a test world...");
+        NewGameOpts o = { 1, 100000, 24, 10, 24 };
+        world_new(&o);
+        step("9 simulating 7 hours...");
+        for (int i = 0; i < 7; i++) sim_tick();
     }
+    step("checks OK");
 }
-#else
-/* If anything crashes, paint a report instead of leaving a dead screen. */
-static volatile const char *boot_stage = "start";
 
+/* If anything crashes, paint a report instead of leaving a dead screen. */
 void __attribute__((used)) fault_report(uint32_t *sp, uint32_t kind) {
     gfx_clear(C_DNBG);
-    gfx_text(1, 1, kind ? "PicoMarket PANIC" : "PicoMarket CRASHED (hard fault)", C_FG, -1);
+    gfx_text(1, 1, "PicoMarket CRASHED (hard fault)", C_FG, -1);
     gfx_textf(1, 3, C_HI, -1, "stage: %s", (const char *)boot_stage);
     if (sp) {
         gfx_textf(1, 4, C_FG, -1, "pc %08lx  lr %08lx", (unsigned long)sp[6], (unsigned long)sp[5]);
@@ -307,7 +294,7 @@ void __attribute__((used)) fault_report(uint32_t *sp, uint32_t kind) {
     win_next = -1;
     gpio_put(LCD_CS, 1);
     gfx_flush(1);
-    for (;;) { led(1); busy_wait_us_32(80000); led(0); busy_wait_us_32(80000); }
+    for (;;) tight_loop_contents();
 }
 
 void __attribute__((naked)) isr_hardfault(void) {
@@ -323,36 +310,35 @@ void __attribute__((naked)) isr_hardfault(void) {
         "b fault_report\n");
 }
 
-static void stage(const char *s, int row) {
-    boot_stage = s;
-    gfx_text(1, row, s, C_FG, -1);
-    gfx_flush(0);
-}
-
 int main(void) {
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
     }
-    /* same order as the hardware check, which is known to work */
-    lcd_init();
-    gfx_clear(C_BG);
-    /* boot counter survives a reset but not a power cycle: shows reboot loops */
-    if (watchdog_hw->scratch[1] != 0x504D4B54u) { watchdog_hw->scratch[1] = 0x504D4B54u; watchdog_hw->scratch[0] = 0; }
-    uint32_t boots = ++watchdog_hw->scratch[0];
-    gfx_text(1, 1, "PicoMarket starting", C_HI, -1);
-    gfx_textf(1, 2, C_DIM, -1, "boot #%lu  build 6", (unsigned long)boots);
-    gfx_flush(1);
-    for (int i = 1; i <= 5; i++) {               /* proves the CPU keeps running */
-        gfx_textf(30, 2, C_UP, C_BG, "alive %d", i);
-        gfx_flush(0);
-        busy_wait_us_32(150000);
+#ifdef PICOMARKET_DIAG
+    hw_check(1);
+    step("Press keys:");
+    int n = 0;
+    for (;;) {
+        int k = plat_key();
+        if (k >= 0) {
+            gfx_rows(22, 3, C_BG);
+            gfx_textf(1, 22, C_UP, -1, "key 0x%02X %c   count %d", k, k >= 32 && k < 127 ? k : ' ', ++n);
+            gfx_textf(1, 23, C_DIM, -1, "battery %d%%", plat_battery());
+            gfx_flush(0);
+        }
+        busy_wait_us_32(2000);
     }
-    stage("keyboard", 3);
-    kbd_init();
-    stage("save slots", 4);
+#else
+    hw_check(0);
+    step("ui init...");
     ui_init();
-    stage("first frame", 5);
+    step("first frame...");
     boot_stage = "running";
-    for (;;) ui_frame();
-}
+    uint32_t hb = 0; int on = 0;
+    for (;;) {
+        ui_frame();
+        uint32_t now = plat_ms();
+        if (now - hb > 1000 && U.screen == SCR_MENU) { hb = now; on = !on; }
+    }
 #endif
+}
