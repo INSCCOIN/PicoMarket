@@ -15,7 +15,11 @@
 #include "hardware/structs/watchdog.h"
 #include "../../src/ui.h"
 
-/* ---------------- LCD ---------------- */
+/* ---------------- LCD ----------------
+ * Same driver as CalcIDE (platform/picocalc/lcd.c), which works on this panel:
+ *  1. chip-select stays LOW across a whole transaction (command + params,
+ *     window registers + the pixels that follow);
+ *  2. pixels go out with blocking SPI, RGB565, at a quarter of clk_peri. */
 #define LCD_SPI   spi1
 #define LCD_SCK   10
 #define LCD_MOSI  11
@@ -23,81 +27,85 @@
 #define LCD_CS    13
 #define LCD_DC    14
 #define LCD_RST   15
-#ifndef LCD_SPI_HZ
-#define LCD_SPI_HZ 15000000   /* ClockworkPi's example ends up near 22 MHz */
-#endif
 
-static void lcd_cmd(uint8_t c) {
-    gpio_put(LCD_DC, 0); gpio_put(LCD_CS, 0);
-    spi_write_blocking(LCD_SPI, &c, 1);
-    gpio_put(LCD_CS, 1);
+static inline void cs_lo(void) { gpio_put(LCD_CS, 0); }
+static inline void cs_hi(void) { gpio_put(LCD_CS, 1); }
+static void wr_cmd(uint8_t c) { gpio_put(LCD_DC, 0); spi_write_blocking(LCD_SPI, &c, 1); }
+static void wr_dat(const uint8_t *d, size_t n) { if (!n) return; gpio_put(LCD_DC, 1); spi_write_blocking(LCD_SPI, d, n); }
+static void reg(uint8_t c, const uint8_t *d, size_t n) { wr_cmd(c); wr_dat(d, n); }
+#define REG(c, ...) do { static const uint8_t _d[] = { __VA_ARGS__ }; reg((c), _d, sizeof _d); } while (0)
+
+static uint32_t lcd_hz(void) {
+    uint32_t hz = clock_get_hz(clk_peri) / 4u;
+    return hz > 62500000u ? 62500000u : hz;
 }
-static inline void lcd_data(const uint8_t *d, size_t n) {
-    gpio_put(LCD_DC, 1); gpio_put(LCD_CS, 0);
-    spi_write_blocking(LCD_SPI, d, n);
-    gpio_put(LCD_CS, 1);
+
+static void lcd_window(int x, int y, int w, int h) {
+    uint8_t b[4];
+    int x1 = x + w - 1, y1 = y + h - 1;
+    cs_lo();
+    b[0] = x >> 8; b[1] = x; b[2] = x1 >> 8; b[3] = x1; reg(0x2A, b, 4);
+    b[0] = y >> 8; b[1] = y; b[2] = y1 >> 8; b[3] = y1; reg(0x2B, b, 4);
+    wr_cmd(0x2C);
 }
-/* command + parameters in one chip-select, as ClockworkPi's driver does */
-static void lcd_cmdv(uint8_t c, const uint8_t *d, size_t n) {
-    gpio_put(LCD_CS, 0);
-    gpio_put(LCD_DC, 0);
-    spi_write_blocking(LCD_SPI, &c, 1);
+
+static void lcd_blit(const uint16_t *px, int count) {
     gpio_put(LCD_DC, 1);
-    if (n) spi_write_blocking(LCD_SPI, d, n);
-    gpio_put(LCD_CS, 1);
+    spi_set_format(LCD_SPI, 16, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+    spi_write16_blocking(LCD_SPI, px, (size_t)count);
+    spi_set_format(LCD_SPI, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+    cs_hi();
 }
 
 static void lcd_init(void) {
-    spi_init(LCD_SPI, LCD_SPI_HZ);
+    spi_init(LCD_SPI, lcd_hz());
+    spi_set_format(LCD_SPI, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
     gpio_set_function(LCD_SCK, GPIO_FUNC_SPI);
     gpio_set_function(LCD_MOSI, GPIO_FUNC_SPI);
     gpio_set_function(LCD_MISO, GPIO_FUNC_SPI);
-    gpio_set_input_hysteresis_enabled(LCD_MISO, true);
-    gpio_init(LCD_CS); gpio_set_dir(LCD_CS, GPIO_OUT); gpio_put(LCD_CS, 1);
-    gpio_init(LCD_DC); gpio_set_dir(LCD_DC, GPIO_OUT);
+    gpio_init(LCD_CS);  gpio_set_dir(LCD_CS, GPIO_OUT);
+    gpio_init(LCD_DC);  gpio_set_dir(LCD_DC, GPIO_OUT);
     gpio_init(LCD_RST); gpio_set_dir(LCD_RST, GPIO_OUT);
+    cs_hi();
+    gpio_put(LCD_DC, 0);
     gpio_put(LCD_RST, 1); sleep_ms(10);
     gpio_put(LCD_RST, 0); sleep_ms(10);
-    gpio_put(LCD_RST, 1); sleep_ms(200);
+    gpio_put(LCD_RST, 1); sleep_ms(150);
 
-    static const uint8_t pgamma[] = { 0x00,0x03,0x09,0x08,0x16,0x0A,0x3F,0x78,0x4C,0x09,0x0A,0x08,0x16,0x1A,0x0F };
-    static const uint8_t ngamma[] = { 0x00,0x16,0x19,0x03,0x0F,0x05,0x32,0x45,0x46,0x04,0x0E,0x0D,0x35,0x37,0x0F };
-    lcd_cmdv(0xE0, pgamma, sizeof pgamma);
-    lcd_cmdv(0xE1, ngamma, sizeof ngamma);
-    lcd_cmdv(0xC0, (const uint8_t[]){ 0x17, 0x15 }, 2);        /* power control 1 */
-    lcd_cmdv(0xC1, (const uint8_t[]){ 0x41 }, 1);              /* power control 2 */
-    lcd_cmdv(0xC5, (const uint8_t[]){ 0x00, 0x12, 0x80 }, 3);  /* VCOM */
-    lcd_cmdv(0x36, (const uint8_t[]){ 0x48 }, 1);              /* MADCTL: MX | BGR */
-    lcd_cmdv(0x3A, (const uint8_t[]){ 0x66 }, 1);              /* 18-bit pixels over SPI */
-    lcd_cmdv(0xB0, (const uint8_t[]){ 0x00 }, 1);
-    lcd_cmdv(0xB1, (const uint8_t[]){ 0xA0 }, 1);
-    lcd_cmd(0x21);                                              /* inversion on (panel is inverted) */
-    lcd_cmdv(0xB4, (const uint8_t[]){ 0x02 }, 1);
-    lcd_cmdv(0xB6, (const uint8_t[]){ 0x02, 0x02, 0x3B }, 3);
-    lcd_cmdv(0xB7, (const uint8_t[]){ 0xC6 }, 1);
-    lcd_cmdv(0xE9, (const uint8_t[]){ 0x00 }, 1);
-    lcd_cmdv(0xF7, (const uint8_t[]){ 0xA9, 0x51, 0x2C, 0x82 }, 4);
-    lcd_cmd(0x11); sleep_ms(120);                               /* sleep out */
-    lcd_cmd(0x29); sleep_ms(20);                                /* display on */
+    cs_lo();
+    REG(0xE0, 0x00,0x03,0x09,0x08,0x16,0x0A,0x3F,0x78,0x4C,0x09,0x0A,0x08,0x16,0x1A,0x0F);
+    REG(0xE1, 0x00,0x16,0x19,0x03,0x0F,0x05,0x32,0x45,0x46,0x04,0x0E,0x0D,0x35,0x37,0x0F);
+    REG(0xC0, 0x17, 0x15);
+    REG(0xC1, 0x41);
+    REG(0xC5, 0x00, 0x12, 0x80);
+    REG(0x36, 0x48);                   /* MADCTL */
+    REG(0x3A, 0x55);                   /* RGB565 */
+    REG(0xB0, 0x00);
+    REG(0xB1, 0xA0);
+    wr_cmd(0x21);                      /* inversion on */
+    REG(0xB4, 0x02);
+    REG(0xB6, 0x02, 0x02, 0x3B);
+    REG(0xB7, 0xC6);
+    REG(0xE9, 0x00);
+    REG(0xF7, 0xA9, 0x51, 0x2C, 0x82);
+    wr_cmd(0x11);                      /* sleep out */
+    cs_hi();
+    sleep_ms(120);
+    cs_lo();
+    wr_cmd(0x29);                      /* display on */
+    cs_hi();
+    sleep_ms(20);
 }
 
 static uint8_t pal_rgb[16][3];
-static uint8_t line_buf[SCR_W * 3];
+static uint16_t pal565[16];
+static uint16_t line_buf[SCR_W];
 
-/* Each row is its own short transfer: set a one-row window, write 960 bytes,
- * release chip-select. Long streamed windows were dropping rows on some panels. */
 void plat_lcd_row(int y, const uint8_t *row4) {
-    uint8_t *p = line_buf;
-    for (int i = 0; i < SCR_W / 2; i++) {
-        const uint8_t *a = pal_rgb[row4[i] >> 4], *b = pal_rgb[row4[i] & 15];
-        *p++ = a[0]; *p++ = a[1]; *p++ = a[2];
-        *p++ = b[0]; *p++ = b[1]; *p++ = b[2];
-    }
-    uint8_t ca[4] = { 0, 0, (SCR_W - 1) >> 8, (SCR_W - 1) & 0xFF };
-    uint8_t ra[4] = { y >> 8, y & 0xFF, y >> 8, y & 0xFF };
-    lcd_cmdv(0x2A, ca, 4);
-    lcd_cmdv(0x2B, ra, 4);
-    lcd_cmdv(0x2C, line_buf, sizeof line_buf);
+    uint16_t *p = line_buf;
+    for (int i = 0; i < SCR_W / 2; i++) { *p++ = pal565[row4[i] >> 4]; *p++ = pal565[row4[i] & 15]; }
+    lcd_window(0, y, SCR_W, 1);
+    lcd_blit(line_buf, SCR_W);
 }
 
 void plat_lcd_done(void) { gpio_put(LCD_CS, 1); }
@@ -298,6 +306,7 @@ void __attribute__((naked)) isr_hardfault(void) {
 int main(void) {
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
+        pal565[i] = (uint16_t)(((pal_rgb[i][0] & 0xF8) << 8) | ((pal_rgb[i][1] & 0xFC) << 3) | (pal_rgb[i][2] >> 3));
     }
 #ifdef PICOMARKET_DIAG
     hw_check(1);
