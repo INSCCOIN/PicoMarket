@@ -333,6 +333,7 @@ static int asset_arg(int i) {
 
 static void trade_cmd(int side) {
     /* side TICK qty|$amt|all [@ price] [gtc] [stop P] [trail N] [twap N] [sl P] [tp P] */
+    if (ntok > 1 && find_asset(tok[1]) < 0 && drv_command(side, tok[1], ntok > 2 ? tok[2] : NULL)) return;
     int ai = asset_arg(1);
     if (ai < 0) return;
     const Asset *a = &G.a[ai];
@@ -783,8 +784,10 @@ void run_command(const char *line_in) {
                 cancel_matching(0, i);
                 if (execute(0, i, p > 0 ? SIDE_SELL : SIDE_COVER, fabsf(p), 0, &avg) > 0) n++;
             }
+            for (int i = 0; i < NUM_DRV; i++) if (G.d[i].qty) { char m[64]; if (drv_trade(i, -G.d[i].qty, m, sizeof m)) n++; }
             ui_msg(C_UP, "Closed %d positions", n);
         } else {
+            if (ntok > 1 && find_asset(tok[1]) < 0 && drv_close_cmd(tok[1])) return;
             int ai = asset_arg(1); if (ai < 0) return;
             float p = G.acc[0].pos[ai], avg;
             if (!p) { ui_msg(C_DN, "No position in %s", G.a[ai].tk); return; }
@@ -880,6 +883,12 @@ void run_command(const char *line_in) {
         }
         else ui_msg(C_DN, "speed x1.5, speed 3s or speed max");
     }
+    else if (eq(c, "heat") || eq(c, "heatmap")) U.screen = SCR_HEAT;
+    else if (eq(c, "fut") || eq(c, "futures") || eq(c, "fx")) {
+        if (!CFG.f_futures) ui_msg(C_DN, "Futures & currencies are off in Settings");
+        else U.screen = SCR_DERIV;
+    }
+    else if (eq(c, "review")) { U.screen = SCR_PORT; U.port_an = 2; }
     else if (eq(c, "step")) {
         /* step 6 | step 6h | step 2d | step 1w   (trading hours; a day is 7, a week 5 days) */
         const char *t = ntok > 1 ? tok[1] : "1";

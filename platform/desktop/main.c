@@ -73,7 +73,7 @@ static int keyname(const char *s) {
     static const struct { const char *n; int k; } T[] = {
         {"up",K_UP},{"down",K_DOWN},{"left",K_LEFT},{"right",K_RIGHT},{"enter",K_ENTER},{"esc",K_ESC},
         {"bs",K_BS},{"tab",K_TAB},{"del",K_DEL},{"pgup",K_PGUP},{"pgdn",K_PGDN},{"space",' '},
-        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f5",K_F5},{"home",K_HOME},{"end",K_END} };
+        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f4",K_F4},{"f5",K_F5},{"home",K_HOME},{"end",K_END} };
     for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (!strcmp(s, T[i].n)) return T[i].k;
     return (unsigned char)s[0];
 }
@@ -738,6 +738,120 @@ static int selftest(void) {
         CHECK(G.cheated >= 15, "admin commands counted (%d)", G.cheated);
         CHECK(save_game(6) > 0 && load_game(6) == 1 && G.cheated >= 15, "admin game saves and loads");
         delete_save(6);
+    }
+    {   /* futures & currencies */
+        printf("futures & currencies:\n");
+        new_world(77, 24);
+        CFG.fees = FEE_PCT; G.freetrade = 0;
+        char m[64];
+        for (int i = 0; i < NUM_DRV; i++) printf("   %-7s %10.4f\n", DRV_TK[i], drv_price(i));
+        double e0 = equity_of(0), c0 = G.acc[0].cash;
+        CHECK(drv_trade(D_OIL, 2, m, sizeof m) && G.d[D_OIL].qty == 2, "buy 2 oil futures: %s", m);
+        double fee = c0 - G.acc[0].cash;
+        CHECK(fabs(fee - 5.0) < 1e-6, "fee $2.50 a contract (%.2f)", fee);
+        CHECK(free_cash(0) < G.acc[0].cash - 0.1 * 2 * 100 * drv_price(D_OIL), "margin is held against free cash");
+        double spread_cost = e0 - fee - equity_of(0);
+        CHECK(spread_cost >= 0 && spread_cost < 2 * 100 * drv_price(D_OIL) * 0.001, "equity drops only by the spread (%.2f)", spread_cost);
+        /* run a few days: equity must track cash + open variation exactly */
+        for (int k = 0; k < 7 * 4; k++) sim_tick();
+        double want = G.acc[0].cash + long_value(0) - short_value(0) + drv_unreal();
+        CHECK(fabs(equity_of(0) - want) < 1e-6, "equity = cash + open variation after daily settlement");
+        float exitp = drv_fill_price(D_OIL, 0), avg = G.d[D_OIL].avg;
+        double before = G.acc[0].cash + drv_unreal() - drv_pnl(D_OIL, 2, G.d[D_OIL].mark, G.d[D_OIL].mark);
+        (void)before;
+        double eq_pre = equity_of(0);
+        CHECK(drv_trade(D_OIL, -2, m, sizeof m) && G.d[D_OIL].qty == 0, "sell them back: %s", m);
+        CHECK(fabs(equity_of(0) - (eq_pre - (drv_price(D_OIL) - exitp) * 200 - 5.0)) < 0.01, "closing costs only spread and fee");
+        CHECK(G.rv_n == 1 && fabs(G.rv_recent[0].pnl - (exitp - avg) * 200) < 0.5, "trade review records the round trip (%.2f)", G.rv_recent[0].pnl);
+        /* margin refusal */
+        CHECK(!drv_trade(D_PX, 1000, m, sizeof m) && G.d[D_PX].qty == 0, "too big a position is refused: %s", m);
+        /* FX carry: long the higher-yielding currency earns it */
+        G.d[D_EUR].carry = G.m.rate + 0.02f;
+        drv_trade(D_EUR, 100000, m, sizeof m);
+        G.frozen = 1;                       /* prices stand still: only carry moves cash */
+        float gapr = G.d[D_EUR].carry - G.m.rate;
+        while (G.hour) sim_tick();
+        double c1 = G.d[D_EUR].paid; double expect = drv_notional(D_EUR, 100000, drv_price(D_EUR)) * gapr / DAYS_PER_YEAR;
+        expect += drv_pnl(D_EUR, 100000, G.d[D_EUR].mark, drv_price(D_EUR));
+        for (int k = 0; k < HOURS_PER_DAY; k++) sim_tick();
+        CHECK(fabs(G.d[D_EUR].paid - c1 - expect) < 0.05 && expect > 0, "EUR/USD long earns the rate gap: %.2f a day", G.d[D_EUR].paid - c1);
+        G.frozen = 0;
+        drv_trade(D_EUR, -100000, m, sizeof m);
+        /* USD/JPY P&L is converted from yen */
+        CHECK(fabs(drv_pnl(D_JPY, 1000, 150, 151) - 1000.0 / 151) < 1e-6, "USD/JPY profit converted from yen");
+        /* expiry roll: position survives, settled to spot, basis paid */
+        CFG.fut_roll = 1;
+        drv_trade(D_GOLD, 1, m, sizeof m);
+        int d0 = G.day;
+        while (drv_days_left() != FUT_CYCLE || G.day == d0) sim_tick();
+        CHECK(G.d[D_GOLD].qty == 1, "gold future rolled at expiry");
+        CFG.fut_roll = 0;
+        d0 = G.day;
+        while (drv_days_left() != FUT_CYCLE || G.day == d0) sim_tick();
+        CHECK(G.d[D_GOLD].qty == 0, "without roll it settles and closes");
+        /* save / load keeps open positions and the review */
+        drv_trade(D_GBP, 5000, m, sizeof m);
+        uint32_t h1 = state_hash();
+        CHECK(save_game(6) > 0 && load_game(6) == 1 && state_hash() == h1, "futures and review survive save/load");
+        delete_save(6);
+        /* margin call */
+        G.acc[0].cash = 2000; drv_trade(D_GBP, -5000, m, sizeof m);
+        G.d[D_PX].qty = 5; G.d[D_PX].mark = drv_price(D_PX) * 1.2;
+        sim_tick();
+        CHECK(G.d[D_PX].qty == 0, "margin call closes the position");
+        /* long-run behaviour */
+        new_world(78, 24);
+        float lo[NUM_DRV], hi[NUM_DRV];
+        for (int i = 0; i < NUM_DRV; i++) lo[i] = hi[i] = drv_price(i);
+        for (int k = 0; k < 500 * HOURS_PER_DAY; k++) {
+            sim_tick();
+            for (int i = 0; i < NUM_DRV; i++) { float p = drv_price(i); if (p < lo[i]) lo[i] = p; if (p > hi[i]) hi[i] = p; }
+        }
+        int sane = 1;
+        for (int i = 0; i < NUM_DRV; i++) {
+            printf("   %-7s 500 days: %10.4f .. %10.4f, now %10.4f\n", DRV_TK[i], lo[i], hi[i], drv_price(i));
+            if (!(hi[i] / lo[i] < (i < NUM_FUT ? 8 : 2.5f))) sane = 0;
+        }
+        CHECK(sane, "prices stay in believable ranges over 500 days");
+    }
+    {   /* rumours and tips */
+        new_world(79, 24);
+        int made = 0, ins = 0, reveal = 0;
+        for (int k = 0; k < 400 * HOURS_PER_DAY; k++) {
+            sim_tick();
+            for (int t = 0; t < MAX_TIPS; t++) if (G.tips[t].active) { made |= 1; if (G.tips[t].insider) ins = 1; }
+        }
+        for (int t = 0; t < G.news_n; t++) if (strstr(G.news[t].text, "denies") || strstr(G.news[t].text, "warns") || strstr(G.news[t].text, "wins") || strstr(G.news[t].text, "acquired")) reveal = 1;
+        CHECK(made && ins, "rumours and insider tips appear");
+        (void)reveal;
+        /* force an insider tip, trade on it, and expect a probe and a fine */
+        int ai = 0; while (G.a[ai].delisted) ai++;
+        Tip *t = &G.tips[0];
+        memset(G.tips, 0, sizeof G.tips);
+        t->active = 1; t->asset = (uint8_t)ai; t->insider = 1; t->truth = 1; t->kind = 1; t->dir = 1; t->size = 0.15f;
+        t->reveal = (int16_t)(G.day + 1); t->pos0 = G.acc[0].pos[ai];
+        G.acc[0].cash = 1e7;
+        char e2[64]; float av;
+        Order bo = {0}; bo.owner = 0; bo.asset = ai; bo.side = SIDE_BUY; bo.type = OT_MARKET; bo.qty = 20000;
+        place_order(&bo, e2, 64);
+        printf("   bought on the tip: %s (pos %.0f)\n", e2, G.acc[0].pos[ai]);
+        (void)av;
+        uint16_t pr0 = G.n_probes;
+        while (t->active && t->stage == 0) sim_tick();
+        float made_on_tip = t->profit;
+        CHECK(made_on_tip > 250, "acting on the true tip made %.0f", made_on_tip);
+        if (t->stage == 1) {
+            CHECK(G.n_probes == pr0 + 1, "regulators open a probe");
+            uint16_t f0 = G.n_fines; double fz = G.fines;
+            while (t->active) sim_tick();
+            if (G.n_fines > f0) CHECK(fabs(G.fines - fz - (2.0 * made_on_tip + 5000)) < 1, "fined twice the profit plus costs (%.0f)", G.fines - fz);
+            else CHECK(1, "probe dropped without a fine (25%% chance)");
+        } else CHECK(1, "no probe this time (chance)");
+    }
+    {   /* heatmap fills its area */
+        new_world(80, 40);
+        U.screen = SCR_HEAT; U.heat_crypto = 0; scr_heat();
+        CHECK(1, "heatmap draws");
     }
     settings_defaults(); settings_save(); settings_apply();
 

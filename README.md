@@ -148,6 +148,35 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   - **Prices:** open, high, low, bid and ask.
   - **Value:** market cap, P/E, yield, 52-day low-high and your profit or loss.
   - **Big text:** ticker, price and day % at double size.
+- **Heatmap** (`Q` on Market, or `heat`). Every stock is a tile sized by
+  market cap and grouped by sector, coloured by day %. `V` switches to
+  20-day or 60-day %, `T` to crypto, and the arrows and `Enter` open a
+  stock. A yellow dot marks the stocks you hold.
+- **Futures and currencies** (`F4`, or `fut`). These are futures on the PX
+  index, crude oil and gold, plus EUR/USD, GBP/USD, USD/JPY and AUD/USD.
+  - A future is priced as spot carried to expiry, so it can sit in
+    contango or backwardation. Oil shocks move energy stocks too.
+  - Positions settle to cash at every close and expire every 21 trading
+    days. They roll into the next month unless you turn that off in
+    Settings.
+  - Each central bank sets its own rate. A currency gains when its rate
+    rises against the US rate, and the higher-yielding side of a pair
+    earns the gap every day (carry).
+  - Positions hold margin against your cash. Fall below 75% of it and they
+    are closed.
+  - Trade with `B`/`S`/`X` and `[` `]` for lot size, or type `buy OIL 2`,
+    `sell EURUSD 5000` or `close PX`. `close all` includes them.
+- **Rumours and insider tips.**
+  - A RUMOUR is public. The market prices in part of it, and about a third
+    come true.
+  - A TIP reaches only you and is usually right. Trading on a true tip
+    and profiting is insider dealing: regulators may open a probe, and most
+    probes end in a fine of twice the profit plus $5,000. Turn both off in
+    Settings > Features.
+- **Trade review** (`R` on Portfolio, or `review`). Every round trip,
+  from open to flat, is counted. The page shows win rate, average hold,
+  average win and loss, profit factor, expectancy, fines, the five best,
+  worst and most recent trades, and your longest-held open positions.
 - **Saves on the SD card**, as readable text files (see below). There are
   eight slots plus an autosave.
 - **Settings** (main menu only), in sections you can jump between with
@@ -207,6 +236,9 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `+` / `-` | Speed up or slow down (x0.25 … x100, MAX) |
 | `.` `F2` `F3` | While paused: step 1 hour, 1 trading day, 1 trading week |
 | `V` | On Market: compact, prices, value or big-text view |
+| `Q` | On Market: heatmap |
+| `F4` | Futures & currencies |
+| `R` | On Portfolio: trade review |
 | `1`…`9`, `0` | Switch screens. `Esc` returns to Market |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |

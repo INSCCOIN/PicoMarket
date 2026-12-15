@@ -31,7 +31,7 @@ typedef struct {
 
     /* features: 1 = on. Changes apply at once to the loaded game. */
     int f_options, f_crypto, f_short, f_advorders;
-    int f_ipo, f_bankrupt, f_takeover, f_news, f_earnings, f_leaders, f_splits, f_bonds, f_etfs;
+    int f_ipo, f_bankrupt, f_takeover, f_news, f_earnings, f_leaders, f_splits, f_bonds, f_etfs, f_tips, f_futures, fut_roll;
     /* rules */
     int fees, start_cash, volatility;
     int custom_cash;

@@ -48,7 +48,7 @@ static void range_days(const Asset *a, int d, float *lo, float *hi) {
     }
 }
 
-static int is_trade_key(int k, int *side) {
+int is_trade_key(int k, int *side) {
     switch (k) {
         case 'b': case 'B': *side = SIDE_BUY; return 1;
         case 's': case 'S': *side = SIDE_SELL; return 1;
@@ -249,6 +249,7 @@ int key_market(int k) {
         if (U.filter == F_ETFS && !CFG.f_etfs) U.filter++;
         U.msel = U.mscroll = 0; return 1;
     }
+    if (k == 'q' || k == 'Q') { U.screen = SCR_HEAT; return 1; }
     if (k == 'v' || k == 'V') {
         static const char *NM[4] = { "Compact", "Prices", "Value", "Big text" };
         CFG.mview = (CFG.mview + 1) % 4; U.mscroll = U.msel;
@@ -548,6 +549,7 @@ void scr_port(void) {
     fmt_money(b, me->fees); KV(27, 6, "Fees", b, C_DIM);
 #undef KV
     static int list[MAX_ASSETS + MAX_OPTS];
+    if (U.port_an == 2) { port_review(); return; }
     if (U.port_an) {
         port_analytics();
         gfx_text(0, 19, "Equity history", C_DIM, -1);
@@ -603,7 +605,8 @@ int key_port(int k) {
     static int list[MAX_ASSETS + MAX_OPTS];
     int n = my_positions(list);
     int side;
-    if (k == 'a' || k == 'A') { U.port_an = !U.port_an; return 1; }
+    if (k == 'a' || k == 'A') { U.port_an = U.port_an == 1 ? 0 : 1; return 1; }
+    if (k == 'r' || k == 'R') { U.port_an = U.port_an == 2 ? 0 : 2; return 1; }
     if (U.port_an) return 0;
     if (nav(k, &U.psel, n)) return 1;
     if (!n) return 0;
@@ -680,9 +683,25 @@ void scr_log(void) {
         if (U.lscroll > n - 1) U.lscroll = n > 0 ? n - 1 : 0;
         for (int r = 0; r < 20 && U.lscroll + r < n; r++) {
             const LogEntry *e = &G.mylog[(G.mylog_head - 1 - U.lscroll - r + MAX_MYLOG * 2) % MAX_MYLOG];
-            const Asset *a = &G.a[e->asset];
             int row = 4 + r;
             gfx_textf(0, row, C_DIM, -1, "D%-4d%02dh", e->day + 1, 10 + e->hour);
+            if (e->kind == 8 && e->asset < NUM_DRV) {      /* futures & currencies */
+                gfx_text(9, row, SIDE_S[e->side], e->side == SIDE_BUY || e->side == SIDE_COVER ? C_UP : C_DN, -1);
+                gfx_text(15, row, DRV_TK[e->asset], C_ORANGE, -1);
+                fmt_price(b2, e->price); fmt_money(b3, e->cash_after);
+                gfx_textf(22, row, C_FG, -1, "%7g %9s", e->qty, b2);
+                gfx_textf(40, row, C_DIM, -1, "%13s", b3);
+                continue;
+            }
+            const Asset *a = &G.a[e->asset];
+            if (e->kind == 9) {                             /* insider trading fine */
+                fmt_money(b2, e->price); fmt_money(b3, e->cash_after);
+                gfx_text(9, row, "FINE", C_DN, -1);
+                gfx_text(15, row, a->tk, asset_color(a), -1);
+                gfx_textf(20, row, C_DN, -1, "%19s", b2);
+                gfx_textf(40, row, C_DIM, -1, "%13s", b3);
+                continue;
+            }
             if (e->kind == 1) gfx_text(9, row, "DIV", C_HI, -1);
             else if (e->kind == 4) gfx_text(9, row, e->price > 0 ? "BUYOUT" : "BUST", e->price > 0 ? C_UP : C_DN, -1);
             else if (e->kind >= 5) gfx_text(9, row, e->kind == 5 ? (e->side == SIDE_BUY ? "+CALL" : "+PUT") :
@@ -1249,6 +1268,23 @@ static const char *HELP[][18] = {
     "coin unlocks, halvings, burns and expiries.",
     "Settings: reinvest, chart colours, explain news,",
     "ETFs, CPU speed & boost, font, market view." },
+    { "HEATMAP, FUTURES & FX, TIPS, REVIEW",
+    "Q on Market: heatmap. Tiles sized by market cap,",
+    "grouped by sector, coloured by day %. V: 20/60",
+    "day, T: crypto, arrows move, Enter opens it.",
+    "F4: futures on PX, OIL, GOLD and four currency",
+    "pairs. B/S buy/sell a lot, [ ] lot size, X close.",
+    "Or type: buy OIL 2 | sell EURUSD 5000 | close PX",
+    "Futures settle to cash each close, expire every",
+    "21 days and roll on (Settings). Currencies pay",
+    "or charge the rate gap daily (carry). Margin is",
+    "held against your cash; too little = closed.",
+    "RUMOUR: public, priced in part, often false.",
+    "TIP (only you): usually true. Trading on it is",
+    "insider dealing: regulators may probe and fine",
+    "you twice the profit plus costs.",
+    "Portfolio, R: trade review - win rate, average",
+    "hold, best, worst and recent round trips." },
     { "ADMIN COMMANDS 1/3  (type : then the command)",
     "Every admin command is logged in News and",
     "the game is marked as using them.",

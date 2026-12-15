@@ -398,6 +398,8 @@ void world_new(const NewGameOpts *o) {
     for (int i = 0; i < G.nassets; i++) G.a[i].split_factor = 1;
     split_check();
     make_etfs();
+    drv_init();
+    review_reset();
 
     add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
 }

@@ -189,6 +189,20 @@ static void apply_fund_news(Asset *a, float frac_rev, float d_growth, float d_ma
     a->news_sig = lg;
 }
 
+/* news from outside this file: real news changes the company, the rest is just mood */
+void news_gap(int ai, float lg, int real) {
+    Asset *a = &G.a[ai];
+    if (a->delisted || a->stable) return;
+    if (real && !a->crypto) {
+        float old = a->fair;
+        a->revenue *= expf(lg);
+        recompute_fair(a);
+        (void)old;
+        gap(a, lg);
+    } else gap(a, lg);
+    a->last_news = (int16_t)G.day; a->news_sig = lg;
+}
+
 /* ---------- company & crypto news ---------- */
 static void company_news(void) {
     int i = rnd_int(G.nstocks);
@@ -587,6 +601,8 @@ static void end_of_day(void) {
     if (expired) snprintf(EV.msg, sizeof EV.msg, "%d day order%s expired at the close", expired, expired > 1 ? "s" : "");
 
     if (!G.frozen) { macro_daily(); rates_daily(); crypto_daily(); brokers_daily(); }
+    drv_day();
+    tips_day();
     journal_day();
     G.acc[0].eq_prev = equity_of(0);       /* "today" starts again for the player */
 
@@ -725,6 +741,7 @@ static void price_step(void) {
         a->h = garch(a->h, zi, 0.05f, 0.91f, 0.04f);
         float lr = a->beta * (a->crypto ? cshock : mshock) + hsd * z + pull + skew + 0.4f * a->mom;
         if (!a->crypto && a->sector < NUM_STOCK_SECTORS) lr += ssd * sqrtf(G.m.hm) * zs[a->sector];
+        if (a->sector == SEC_ENERGY) lr += 0.3f * drv_oil_ret;   /* energy follows crude */
         a->mom = 0.97f * a->mom + 0.03f * (lr - pull);
         a->mid *= expf(lr);
         if (a->mid < 1e-7f) a->mid = 1e-7f;
@@ -775,6 +792,7 @@ void sim_tick(void) {
         if (G.hour >= HOURS_PER_DAY) { G.hour = 0; end_of_day(); }
         return;
     }
+    drv_tick();
     price_step();
     float p = rnd_f();
     if (!CFG.f_news) { }
@@ -787,6 +805,7 @@ void sim_tick(void) {
     check_alerts();
     etf_update();
     for (int w = 0; w <= G.nbrokers; w++) if (G.acc[w].active) margin_check(w);
+    drv_margin_check();
     G.hour++;
     if (G.hour >= HOURS_PER_DAY) { G.hour = 0; end_of_day(); }
 }
@@ -813,7 +832,8 @@ static void delist(int ai, float px) {
         c->cash += q * px;
         c->realized += pnl;
         c->pos[ai] = 0; c->avg[ai] = 0;
-        if (w == OWNER_PLAYER) log_player(ai, q > 0 ? SIDE_SELL : SIDE_COVER, 4, (float)q, px, pnl);
+        if (w == OWNER_PLAYER) { log_player(ai, q > 0 ? SIDE_SELL : SIDE_COVER, 4, (float)q, px, pnl);
+                                 review_fill(ai, a->tk, q, 0, pnl, fabs(q) * c->avg[ai]); }
         if (c->whale_target == ai) { c->whale_target = -1; c->whale_days = 10; }
     }
     opt_settle_asset(ai, px);

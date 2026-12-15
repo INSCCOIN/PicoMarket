@@ -219,6 +219,46 @@ typedef struct {
     int16_t c_left;
 } Macro;
 
+/* ---- futures & currencies (deriv.c) ---- */
+enum { D_PX, D_OIL, D_GOLD, D_EUR, D_GBP, D_JPY, D_AUD, NUM_DRV };
+#define NUM_FUT   3              /* PX index, oil and gold futures; the rest are currency pairs */
+#define DRV_HIST  60             /* daily closes kept per contract */
+#define FUT_CYCLE 21             /* a contract month: expires at the close of day 20, 41, ... */
+typedef struct {
+    float spot;      /* underlying: PX level, $ a barrel, $ an ounce, or the exchange rate */
+    float fair;      /* long-run level the spot drifts toward */
+    float carry;     /* futures: yield of holding the underlying (dividends, convenience); FX: foreign policy rate */
+    float diff;      /* FX: foreign-minus-US rate gap last hour, so the rate reacts when it moves */
+    float prev, open, hi, lo;    /* contract price: last close and today's range */
+    float base;      /* reference level of the history below */
+    int16_t h[DRV_HIST];         /* daily closes as log(price / base) * 4096 */
+    double qty;      /* player: contracts (futures) or base-currency units (FX); < 0 short */
+    double mark;     /* price the position was last settled at (daily variation margin) */
+    float avg;       /* average entry price */
+    float paid;      /* carry, variation and fees since opening, for the screen */
+} Drv;
+
+/* ---- trade review (review.c): a round trip is open to flat ---- */
+#define REV_SLOTS (MAX_ASSETS + NUM_DRV)
+#define REV_TOP   5
+typedef struct {
+    char tk[8];
+    int32_t t_open, t_close;     /* game hours: day * HOURS_PER_DAY + hour */
+    float pnl, pct;
+    int8_t side;                 /* 1 long, -1 short */
+} RevTrade;
+
+/* ---- rumours and insider tips (tips.c) ---- */
+#define MAX_TIPS 6
+typedef struct {
+    uint8_t active, asset, kind, insider, truth, stage;   /* stage 0 waiting, 1 under investigation */
+    int8_t dir;
+    int16_t reveal;              /* day the truth comes out, or the probe's decision day */
+    float size;                  /* fractional price effect if true */
+    double pos0;                 /* your position when the tip arrived */
+    float profit;                /* what acting on it made you */
+} Tip;
+
 typedef struct {
     uint32_t magic, version, size;
     uint32_t seed;
@@ -260,6 +300,19 @@ typedef struct {
 
     double   start_cash;
     double   peak_eq;
+
+    Drv      d[NUM_DRV];
+    int16_t  d_hist_n, d_hist_pos;
+
+    int32_t  rv_open[REV_SLOTS];  /* when each open round trip began, -1 = flat */
+    float    rv_pnl[REV_SLOTS], rv_cost[REV_SLOTS];
+    uint32_t rv_n, rv_wins;
+    double   rv_won, rv_lost, rv_hours;
+    RevTrade rv_best[REV_TOP], rv_worst[REV_TOP], rv_recent[REV_TOP];
+
+    Tip      tips[MAX_TIPS];
+    double   fines;
+    uint16_t n_probes, n_fines;
     uint32_t checksum;
 } Game;
 
@@ -286,6 +339,33 @@ float    rnd_range(float a, float b);
 int      rnd_int(int n);              /* [0,n) */
 float    rnd_gauss(void);
 uint32_t hash32(uint32_t x);
+
+/* ---- deriv.c ---- */
+extern float drv_oil_ret;            /* oil's log return this hour: energy stocks follow it */
+extern const char *const DRV_TK[NUM_DRV];
+void   drv_init(void);
+void   drv_tick(void);               /* hourly, before prices move */
+void   drv_day(void);                /* at the close: settle, pay carry, expire, history */
+float  drv_price(int i);             /* contract price (futures) or the rate (FX) */
+float  drv_fill_price(int i, int buy);
+int    drv_days_left(void);          /* trading days to the futures expiry, 1..FUT_CYCLE */
+double drv_pnl(int i, double q, double from, double to);   /* in dollars */
+double drv_notional(int i, double q, float px);
+double drv_margin(void);             /* initial margin held for all positions */
+double drv_unreal(void);             /* open variation since the last settlement */
+double drv_step(int i);              /* one lot: 1 contract, or 1,000 units of currency */
+float  drv_us_rate(int i, int base);  /* FX: policy rate of a pair's base (1) or quote (0) currency */
+int    drv_trade(int i, double q, char *msg, int msglen);   /* q < 0 sells; 1 on a fill */
+void   drv_margin_check(void);
+int    find_drv(const char *tk);
+
+/* ---- review.c ---- */
+void review_reset(void);
+void review_fill(int slot, const char *tk, double old, double nw, float pnl, double expo);
+
+/* ---- tips.c ---- */
+void tips_day(void);                 /* at the close: new rumours, reveals, probes */
+void news_gap(int ai, float lg, int real);   /* move a stock on news; real = its fundamentals change too (sim.c) */
 
 /* ---- world.c ---- */
 typedef struct { uint32_t seed; double cash; int nstocks, ncoins, nbrokers; } NewGameOpts;

@@ -49,6 +49,10 @@ static const Fld F_GAME[] = {
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
     F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16), F(Game, drip_acc, T_F32),
+    F(Game, d_hist_n, T_I16), F(Game, d_hist_pos, T_I16),
+    F(Game, rv_open, T_I32), F(Game, rv_pnl, T_F32), F(Game, rv_cost, T_F32), F(Game, rv_n, T_U32), F(Game, rv_wins, T_U32),
+    F(Game, rv_won, T_F64), F(Game, rv_lost, T_F64), F(Game, rv_hours, T_F64),
+    F(Game, fines, T_F64), F(Game, n_probes, T_U16), F(Game, n_fines, T_U16),
     END
 };
 
@@ -125,6 +129,25 @@ static const Fld F_ALERT[] = {
     END
 };
 
+static const Fld F_DRV[] = {
+    F(Drv, spot, T_F32), F(Drv, fair, T_F32), F(Drv, carry, T_F32), F(Drv, diff, T_F32),
+    F(Drv, prev, T_F32), F(Drv, open, T_F32), F(Drv, hi, T_F32), F(Drv, lo, T_F32), F(Drv, base, T_F32),
+    F(Drv, h, T_I16), F(Drv, qty, T_F64), F(Drv, mark, T_F64), F(Drv, avg, T_F32), F(Drv, paid, T_F32),
+    END
+};
+
+static const Fld F_REV[] = {
+    F(RevTrade, tk, T_STR), F(RevTrade, t_open, T_I32), F(RevTrade, t_close, T_I32),
+    F(RevTrade, pnl, T_F32), F(RevTrade, pct, T_F32), F(RevTrade, side, T_I8),
+    END
+};
+
+static const Fld F_TIP[] = {
+    F(Tip, active, T_U8), F(Tip, asset, T_U8), F(Tip, kind, T_U8), F(Tip, insider, T_U8), F(Tip, truth, T_U8),
+    F(Tip, stage, T_U8), F(Tip, dir, T_I8), F(Tip, reveal, T_I16), F(Tip, size, T_F32), F(Tip, pos0, T_F64), F(Tip, profit, T_F32),
+    END
+};
+
 static const Fld F_OPT[] = {
     F(OptPos, active, T_U8), F(OptPos, asset, T_U8), F(OptPos, call, T_U8), F(OptPos, expiry, T_I16),
     F(OptPos, strike, T_F32), F(OptPos, qty, T_F32), F(OptPos, cost, T_F32),
@@ -144,6 +167,11 @@ static const Sect SECTS[] = {
     { "tape",  F_TAPE,  offsetof(Game, tape), sizeof(Tape), MAX_TAPE },
     { "alert", F_ALERT, offsetof(Game, alerts), sizeof(Alert), MAX_ALERTS },
     { "option", F_OPT,  offsetof(Game, opt), sizeof(OptPos), MAX_OPTS },
+    { "future", F_DRV,  offsetof(Game, d), sizeof(Drv), NUM_DRV },
+    { "best",   F_REV,  offsetof(Game, rv_best), sizeof(RevTrade), REV_TOP },
+    { "worst",  F_REV,  offsetof(Game, rv_worst), sizeof(RevTrade), REV_TOP },
+    { "recent", F_REV,  offsetof(Game, rv_recent), sizeof(RevTrade), REV_TOP },
+    { "tip",    F_TIP,  offsetof(Game, tips), sizeof(Tip), MAX_TIPS },
 };
 #define NSECTS (int)(sizeof SECTS / sizeof SECTS[0])
 
@@ -404,6 +432,12 @@ static void sanitize(void) {
         G.m.y2 = G.m.rate + 0.002f; G.m.y10 = G.m.rate + 0.007f; G.m.hy = 0.04f;
     }
     if (G.nbrokers > MAX_BROKERS) G.nbrokers = MAX_BROKERS;
+    if (!(G.d[D_OIL].spot > 0)) drv_init();          /* a save from before futures */
+    for (int i = 0; i < NUM_DRV; i++) if (!(G.d[i].base > 0)) G.d[i].base = drv_price(i);
+    if (G.d_hist_n < 0 || G.d_hist_n > DRV_HIST) G.d_hist_n = 0;
+    if (G.d_hist_pos < 0 || G.d_hist_pos >= DRV_HIST) G.d_hist_pos = 0;
+    for (int i = 0; i < REV_SLOTS; i++) if (G.rv_cost[i] == 0 && G.rv_pnl[i] == 0) G.rv_open[i] = -1;
+    for (int k = 0; k < MAX_TIPS; k++) if (G.tips[k].asset >= G.nassets) G.tips[k].active = 0;
     if (G.hour >= HOURS_PER_DAY) G.hour = 0;
     if (G.day < 0) G.day = 0;
 #define RING(n, head, max) do { if ((n) < 0 || (n) > (max)) (n) = 0; if ((head) < 0 || (head) >= (max)) (head) = 0; } while (0)

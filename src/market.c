@@ -68,9 +68,11 @@ double short_value(int who) {
     return v;
 }
 double equity_of(int who) {
-    return G.acc[who].cash + long_value(who) - short_value(who) + (who == OWNER_PLAYER ? opt_value() : 0);
+    return G.acc[who].cash + long_value(who) - short_value(who) + (who == OWNER_PLAYER ? opt_value() + drv_unreal() : 0);
 }
-double free_cash(int who) { return G.acc[who].cash - SHORT_LOCK * short_value(who); }
+double free_cash(int who) {
+    return G.acc[who].cash - SHORT_LOCK * short_value(who) - (who == OWNER_PLAYER ? drv_margin() - drv_unreal() : 0);
+}
 
 /* ---------- logs ---------- */
 static double last_fee;   /* player fees since the last log entry */
@@ -112,7 +114,9 @@ static float settle_acct(int who, int ai, float dq, float price) {
         c->realized += pnl;
         if (fabs(dq) > fabs(old) + 1e-9f) c->avg[ai] = price;
     }
-    if (fabs(nw) < 1e-7f) { nw = 0; c->avg[ai] = 0; }
+    if (fabs(nw) < 1e-7f) nw = 0;
+    if (who == OWNER_PLAYER) review_fill(ai, a->tk, old, nw, pnl, fmax(fabs(old), fabs(nw)) * (old ? c->avg[ai] : price));
+    if (nw == 0) c->avg[ai] = 0;
     /* short interest bookkeeping */
     double so = old < 0 ? -old : 0, sn = nw < 0 ? -nw : 0;
     a->short_int += sn - so;

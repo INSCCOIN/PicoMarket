@@ -124,7 +124,7 @@ void settings_defaults(void) {
     CFG.autopause = 1;
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
-    CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = 1;
+    CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = CFG.f_tips = CFG.f_futures = CFG.fut_roll = 1;
     CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.cpu_speed = 1; CFG.cpu_dynamic = 0; CFG.font = 0; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
@@ -259,6 +259,9 @@ static const Key KEYS[] = {
     B("leaderboard", "leaderboard: the AI brokers tab", f_leaders),
     B("bonds", 0, f_bonds),
     B("etfs", "etfs: index funds (whole market and each sector)", f_etfs),
+    B("tips", "tips: rumours, and private tips you are fined for using if you get caught", f_tips),
+    B("futures", "futures: PX, oil and gold futures and currency pairs (F4)", f_futures),
+    B("futures_roll", "futures_roll: at expiry, roll positions into the next month instead of closing them", fut_roll),
     B("splits", "splits: off = prices run free and show as 1.2K / 3.4M", f_splits),
     E("reinvest", "reinvest: dividends buy more of what paid them: off stocks bonds all", drip, DRIPK),
     E("fees", "fees: percent, none or flat (5 per trade)", fees, FEEK),
