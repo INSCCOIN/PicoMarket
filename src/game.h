@@ -259,6 +259,28 @@ typedef struct {
     float profit;                /* what acting on it made you */
 } Tip;
 
+/* ---- scenarios and challenges (scenario.c) ---- */
+enum { SK_NONE, SK_SCENARIO, SK_CHALLENGE };
+enum { GL_REACH, GL_END, GL_INDEX, GL_SHORT, GL_RANK, GL_WINRATE, NUM_GL };
+enum { SS_RUNNING, SS_WON, SS_LOST };
+enum { WHY_GOAL, WHY_TIME, WHY_FLOOR, WHY_INVEST };
+#define R_SHORT  1                       /* restrictions: what the goal forbids */
+#define R_CRYPTO 2
+#define R_OPTS   4
+#define R_FUT    8
+#define R_INVEST 16                      /* keep 75% of net worth invested (T-bills and the stablecoin don't count) */
+#define NUM_SCEN 5
+typedef struct {
+    uint8_t kind, id, goal, restr;       /* id: scenario 0..4 */
+    uint8_t state, seen, ranked, warned; /* ranked: no admin commands when it was decided; warned: under-invested at the last close */
+    int16_t start_day, days;             /* the goal is decided by start_day + days */
+    uint32_t code;                       /* challenge code */
+    float target, floor;                 /* goal level; lose if equity falls below floor x start (0 = none) */
+    float start_idx;                     /* index fund price at the start */
+    double start_eq, min_eq, short_pnl, final;   /* final: the measured result */
+    uint8_t why;                         /* how it was decided: WHY_* */
+} Scn;
+
 typedef struct {
     uint32_t magic, version, size;
     uint32_t seed;
@@ -315,6 +337,7 @@ typedef struct {
     double   tax_paid, tax_carry;            /* all tax paid; losses waiting to offset gains */
     double   tax_st_year, tax_lt_year, tax_year_paid;   /* this year's net gains, and tax paid */
     uint16_t n_probes, n_fines;
+    Scn      scn;
     uint32_t checksum;
 } Game;
 
@@ -366,6 +389,26 @@ void   tax_gain(int slot, int ai, double pnl);   /* a realized gain or loss; slo
 void   tax_income(int ai, double amt);           /* dividends and interest */
 double tax_due(void);                            /* this year's bill so far (pay once a year) */
 void   tax_year_end(void);
+
+/* ---- scenario.c ---- */
+extern const char *const SCEN_NAME[NUM_SCEN];
+extern const char *const SCEN_DESC[NUM_SCEN][4];
+void   scn_start(int id);                    /* a fixed scenario: builds its world */
+void   scn_challenge(uint32_t code);         /* a generated challenge: same code, same challenge */
+uint32_t scn_random_code(void);
+void   scn_day(void);                        /* after each close: check the goal */
+void   scn_short(double pnl);                /* realized profit on a short */
+const char *scn_forbids(int what);           /* R_*: reason the goal forbids it, or NULL */
+void   scn_title(char *b, int len);
+void   scn_goal_text(char *b, int len);
+int    scn_progress(char *b, int len);       /* -1 behind, 0 neutral, 1 on track */
+void   scn_restr_text(char *b, int len);
+int    scn_rank(void);                       /* player's place in the league by return */
+double scn_index_ret(void);
+double scn_invested(void);                   /* share of net worth invested, for R_INVEST */
+typedef struct { float best[NUM_SCEN]; uint16_t sdone[NUM_SCEN], stried[NUM_SCEN]; uint16_t cwon, cplayed; } Records;
+extern Records REC;
+void   records_load(void);
 
 /* ---- review.c ---- */
 void review_reset(void);

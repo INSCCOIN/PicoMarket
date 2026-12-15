@@ -6,7 +6,7 @@
 
 enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_NEWS, SCR_LOG, SCR_ORDERS,
        SCR_BROKERS, SCR_MACRO, SCR_SAVES, SCR_HELP, NUM_SCR,
-       SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS, SCR_HEAT, SCR_DERIV };
+       SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS, SCR_HEAT, SCR_DERIV, SCR_SCEN, SCR_GOAL };
 
 enum { F_ALL, F_STOCKS, F_CRYPTO, F_BONDS, F_ETFS, F_WATCH, NUM_F };
 enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, SORT_PRICE, NUM_SORT };
@@ -63,6 +63,9 @@ typedef struct {
     /* options chain */
     int op_exp, op_row, op_put, op_qty;
     int op_typed;
+    /* scenarios & challenges */
+    int scn_sel;
+    char scn_code[12];
 } UI;
 
 extern UI U;
@@ -108,6 +111,11 @@ int  drv_close_cmd(const char *tk);
 int  in_game_screen(void);
 void bar_at(int ai, int k, int n, float *o, float *h, float *l, float *c);
 int  bars_available(int ai);
+
+/* ui_scen.c */
+void scen_open(void);
+void scr_scen(void);     int key_scen(int k);
+void scr_goal(void);     int key_goal(int k);
 
 /* ui_trade.c */
 void ticket_open(int ai, int side);

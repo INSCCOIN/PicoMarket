@@ -1299,6 +1299,23 @@ static const char *HELP[][18] = {
     "you twice the profit plus costs.",
     "Portfolio, R: trade review - win rate, average",
     "hold, best, worst and recent round trips." },
+    { "SCENARIOS & CHALLENGES",
+    "Main menu > Scenarios & challenges.",
+    "SCENARIOS: five fixed starts, each with a goal:",
+    " Rate shock, Crypto winter, Bankrupt-or-bust,",
+    " Small account, Beat the funds.",
+    "CHALLENGES: a six-digit code picks the world,",
+    "a goal, a time limit (3, 6 or 12 months) and",
+    "maybe a rule: no shorting, no crypto, no",
+    "options, no futures, or a floor your net worth",
+    "must never fall below. Same code, same",
+    "challenge: share it with friends.",
+    "F6 or `goal`: the goal, time left, progress.",
+    "The goal is checked after every close. When",
+    "it is decided the clock stops and the result",
+    "shows; Esc keeps playing the world for fun.",
+    "Results go in records.txt on the SD card.",
+    "Admin commands make a result unranked." },
     { "ADMIN COMMANDS 1/3  (type : then the command)",
     "Every admin command is logged in News and",
     "the game is marked as using them.",
@@ -1370,8 +1387,8 @@ int key_help(int k) {
 }
 
 /* ================= main menu ================= */
-static const char *MENU[] = { "Continue (autosave)", "New game", "Load game", "Settings", "Help" };
-#define NMENU 5
+static const char *MENU[] = { "Continue (autosave)", "New game", "Scenarios & challenges", "Load game", "Settings", "Help" };
+#define NMENU 6
 
 void scr_menu(void) {
     gfx_fill(0, 0, SCR_W, 92, C_BAR);
@@ -1389,7 +1406,7 @@ void scr_menu(void) {
     int32_t d = 0; double e = 0; uint32_t sd = 0;
     int has_auto = slot_info(0, &d, &e, &sd);
     for (int i = 0; i < NMENU; i++) {
-        int row = 12 + i * 2;
+        int row = 11 + i * 2;
         int dis = i == 0 && !has_auto;
         int sel = U.menu_sel == i;
         if (sel) gfx_fill(60, ROWY(row) - 2, 200, CH + 3, C_SEL);
@@ -1423,9 +1440,10 @@ int key_menu(int k) {
             U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
             U.ng_cash_i = CFG.start_cash; U.ng.cash = start_cash_value(CFG.start_cash);
             U.ng_sel = 0; U.screen = SCR_NEWGAME; break;
-        case 2: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
-        case 3: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
-        case 4: if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.have_game = 1; U.screen = SCR_HELP; break;
+        case 2: scen_open(); break;
+        case 3: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
+        case 4: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
+        case 5: if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.have_game = 1; U.screen = SCR_HELP; break;
     }
     return 1;
 }

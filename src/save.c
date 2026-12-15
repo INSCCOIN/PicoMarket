@@ -148,6 +148,15 @@ static const Fld F_TIP[] = {
     END
 };
 
+static const Fld F_SCN[] = {
+    F(Scn, kind, T_U8), F(Scn, id, T_U8), F(Scn, goal, T_U8), F(Scn, restr, T_U8),
+    F(Scn, state, T_U8), F(Scn, seen, T_U8), F(Scn, ranked, T_U8), F(Scn, warned, T_U8),
+    F(Scn, start_day, T_I16), F(Scn, days, T_I16), F(Scn, code, T_U32),
+    F(Scn, target, T_F32), F(Scn, floor, T_F32), F(Scn, start_idx, T_F32),
+    F(Scn, start_eq, T_F64), F(Scn, min_eq, T_F64), F(Scn, short_pnl, T_F64), F(Scn, final, T_F64), F(Scn, why, T_U8),
+    END
+};
+
 static const Fld F_OPT[] = {
     F(OptPos, active, T_U8), F(OptPos, asset, T_U8), F(OptPos, call, T_U8), F(OptPos, expiry, T_I16),
     F(OptPos, strike, T_F32), F(OptPos, qty, T_F32), F(OptPos, cost, T_F32),
@@ -172,6 +181,7 @@ static const Sect SECTS[] = {
     { "worst",  F_REV,  offsetof(Game, rv_worst), sizeof(RevTrade), REV_TOP },
     { "recent", F_REV,  offsetof(Game, rv_recent), sizeof(RevTrade), REV_TOP },
     { "tip",    F_TIP,  offsetof(Game, tips), sizeof(Tip), MAX_TIPS },
+    { "goal",   F_SCN,  offsetof(Game, scn), 0, 1 },
 };
 #define NSECTS (int)(sizeof SECTS / sizeof SECTS[0])
 

@@ -622,6 +622,7 @@ static void end_of_day(void) {
 
     if ((G.day + 1) % DAYS_PER_YEAR == 0) tax_year_end();
     G.day++;
+    scn_day();
     if (G.day % DAYS_PER_YEAR == 0) game_sfx(SFX_YEAR);
     else if (G.day % 21 == 0) game_sfx(SFX_MONTH);
     else if (G.day % 5 == 0) game_sfx(SFX_WEEK);

@@ -188,6 +188,7 @@ int drv_trade(int i, double q, char *msg, int msglen) {
     if (fabs(nw) < 1e-9) nw = 0;
     float px = drv_fill_price(i, q > 0);
     int adding = fabs(nw) > fabs(old) + 1e-9;
+    if (adding && scn_forbids(R_FUT)) { snprintf(msg, msglen, "%s", scn_forbids(R_FUT)); return 0; }
     if (adding && !G.nomargin) {
         double need = IM[i] * (drv_notional(i, nw, px) - drv_notional(i, old, px));
         double free = free_cash(0);

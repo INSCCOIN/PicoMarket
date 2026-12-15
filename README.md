@@ -19,6 +19,32 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 
 ## Features
 
+- **Scenarios and challenges** (main menu > Scenarios & challenges).
+  - Five fixed **scenarios**, each a world set up for one goal:
+    - **Rate shock:** hot inflation, an inverted yield curve and a central
+      bank about to hike. Finish the year ahead of the index fund (MKT)
+      while keeping 75% of your net worth invested (T-bills don't count).
+    - **Crypto winter:** the top of a crypto boom, with 90% of your money
+      already in coins. Still have 70% of your starting money after a year.
+    - **Bankrupt-or-bust:** a recession on the way and eight companies
+      deep in debt. Make 10% of your starting money on short sales within
+      a year.
+    - **Small account:** start with $1,000 and reach $100,000 within two
+      years.
+    - **Beat the funds:** finish the year in the top 3 of the AI broker
+      league.
+  - **Challenges** are generated from a six-digit code: it picks the world,
+    a goal (reach a net worth, finish above one, beat the index, profit
+    from shorts, a league place or a win rate), a time limit of 3, 6 or 12
+    months, and sometimes a rule (no shorting, no crypto, no options, no
+    futures, stocks and funds only, or a floor your net worth must never
+    fall below). The same code gives everyone the same challenge.
+  - `F6` (or `goal`) shows the goal, the time left and your progress. The
+    goal is checked after every close. When it is won or lost, the clock
+    stops and the result is shown; you can keep playing the world after.
+  - Wins, attempts and your best return in each scenario are kept in
+    `records.txt` on the SD card. A result is unranked, and not recorded,
+    if admin commands were used.
 - **Worlds generated from a seed.** You choose 0–64 companies across 10
   sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
   same seed and settings always produce the same world.
@@ -272,6 +298,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `:` or `/` or `Tab` | Open the command line (`help` lists commands) |
 | `↑` `↓` on the command line | Recall the last 16 commands |
 | `F5` | Quick-save (slot chosen in Settings) |
+| `F6` | Scenario or challenge goal and progress |
 | `G` / `O` | On an asset: full-screen chart / option chain |
 | `M` | Main menu |
 
@@ -288,6 +315,7 @@ PicoMarket/
   settings.config     settings, key=value with comments
   trades.csv          trade journal (when switched on in Settings)
   networth.csv        one row per trading day (trade journal)
+  records.txt         scenario and challenge results
   autosave.txt        autosave
   save1.txt … save8.txt
 ```
@@ -333,7 +361,7 @@ Pinout, following ClockworkPi's PicoCalc examples:
 - keyboard: I2C1 at 0x1F, GP6/7
 - speakers: PWM on GP26/27
 
-Memory use: about 290 KB of code and 510 KB of the RP2350's 520 KB of RAM.
+Memory use: about 300 KB of code and 510 KB of the RP2350's 520 KB of RAM.
 The game state is about 390 KB, and a 4-bit framebuffer takes 50 KB.
 
 ## Desktop harness (tests and screenshots)
@@ -363,6 +391,9 @@ The self-test checks:
 - bankruptcy, delisting and the IPO that follows
 - the settings file round trip
 - determinism (same seed, same world)
+- scenarios and challenges: each scenario starts, the same code gives the
+  same challenge, rules are enforced, goals are won and lost, and the goal
+  survives a save
 
 ## Layout
 

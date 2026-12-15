@@ -54,6 +54,7 @@ void review_fill(int slot, const char *tk, double old, double nw, float pnl, dou
         else if (G.rv_open[slot] < 0) G.rv_open[slot] = now_h();   /* held from before the review began */
     }
     G.rv_pnl[slot] += pnl;
+    if (old < 0 && slot < MAX_ASSETS) scn_short(pnl);
     if (expo > G.rv_cost[slot]) G.rv_cost[slot] = (float)expo;
     int flipped = old != 0 && nw != 0 && (old > 0) != (nw > 0);
     if (nw == 0 || flipped) {

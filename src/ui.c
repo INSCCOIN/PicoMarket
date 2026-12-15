@@ -349,6 +349,7 @@ static void draw(void) {
     gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
     if (U.screen == SCR_NEWGAME) { scr_newgame(); gfx_flush(0); return; }
+    if (U.screen == SCR_SCEN) { scr_scen(); gfx_flush(0); return; }
     if (U.screen == SCR_SETTINGS) { scr_settings(); gfx_flush(0); return; }
     gfx_tabs_bottom = CFG.tabs_bottom;
     draw_header();
@@ -357,6 +358,7 @@ static void draw(void) {
         case SCR_OPTIONS: scr_options(); break;
         case SCR_HEAT: scr_heat(); break;
         case SCR_DERIV: scr_deriv(); break;
+        case SCR_GOAL: scr_goal(); break;
         case SCR_MARKET: scr_market(); break;
         case SCR_ASSET: scr_asset(); break;
         case SCR_PORT: scr_port(); break;
@@ -459,7 +461,7 @@ void features_changed(void) {
 
 int in_game_screen(void) {
     return U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS ||
-           U.screen == SCR_HEAT || U.screen == SCR_DERIV;
+           U.screen == SCR_HEAT || U.screen == SCR_DERIV || U.screen == SCR_GOAL;
 }
 
 static int global_key(int k) {
@@ -481,6 +483,7 @@ static int global_key(int k) {
         return 1;
     }
     if (k == K_F1) { U.screen = SCR_HELP; return 1; }
+    if (k == K_F6) { U.screen = U.screen == SCR_GOAL ? SCR_MARKET : SCR_GOAL; return 1; }
     if (k == K_F4) {
         if (!CFG.f_futures) { ui_msg(C_DIM, "Futures & currencies are off in Settings"); return 1; }
         U.screen = U.screen == SCR_DERIV ? SCR_MARKET : SCR_DERIV; return 1;
@@ -519,6 +522,7 @@ void ui_frame(void) {
         U.dirty = 1;
         if (U.screen == SCR_MENU) { key_menu(k); continue; }
         if (U.screen == SCR_NEWGAME) { key_newgame(k); continue; }
+        if (U.screen == SCR_SCEN) { key_scen(k); continue; }
         if (U.screen == SCR_SETTINGS) { key_settings(k); continue; }
         if (U.t_on) { ticket_key(k); handle_events(); continue; }
         if (U.cmd_on) { cmd_key(k); handle_events(); continue; }
@@ -538,6 +542,7 @@ void ui_frame(void) {
             case SCR_OPTIONS: used = key_options(k); break;
             case SCR_HEAT: used = key_heat(k); break;
             case SCR_DERIV: used = key_deriv(k); break;
+            case SCR_GOAL: used = key_goal(k); break;
         }
         if (!used) global_key(k);
         handle_events();
@@ -569,6 +574,9 @@ void ui_frame(void) {
             U.next_tick = (iv && (int32_t)(now - U.next_tick) < (int32_t)iv) ? U.next_tick + iv : now + iv;
             U.dirty = 1;
         }
+    }
+    if (in_game && G.scn.kind && G.scn.state != SS_RUNNING && !G.scn.seen) {   /* the goal was decided */
+        G.scn.seen = 1; U.running = 0; U.screen = SCR_GOAL; U.t_on = U.cmd_on = 0; U.dirty = 1;
     }
     if (U.msg[0] && now > U.msg_until && U.running) { U.msg[0] = 0; U.dirty = 1; }
     if (U.dirty) { U.dirty = 0; draw(); }

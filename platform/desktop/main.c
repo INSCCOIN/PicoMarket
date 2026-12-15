@@ -73,7 +73,7 @@ static int keyname(const char *s) {
     static const struct { const char *n; int k; } T[] = {
         {"up",K_UP},{"down",K_DOWN},{"left",K_LEFT},{"right",K_RIGHT},{"enter",K_ENTER},{"esc",K_ESC},
         {"bs",K_BS},{"tab",K_TAB},{"del",K_DEL},{"pgup",K_PGUP},{"pgdn",K_PGDN},{"space",' '},
-        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f4",K_F4},{"f5",K_F5},{"home",K_HOME},{"end",K_END} };
+        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f4",K_F4},{"f5",K_F5},{"f6",K_F6},{"home",K_HOME},{"end",K_END} };
     for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (!strcmp(s, T[i].n)) return T[i].k;
     return (unsigned char)s[0];
 }
@@ -151,6 +151,8 @@ static void edit_file(const char *name, const char *key, const char *repl) {
     fwrite(buf, 1, (size_t)(at - buf), f); fputs(repl, f); fputs(at + strlen(key), f);
     fclose(f);
 }
+
+static void sim_tick_day(void) { for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick(); }
 
 static void new_world(uint32_t seed, int nb) {
     NewGameOpts o = { seed, 100000, 24, 10, nb };
@@ -924,6 +926,71 @@ static int selftest(void) {
         new_world(80, 40);
         U.screen = SCR_HEAT; U.heat_crypto = 0; scr_heat();
         CHECK(1, "heatmap draws");
+    }
+    {   /* scenarios and challenges */
+        char err[64];
+        for (int id = 0; id < NUM_SCEN; id++) {
+            scn_start(id);
+            CHECK(G.scn.kind == SK_SCENARIO && G.scn.id == id && G.scn.state == SS_RUNNING && G.scn.start_eq > 0,
+                  "scenario %d (%s) starts: equity %.0f, %d days", id + 1, SCEN_NAME[id], G.scn.start_eq, G.scn.days);
+        }
+        scn_start(1);
+        int c = G.nstocks + 1; double u = total_units(c);
+        CHECK(G.acc[0].pos[c] > 0 && G.acc[0].cash < G.scn.start_eq * 0.2, "crypto winter starts in coins (cash %.0f)", G.acc[0].cash);
+        for (int d = 0; d < 30 * HOURS_PER_DAY; d++) sim_tick();
+        CHECK(fabs(total_units(c) - u) < 1e-3, "coins handed out at the start are conserved");
+        scn_start(3);
+        CHECK(fabs(G.scn.start_eq - 1000) < 1, "small account starts with 1,000");
+        scn_challenge(123456);
+        Scn s1 = G.scn; uint32_t seed1 = G.seed;
+        scn_challenge(123456);
+        CHECK(!memcmp(&s1, &G.scn, sizeof s1) && seed1 == G.seed, "same code, same challenge (goal %d, %d days)", G.scn.goal, G.scn.days);
+        scn_challenge(654321);
+        CHECK(G.seed != seed1 || G.scn.goal != s1.goal || G.scn.days != s1.days, "another code, another challenge");
+        int seen[NUM_GL] = {0}, restr = 0;
+        for (uint32_t k = 100000; k < 100200; k++) { scn_challenge(k); seen[G.scn.goal] = 1; restr |= G.scn.restr; }
+        int ng = 0; for (int g = 0; g < NUM_GL; g++) ng += seen[g];
+        CHECK(ng == NUM_GL && restr == (R_SHORT | R_CRYPTO | R_OPTS | R_FUT), "200 codes use all %d goals and every rule", ng);
+        /* rules are enforced */
+        scn_challenge(100000);
+        G.scn.restr = R_SHORT | R_CRYPTO | R_OPTS | R_FUT;
+        Order o = {0}; o.owner = 0; o.asset = 0; o.side = SIDE_SHORT; o.type = OT_MARKET; o.qty = 10;
+        CHECK(!place_order(&o, err, 64), "no-shorting rule: %s", err);
+        int coin = -1; for (int i = 0; i < G.nassets; i++) if (G.a[i].crypto && !G.a[i].stable) { coin = i; break; }
+        o.asset = coin; o.side = SIDE_BUY; o.qty = 1;
+        CHECK(!place_order(&o, err, 64), "no-crypto rule: %s", err);
+        CHECK(!opt_buy(0, 1, opt_strike(0, 0), opt_expiry(0), 1, err, 64), "no-options rule: %s", err);
+        CHECK(!drv_trade(D_OIL, 1, err, 64), "no-futures rule: %s", err);
+        o.asset = 0; o.qty = 10;
+        CHECK(place_order(&o, err, 64), "buying stocks is still allowed");
+        /* a goal is decided, and survives a save */
+        scn_start(3);
+        G.acc[0].cash = 200000;
+        sim_tick_day();
+        CHECK(G.scn.state == SS_WON && G.scn.final > 90, "small account won when 100,000 is reached (%+.0f%%)", G.scn.final * 100);
+        scn_start(4);
+        G.scn.days = 2;
+        for (int d = 0; d < 3; d++) sim_tick_day();
+        CHECK(G.scn.state != SS_RUNNING, "beat the funds is decided when time runs out (%s, rank %d)", G.scn.state == SS_WON ? "won" : "lost", scn_rank());
+        scn_start(0);
+        for (int d = 0; d < 9; d++) sim_tick_day();
+        CHECK(G.scn.state == SS_LOST, "rate shock: sitting in cash loses (invested %.0f%%)", scn_invested() * 100);
+        scn_start(0);
+        { int m = -1; for (int i = etf0(); i < G.nassets; i++) if (G.a[i].etf_sec == 255) m = i;
+          Order b = {0}; b.owner = 0; b.asset = m; b.side = SIDE_BUY; b.type = OT_MARKET; b.qty = (float)(85000 / G.a[m].price);
+          place_order(&b, err, 64); }
+        for (int d = 0; d < 9; d++) sim_tick_day();
+        CHECK(G.scn.state == SS_RUNNING && scn_invested() > 0.75, "rate shock: invested in MKT keeps going (%.0f%%)", scn_invested() * 100);
+        scn_challenge(222222);
+        G.scn.floor = 0.9f;
+        G.acc[0].cash = 50000;
+        sim_tick_day();
+        CHECK(G.scn.state == SS_LOST, "falling below the floor loses");
+        scn_start(2);
+        for (int d = 0; d < 5; d++) sim_tick_day();
+        Scn keep = G.scn;
+        CHECK(save_game(7) && load_game(7) > 0 && !memcmp(&keep, &G.scn, sizeof keep), "the goal survives save/load");
+        delete_save(7);
     }
     settings_defaults(); settings_save(); settings_apply();
 

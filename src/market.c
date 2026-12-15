@@ -454,6 +454,9 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
         if (a->etf && !CFG.f_etfs && opening) { snprintf(err, errlen, "Index funds are turned off in Settings"); return 0; }
         if (a->bond && !CFG.f_bonds && opening) { snprintf(err, errlen, "Bonds are turned off in Settings"); return 0; }
         if (o.side == SIDE_SHORT && !CFG.f_short) { snprintf(err, errlen, "Short selling is turned off in Settings"); return 0; }
+        const char *no = o.side == SIDE_SHORT ? scn_forbids(R_SHORT) : NULL;
+        if (!no && a->crypto && !a->stable && opening) no = scn_forbids(R_CRYPTO);
+        if (no) { snprintf(err, errlen, "%s", no); return 0; }
         if (!CFG.f_advorders && (o.type == OT_STOP || o.type == OT_TRAIL || o.type == OT_TWAP)) {
             snprintf(err, errlen, "Stop/trailing/TWAP orders are off in Settings"); return 0;
         }

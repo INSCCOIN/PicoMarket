@@ -888,6 +888,7 @@ void run_command(const char *line_in) {
         if (!CFG.f_futures) ui_msg(C_DN, "Futures & currencies are off in Settings");
         else U.screen = SCR_DERIV;
     }
+    else if (eq(c, "goal")) U.screen = SCR_GOAL;
     else if (eq(c, "review")) { U.screen = SCR_PORT; U.port_an = 2; }
     else if (eq(c, "step")) {
         /* step 6 | step 6h | step 2d | step 1w   (trading hours; a day is 7, a week 5 days) */
