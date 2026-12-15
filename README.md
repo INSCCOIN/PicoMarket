@@ -144,8 +144,11 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   candles, volume bars, 20/50-day moving averages and a cursor that reads
   out each day's open, high, low, close and volume.
 - **Trade sounds** through the PicoCalc's speakers when your orders fill.
-- **10 screens.** Market, Asset (candles or line chart, fundamentals, live
-  book), Portfolio, News, Log/tape, Orders, Brokers, Economy, Saves, Help.
+- **10 main screens** on the number keys: Market, Asset (candles or line
+  chart, fundamentals, live book), Portfolio, News, Log/tape, Orders,
+  Brokers, Economy, Saves, Help. Further views open from them: the
+  heatmap, futures and currencies, the big chart, the option chain,
+  portfolio analytics and the trade review.
 - **Command line.** Press `:`, then type something like
   `buy NOVA 100 @ 41.5 gtc sl 38 tp 50` or `sell NOVA all trail 8`.
 - **Real time with pause.** Sixteen speeds from x0.25 to x100, then MAX.
@@ -330,8 +333,8 @@ Pinout, following ClockworkPi's PicoCalc examples:
 - keyboard: I2C1 at 0x1F, GP6/7
 - speakers: PWM on GP26/27
 
-Memory use: about 190 KB of code and 300 KB of RAM. The game state is
-about 230 KB, and a 4-bit framebuffer takes 51 KB.
+Memory use: about 290 KB of code and 510 KB of the RP2350's 520 KB of RAM.
+The game state is about 390 KB, and a 4-bit framebuffer takes 50 KB.
 
 ## Desktop harness (tests and screenshots)
 
@@ -368,12 +371,15 @@ src/                 game: model, simulation, AI brokers, UI (portable C11)
 platform/picocalc/   LCD, keyboard, SD card, sound for the PicoCalc
 third_party/fatfs/   FatFs R0.16 with upstream security patches (via CalcIDE)
 platform/desktop/    headless harness for tests and screenshots
-tools/               font converter, screenshot script
+tools/               font converter, screenshot scripts
 ```
 
 ## Credits
 
-The font is [Spleen](https://github.com/fcambus/spleen) 6x12 by Frederic
-Cambus, BSD-2-Clause (see `FONT_LICENSE`). The SD card uses FatFs by ChaN
+The fonts are [Spleen](https://github.com/fcambus/spleen) 6x12 by Frederic
+Cambus (BSD-2-Clause), Tamzen 6x12, GohuFont by Hugo Chargois (WTFPL) and
+Terminus Font by Dimitar Toshkov Zhekov (SIL OFL 1.1, shown in the game as
+"Crisp" because "Terminus Font" is a Reserved Font Name). Full licences are
+in `FONT_LICENSE`. The SD card uses FatFs by ChaN
 (see `third_party/fatfs`), and the LCD and SD drivers come from CalcIDE.
 PicoMarket is an original game.

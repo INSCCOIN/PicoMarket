@@ -17,7 +17,7 @@ You trade against up to **48 AI funds**, a crowd of retail traders and a market 
 
 **To install:** hold **BOOTSEL** on the Pico 2 while you plug in USB, then copy `picomarket.uf2` onto the drive that appears. Saves and settings go into a `PicoMarket/` folder on the SD card (FAT32 or exFAT). The game also runs without a card, but you can't save.
 
-> **Needs a Pico 2 / Pico 2 W (RP2350).** It won't run on the original Pico (RP2040): the game state alone is about 230 KB of RAM.
+> **Needs a Pico 2 / Pico 2 W (RP2350).** It won't run on the original Pico (RP2040): the game state alone is about 390 KB of RAM.
 
 ## What's in it
 
