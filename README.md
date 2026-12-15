@@ -36,6 +36,34 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   yield. Fast-growing companies lose much more value when rates rise than
   steady ones do, and heavily indebted companies suffer when credit
   spreads widen.
+- **Index funds (ETFs).** MKT holds every stock; XTEC, XHLT, XFIN and
+  the rest each hold one sector (made for any sector with two or more
+  companies). They move with the value-weighted price of what they hold
+  and pass on the dividends they collect each month. Use them to buy the
+  whole market or hedge a single stock. The T filter on the market list
+  has an ETFS view, and they can be turned off in Settings.
+- **Portfolio analytics.** Press `A` on the Portfolio screen for stock
+  and crypto beta, gross exposure, bond share, the biggest pieces of your
+  portfolio by sector, maximum drawdown and Sharpe ratio. It also shows
+  what a 1% rise in rates and a 10% fall in stocks would cost you, using
+  each bond's duration and each company's rate sensitivity.
+- **Economy views.** Press `V` on the Economy screen to switch between
+  sectors, a chart of the 2-year and 10-year yields (inverted stretches
+  shaded) and a calendar. The calendar lists the next 63 trading days of
+  rate decisions, jobs reports, earnings, dividends, bond interest, coin
+  unlocks, halvings, burns and option expiries.
+- **News that explains itself.** After a rate decision, a news item says
+  how growth stocks, steady stocks and 10-year bonds reacted. After any
+  day the market moves 1.5% or more, it says why (yields, recession
+  fears, growth hopes) and which sector led.
+- **Sorting both ways.** `O` on the market list cycles the sorts (day %,
+  20-day %, dollar volume, market cap, price); each one runs high-to-low
+  first, then low-to-high on the next press.
+- **Dividend reinvestment.** Settings > Reinvest dividends: off, stocks,
+  bond funds or everything. Payouts buy more of what paid them.
+- **Colour-blind charts.** Settings > Chart colours: standard, hollow up
+  candles, or colour-blind (blue up / orange down with hollow up candles
+  and a light 50-day average) on the big chart.
 - **More realistic prices.** Volatility comes in streaks: calm spells and
   turbulent ones. Stocks in the same sector move together. Prices can drift
   away from fair value for long periods, and short-term momentum fades, so

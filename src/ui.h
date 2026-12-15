@@ -8,7 +8,7 @@ enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_NEWS, SCR_LOG, SCR_ORDERS,
        SCR_BROKERS, SCR_MACRO, SCR_SAVES, SCR_HELP, NUM_SCR,
        SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS };
 
-enum { F_ALL, F_STOCKS, F_CRYPTO, F_BONDS, F_WATCH, NUM_F };
+enum { F_ALL, F_STOCKS, F_CRYPTO, F_BONDS, F_ETFS, F_WATCH, NUM_F };
 enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, SORT_PRICE, NUM_SORT };
 
 typedef struct {
@@ -18,10 +18,11 @@ typedef struct {
     int dirty;
 
     /* market list */
-    int filter, sort, msel, mscroll;
+    int filter, sort, sort_rev, msel, mscroll;
     /* asset */
     int cur, range, candles;
     /* list screens */
+    int eco_view, cal_scroll, port_an;
     int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel;
     /* menus */
     int menu_sel, ng_sel;

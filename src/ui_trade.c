@@ -458,6 +458,7 @@ static void admin_cmd(void) {
         float p = (float)atof(tok[3]);
         if (!(p > 0 && p < 1e9f)) { ui_msg(C_DN, "Price must be above 0 and below 1,000,000,000"); return; }
         a->mid = p; a->price = tick_round(a, p);
+        if (is_fund(a)) a->fair = a->mid;              /* a fund is priced from its value */
         if (a->price > a->hi) a->hi = a->price;
         if (a->price < a->lo) a->lo = a->price;
         ui_msg(C_MAG, "%s set to %s", a->tk, tok[3]);
@@ -465,7 +466,7 @@ static void admin_cmd(void) {
     }
     if (eq(c, "bankrupt") && ntok > 2) {
         int ai = asset_arg(2); if (ai < 0) return;
-        if (G.a[ai].crypto) { ui_msg(C_DN, "Only stocks can go bankrupt"); return; }
+        if (!is_stock(&G.a[ai])) { ui_msg(C_DN, "Only stocks can go bankrupt"); return; }
         force_bankrupt(ai);
         ui_msg(C_MAG, "%s is bankrupt", G.a[ai].tk);
         return;
@@ -477,7 +478,11 @@ static void admin_cmd(void) {
         force_pump(ai, eq(c, "pump") ? pct : -fabsf(pct));
         return;
     }
-    if (eq(c, "earnings") && ntok > 2) { int ai = asset_arg(2); if (ai >= 0) force_earnings(ai); return; }
+    if (eq(c, "earnings") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (!is_stock(&G.a[ai])) { ui_msg(C_DN, "Only stocks report earnings"); return; }
+        force_earnings(ai); return;
+    }
     if (eq(c, "news") && ntok > 3) {
         pct = (float)atof(tok[3]);
         if (!(pct > -95 && pct <= 1000)) { ui_msg(C_DN, "Shock from -94 to 1000 (percent)"); return; }
@@ -576,7 +581,7 @@ static void admin_cmd(void) {
     }
     if (eq(c, "takeover") && ntok > 2) {
         int ai = asset_arg(2); if (ai < 0) return;
-        if (G.a[ai].crypto) { ui_msg(C_DN, "Only stocks can be taken over"); return; }
+        if (!is_stock(&G.a[ai])) { ui_msg(C_DN, "Only stocks can be taken over"); return; }
         pct = ntok > 3 ? (float)atof(tok[3]) : 30;
         if (!(pct >= -50 && pct <= 300)) { ui_msg(C_DN, "Premium from -50 to 300 (percent)"); return; }
         char tk[8]; strcpy(tk, G.a[ai].tk);
@@ -586,7 +591,7 @@ static void admin_cmd(void) {
     }
     if (eq(c, "split") && ntok > 2) {
         int ai = asset_arg(2); if (ai < 0) return;
-        if (G.a[ai].stable) { ui_msg(C_DN, "Stablecoins don't split"); return; }
+        if (G.a[ai].stable || is_fund(&G.a[ai])) { ui_msg(C_DN, "Stablecoins and funds don't split"); return; }
         double f = ntok > 3 ? atof(tok[3]) : 2;
         if (ntok > 3 && strchr(tok[3], ':')) {            /* 1:10 = reverse split */
             double x = atof(tok[3]), y = atof(strchr(tok[3], ':') + 1);
@@ -600,7 +605,7 @@ static void admin_cmd(void) {
     if (eq(c, "dividend") && ntok > 3) {
         int ai = asset_arg(2); if (ai < 0) return;
         float d = (float)atof(tok[3]);
-        if (G.a[ai].crypto || !(d > 0 && d < G.a[ai].price)) { ui_msg(C_DN, "A stock and an amount below its price"); return; }
+        if (!is_stock(&G.a[ai]) || !(d > 0 && d < G.a[ai].price)) { ui_msg(C_DN, "A stock and an amount below its price"); return; }
         G.a[ai].div_amt = d; G.a[ai].div_day = (int16_t)G.day;
         add_news(ai, 1, "%s declares a special %s%.2f dividend, paid today", G.a[ai].tk, CUR, d);
         ui_msg(C_MAG, "%s pays %.2f a share at the close", G.a[ai].tk, d);
@@ -608,7 +613,7 @@ static void admin_cmd(void) {
     }
     if (eq(c, "crisis") && ntok > 2) {
         int ai = asset_arg(2); if (ai < 0) return;
-        if (G.a[ai].crypto || G.a[ai].distress) { ui_msg(C_DN, "Only a healthy stock can enter a crisis"); return; }
+        if (!is_stock(&G.a[ai]) || G.a[ai].distress) { ui_msg(C_DN, "Only a healthy stock can enter a crisis"); return; }
         force_crisis(ai);
         ui_msg(C_MAG, "%s is in a debt crisis", G.a[ai].tk);
         return;
@@ -690,6 +695,46 @@ static void admin_cmd(void) {
             return;
         }
         ui_msg(C_DN, "broker NAME cash N | broker NAME remove | broker add [strategy]");
+        return;
+    }
+
+    /* ---- rates, bonds and crypto events ---- */
+    if (eq(c, "yield") && ntok > 3) {
+        int w = eq(tok[2], "2y") ? 0 : eq(tok[2], "10y") ? 1 : eq(tok[2], "hy") ? 2 : -1;
+        float v = (float)atof(tok[3]);
+        if (w < 0 || !(v >= 0.05f && v <= 25)) { ui_msg(C_DN, "yield 2y|10y|hy PERCENT (0.05 to 25)"); return; }
+        admin_yield(w, v / 100);
+        ui_msg(C_MAG, "%s yield set to %.2f%%: bonds and stocks repriced", tok[2], v);
+        return;
+    }
+    if (eq(c, "invert")) {
+        admin_yield(1, G.m.y2 - (ntok > 2 ? (float)atof(tok[2]) / 100 : 0.005f));
+        ui_msg(C_MAG, "Yield curve inverted: 10Y %.2f%% under 2Y %.2f%%", G.m.y10 * 100, G.m.y2 * 100);
+        return;
+    }
+    if (eq(c, "depeg")) {
+        pct = ntok > 2 ? (float)atof(tok[2]) : -20;
+        if (!(pct >= -90 && pct <= 0)) { ui_msg(C_DN, "depeg PERCENT (-90 to 0; 0 restores the peg)"); return; }
+        if (!admin_depeg(pct / 100)) { ui_msg(C_DN, "No stablecoin in this world"); return; }
+        ui_msg(C_MAG, pct < 0 ? "Stablecoin knocked off its peg" : "Stablecoin back on its peg");
+        return;
+    }
+    if ((eq(c, "unlock") || eq(c, "burn") || eq(c, "halving") || eq(c, "hype")) && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        Asset *a = &G.a[ai];
+        if (!a->crypto || a->stable) { ui_msg(C_DN, "Pick a coin (not the stablecoin)"); return; }
+        if (eq(c, "hype")) {
+            float h = ntok > 3 ? (float)atof(tok[3]) : 1;
+            if (!(h >= -1 && h <= 1)) { ui_msg(C_DN, "hype COIN -1..1"); return; }
+            admin_coin(ai, 3, h);
+            ui_msg(C_MAG, "%s hype set to %+.1f", a->tk, h);
+            return;
+        }
+        int kind = eq(c, "unlock") ? 0 : eq(c, "halving") ? 1 : 2;
+        pct = ntok > 3 ? (float)atof(tok[3]) : kind == 0 ? 10 : 2;
+        if (!(pct > 0 && pct <= 90)) { ui_msg(C_DN, "%s COIN [PERCENT 0-90]", c); return; }
+        admin_coin(ai, kind, pct / 100);
+        ui_msg(C_MAG, "%s: %s done", a->tk, c);
         return;
     }
 

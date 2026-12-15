@@ -122,8 +122,8 @@ void settings_defaults(void) {
     CFG.autopause = 1;
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
-    CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = 1;
-    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.volatility = VOL_NORMAL;
+    CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = 1;
+    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
     CFG.s_trade = CFG.s_alert = CFG.s_fill = CFG.s_bankrupt = 1;
@@ -147,6 +147,8 @@ void settings_apply(void) {
     CFG.accent = clampi(CFG.accent, 0, NUM_ACCENTS - 1);
     CFG.fees = clampi(CFG.fees, 0, NUM_FEES - 1);
     CFG.start_cash = clampi(CFG.start_cash, 0, NUM_START_CASH - 1);
+    CFG.drip = clampi(CFG.drip, 0, 3);
+    CFG.chart_pal = clampi(CFG.chart_pal, 0, 2);
     CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
     CFG.volatility = clampi(CFG.volatility, 0, 2);
     CFG.money_dec = clampi(CFG.money_dec, 0, 2);
@@ -166,6 +168,14 @@ void settings_apply(void) {
     gfx_invalidate();
 }
 
+void chart_colours(int on) {
+    int light = theme_light(CFG.theme);
+    const uint32_t *ud = (light ? UPDOWN_LIGHT : UPDOWN_DARK)[on ? 2 : CFG.updown];
+    PALETTE[C_UP] = ud[0]; PALETTE[C_DN] = ud[1]; PALETTE[C_UPBG] = ud[2]; PALETTE[C_DNBG] = ud[3];
+    plat_palette_changed();
+    gfx_invalidate();
+}
+
 /* ---------- the .config file ---------- */
 static const char *const ONOFF[] = { "off", "on" };
 static const char *const TABPOS[] = { "top", "bottom" };
@@ -177,6 +187,8 @@ static const char *const NUMK[] = { "full", "short" };
 static const char *const REPK[] = { "off", "slow", "normal", "fast" };
 static const char *const CSVK[] = { "day", "week", "month", "save" };
 static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m", "custom" };
+static const char *const DRIPK[] = { "off", "stocks", "bonds", "all" };
+static const char *const CHARTK[] = { "standard", "hollow", "colourblind" };
 static const char *const PDECK[] = { "auto", "0", "1", "2", "3", "4", "6" };
 
 /* one line per setting: key, comment (printed above it), value */
@@ -194,6 +206,7 @@ static const Key KEYS[] = {
     E("accent", "accent: theme gold sky violet orange green pink mono red", accent, ACCENT_KEYS),
     E("updown", "updown: green-red red-green blue-orange", updown, UPDOWN_KEYS),
     B("bold_text", 0, bold),
+    E("chart_colours", "chart_colours: standard, hollow (hollow up candles) or colourblind (blue/orange, hollow up)", chart_pal, CHARTK),
     E("tab_bar", "tab_bar: top or bottom", tabs_bottom, TABPOS),
     E("panels", "panels: plain or boxed", boxed, PANELS),
     E("numbers", "numbers: full (1,234,567.89) or short (1.23M)", short_nums, NUMK),
@@ -227,11 +240,14 @@ static const Key KEYS[] = {
     B("ipos", 0, f_ipo),
     B("bankruptcies", 0, f_bankrupt),
     B("takeovers", 0, f_takeover),
+    B("explain_news", "explain_news: say why prices moved after rate decisions and big days", explain),
     B("news_events", "news_events: surprise company, sector and crypto news", f_news),
     B("earnings", "earnings: quarterly reports and dividends", f_earnings),
     B("leaderboard", "leaderboard: the AI brokers tab", f_leaders),
     B("bonds", 0, f_bonds),
+    B("etfs", "etfs: index funds (whole market and each sector)", f_etfs),
     B("splits", "splits: off = prices run free and show as 1.2K / 3.4M", f_splits),
+    E("reinvest", "reinvest: dividends buy more of what paid them: off stocks bonds all", drip, DRIPK),
     E("fees", "fees: percent, none or flat (5 per trade)", fees, FEEK),
     E("volatility", "volatility: calm normal chaotic", volatility, VOLK),
     E("start_cash", "rules for new games: start_cash 10k 25k 50k 100k 250k 1m custom", start_cash, CASHK),

@@ -12,7 +12,8 @@
 #define MAX_STOCKS   64
 #define MAX_COINS    32                  /* including the stablecoin */
 #define MAX_BONDS    3                   /* 2y, 10y government, high-yield */
-#define MAX_ASSETS   (MAX_STOCKS + MAX_COINS + MAX_BONDS)
+#define MAX_ETFS     11                  /* whole market + one per stock sector */
+#define MAX_ASSETS   (MAX_STOCKS + MAX_COINS + MAX_BONDS + MAX_ETFS)
 #define MAX_BROKERS  48
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
 #define MAX_ORDERS   256
@@ -115,8 +116,10 @@ typedef struct {
     int16_t hype_left;  /* days until the hype cycle turns */
     int16_t unlock_day; /* token unlock day, -1 none */
     int16_t supply_day; /* next halving (L1) or burn (payments/DeFi), -1 none */
-    int16_t pad_e;
+    uint8_t etf;        /* an index fund: priced from the stocks it holds */
+    uint8_t etf_sec;    /* ETF: the stock sector it tracks, 255 = whole market */
     float peg;          /* stablecoin: price - 1 (0 = on peg) */
+    float etf_ref;      /* stocks: price at the last ETF valuation */
 
     /* daily bars, packed to 12 bytes so 96 assets fit in the Pico's RAM:
      * close = exp(h_c / 65536); open/high/low = close * exp(h_x / 4096);
@@ -228,7 +231,8 @@ typedef struct {
     uint8_t  nomargin, freetrade, reveal, cheated;
     uint8_t  frozen;          /* admin freeze: prices stand still */
     uint8_t  nbonds;          /* bond funds, after the coins */
-    uint8_t  pad0[2];
+    uint8_t  netfs;           /* index funds, after the bonds */
+    uint8_t  pad0;
     double   hdr_eq;          /* equity at save time, for the slot list */
 
     Macro    m;
@@ -247,6 +251,7 @@ typedef struct {
     int16_t  hist_n, hist_pos;
     float    idx_hist[HIST], cidx_hist[HIST];
     double   eq_hist[HIST];
+    int16_t  y2_hist[HIST], y10_hist[HIST];   /* yields in basis points (0.01%) */
     float    idx_base, cidx_base;
 
     OptPos   opt[MAX_OPTS];
@@ -265,8 +270,12 @@ typedef struct {
 } SimEvents;
 
 extern Game G;
-static inline int n_coins(void) { return G.nassets - G.nstocks - G.nbonds; }
-static inline int is_stock(const Asset *a) { return !a->crypto && !a->bond; }
+/* asset order: stocks, coins, bonds, ETFs */
+static inline int n_coins(void) { return G.nassets - G.nstocks - G.nbonds - G.netfs; }
+static inline int bond0(void) { return G.nassets - G.netfs - G.nbonds; }
+static inline int etf0(void) { return G.nassets - G.netfs; }
+static inline int is_stock(const Asset *a) { return !a->crypto && !a->bond && !a->etf; }
+static inline int is_fund(const Asset *a) { return a->bond || a->etf; }
 extern SimEvents EV;
 
 /* ---- rng.c ---- */
@@ -323,6 +332,9 @@ void add_news(int asset, int tone, const char *fmt, ...);
 double index_value(int crypto);
 float  bond_yield(const Asset *a);   /* yield of a bond fund */
 float  bond_duration(const Asset *a);
+float  rate_shock(int ai, float dy);  /* fractional value change if yields rise by dy */
+void   etf_update(void);             /* revalue the index funds from their holdings */
+int    etf_holds(const Asset *e, const Asset *s);   /* does ETF e hold stock s */
 void admin_news(int asset, int sector, int scope, float pct, const char *headline);
 void force_earnings(int ai);
 void force_pump(int ai, float pct);
@@ -330,6 +342,9 @@ int  admin_ipo(void);                /* fill an empty slot now; -1 none */
 void force_takeover(int ai, float premium_pct);
 void force_split(int ai, double f);
 void force_crisis(int ai);
+void admin_yield(int which, float v);   /* 0 = 2Y, 1 = 10Y, 2 = high-yield spread */
+int  admin_depeg(float peg);             /* 0 = back on the peg; returns 0 if no stablecoin */
+void admin_coin(int ai, int kind, float x);  /* 0 unlock x, 1 halving, 2 burn x, 3 hype = x */
 
 /* ---- brokers.c ---- */
 void brokers_tick(void);

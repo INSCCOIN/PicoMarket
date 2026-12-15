@@ -38,7 +38,7 @@ typedef struct { const char *name; uint32_t off; uint8_t type; uint16_t n; } Fld
 static const Fld F_GAME[] = {
     F(Game, seed, T_U32), F(Game, rng, T_U64), F(Game, day, T_I32), F(Game, hour, T_U8),
     F(Game, nassets, T_U8), F(Game, nstocks, T_U8), F(Game, nbrokers, T_U8),
-    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8), F(Game, frozen, T_U8), F(Game, nbonds, T_U8),
+    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8), F(Game, frozen, T_U8), F(Game, nbonds, T_U8), F(Game, netfs, T_U8),
     F(Game, next_oid, T_U32),
     F(Game, news_n, T_I16), F(Game, news_head, T_I16),
     F(Game, mylog_n, T_I16), F(Game, mylog_head, T_I16),
@@ -48,7 +48,7 @@ static const Fld F_GAME[] = {
     F(Game, idx_base, T_F32), F(Game, cidx_base, T_F32),
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
-    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64),
+    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16),
     END
 };
 
@@ -79,7 +79,7 @@ static const Fld F_ASSET[] = {
     F(Asset, split_factor, T_F64),
     F(Asset, bond, T_U8), F(Asset, h, T_F32), F(Asset, mom, T_F32), F(Asset, drift_gap, T_F32),
     F(Asset, hype, T_F32), F(Asset, hype_left, T_I16), F(Asset, hype_up, T_U8),
-    F(Asset, unlock_day, T_I16), F(Asset, unlock_pct, T_U8), F(Asset, supply_day, T_I16), F(Asset, peg, T_F32),
+    F(Asset, unlock_day, T_I16), F(Asset, unlock_pct, T_U8), F(Asset, supply_day, T_I16), F(Asset, peg, T_F32), F(Asset, etf_sec, T_U8), F(Asset, etf_ref, T_F32),
     F(Asset, h_c, T_I32), F(Asset, h_o, T_I16), F(Asset, h_h, T_I16), F(Asset, h_l, T_I16), F(Asset, h_v, T_U16),
     END
 };
@@ -392,7 +392,13 @@ static void sanitize(void) {
     if (G.nstocks > MAX_STOCKS) G.nstocks = MAX_STOCKS;
     if (G.nassets > MAX_ASSETS) G.nassets = MAX_ASSETS;
     if (G.nassets < G.nstocks) G.nassets = G.nstocks;
-    if (G.nbonds > MAX_BONDS || G.nbonds > G.nassets - G.nstocks) G.nbonds = 0;
+    {   /* saves from before the yield history: fill it with today's yields */
+        int any = 0;
+        for (int k = 0; k < HIST; k++) if (G.y2_hist[k] || G.y10_hist[k]) any = 1;
+        if (!any) for (int k = 0; k < HIST; k++) { G.y2_hist[k] = (int16_t)lrintf(G.m.y2 * 10000); G.y10_hist[k] = (int16_t)lrintf(G.m.y10 * 10000); }
+    }
+    if (G.netfs > MAX_ETFS || G.netfs > G.nassets - G.nstocks) G.netfs = 0;
+    if (G.nbonds > MAX_BONDS || G.nbonds > G.nassets - G.nstocks - G.netfs) G.nbonds = 0;
     if (!(G.m.hm > 0)) {             /* a save from before yields and streaks */
         G.m.hm = G.m.hc = 1;
         G.m.y2 = G.m.rate + 0.002f; G.m.y10 = G.m.rate + 0.007f; G.m.hy = 0.04f;
@@ -418,12 +424,14 @@ static void sanitize(void) {
         if (!a->crypto && !(a->shares > 0)) a->shares = 1;
         if (a->crypto && !(a->supply > 0)) a->supply = 1;
         if (!(a->adv > 0)) a->adv = 1;
-        if (!(a->mid > 0)) a->mid = a->price > 0 ? a->price : 1;
-        if (!(a->prev_close > 0)) a->prev_close = a->mid;
+        if (!a->delisted && !(a->mid > 0)) a->mid = a->price > 0 ? a->price : 1;   /* a bankrupt slot keeps its zeros */
+        if (!a->delisted && !(a->prev_close > 0)) a->prev_close = a->mid;
         if (!(a->split_factor > 0)) a->split_factor = 1;
         if (!(a->h > 0)) { a->h = 1; a->unlock_day = a->supply_day = -1; a->hype_left = 60; }
         if (a->h > 9) a->h = 9;
-        a->bond = i >= G.nassets - G.nbonds;
+        a->bond = i >= bond0() && i < etf0();
+        a->etf = i >= etf0();
+        if (is_stock(a) && !(a->etf_ref > 0)) a->etf_ref = a->price;
     }
     if (!G.rng) G.rng = 1;
     if (!(G.start_cash > 0)) G.start_cash = 1;

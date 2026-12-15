@@ -29,6 +29,93 @@ void add_news(int asset, int tone, const char *fmt, ...) {
 
 static void move_yields(float d2, float d10, float dhy);
 
+/* ---------- index funds ---------- */
+int etf_holds(const Asset *e, const Asset *s) {
+    return e->etf && is_stock(s) && !s->delisted && (e->etf_sec == 255 || e->etf_sec == s->sector);
+}
+
+/* what a parallel rise in yields does to an asset's value */
+float rate_shock(int ai, float dy) {
+    Asset *a = &G.a[ai];
+    if (a->bond) return expf(-bond_duration(a) * dy) - 1;
+    if (a->etf) {
+        double cap = 0, chg = 0;
+        for (int i = 0; i < G.nstocks; i++) if (etf_holds(a, &G.a[i])) {
+            double w = (double)G.a[i].price * G.a[i].shares;
+            cap += w; chg += w * rate_shock(i, dy);
+        }
+        return cap > 0 ? (float)(chg / cap) : 0;
+    }
+    if (!is_stock(a) || a->delisted) return 0;
+    float old = a->fair, y = G.m.y10;
+    G.m.y10 += dy; recompute_fair(a);
+    float r = a->fair / old - 1;
+    G.m.y10 = y; a->fair = old;
+    return r;
+}
+
+/* after a big day, say what drove it */
+static void market_wrap(int hp) {
+    int pp = (hp - 1 + HIST) % HIST;
+    if (!(G.idx_hist[pp] > 0) || !G.nstocks) return;
+    float r = G.idx_hist[hp] / G.idx_hist[pp] - 1;
+    if (fabsf(r) < 0.015f) return;
+    float sr[NUM_STOCK_SECTORS] = { 0 }; int sn[NUM_STOCK_SECTORS] = { 0 };
+    for (int i = 0; i < G.nstocks; i++) {
+        const Asset *a = &G.a[i];
+        if (a->delisted || !(a->prev_close > 0)) continue;
+        sr[a->sector] += a->price / a->prev_close - 1; sn[a->sector]++;
+    }
+    int best = -1, worst = -1;
+    for (int s = 0; s < NUM_STOCK_SECTORS; s++) if (sn[s]) {
+        sr[s] /= sn[s];
+        if (best < 0 || sr[s] > sr[best]) best = s;
+        if (worst < 0 || sr[s] < sr[worst]) worst = s;
+    }
+    if (best < 0) return;
+    float dy = (G.y10_hist[hp] - G.y10_hist[pp]) / 100.0f;
+    const char *why = r < 0 && dy > 0.05f ? "as yields jumped" : r > 0 && dy < -0.05f ? "as yields fell"
+                    : r < 0 && G.m.sentiment < -0.2f ? "on recession fears" : r > 0 && G.m.sentiment > 0.2f ? "on growth hopes"
+                    : r < 0 ? "on heavy selling" : "on broad buying";
+    add_news(255, r > 0 ? 1 : -1, "Stocks %+.1f%% %s; %s %+.1f%%, 10Y %+.2f",
+             r * 100, why, sector_name(r > 0 ? best : worst), (r > 0 ? sr[best] : sr[worst]) * 100, dy);
+}
+
+/* each ETF's value moves with the market value of what it holds since the last valuation */
+void etf_update(void) {
+    if (!G.netfs) return;
+    static double now[MAX_ETFS], ref[MAX_ETFS];
+    for (int k = 0; k < G.netfs; k++) now[k] = ref[k] = 0;
+    for (int i = 0; i < G.nstocks; i++) {
+        Asset *s = &G.a[i];
+        if (s->delisted || !(s->etf_ref > 0)) { s->etf_ref = s->price; continue; }
+        double c = (double)s->price * s->shares, r = (double)s->etf_ref * s->shares;
+        now[0] += c; ref[0] += r;
+        for (int k = 1; k < G.netfs; k++) if (G.a[etf0() + k].etf_sec == s->sector) { now[k] += c; ref[k] += r; }
+        s->etf_ref = s->price;
+    }
+    for (int k = 0; k < G.netfs; k++) {
+        Asset *e = &G.a[etf0() + k];
+        if (ref[k] > 0) e->fair *= (float)(now[k] / ref[k]);
+        if (!(e->fair > 0.01f)) e->fair = 0.01f;
+        e->mid = e->fair; e->price = tick_round(e, e->mid);
+        if (e->price > e->hi) e->hi = e->price;
+        if (e->price < e->lo) e->lo = e->price;
+    }
+}
+
+/* a stock paid a dividend: the funds holding it collect their share for the monthly payout */
+static void etf_collect(int ai, float per_share) {
+    const Asset *s = &G.a[ai];
+    for (int k = 0; k < G.netfs; k++) {
+        Asset *e = &G.a[etf0() + k];
+        if (!etf_holds(e, s)) continue;
+        double cap = 0;
+        for (int i = 0; i < G.nstocks; i++) if (etf_holds(e, &G.a[i])) cap += (double)G.a[i].price * G.a[i].shares;
+        if (cap > 0) e->div_amt += (float)(e->fair * per_share * s->shares / cap);
+    }
+}
+
 /* ---------- bonds ---------- */
 static const float BOND_DUR[3] = { 1.9f, 8.0f, 4.0f };
 float bond_duration(const Asset *a) { return BOND_DUR[(a->sector - SEC_B_GOV2) % 3]; }
@@ -41,7 +128,7 @@ float bond_yield(const Asset *a) {
 }
 
 void recompute_fair(Asset *a) {
-    if (a->bond) return;                       /* the fund's value is tracked in price_step */
+    if (is_fund(a)) return;                    /* fund values are tracked in price_step / etf_update */
     if (a->stable) { a->fair = 1.0f; return; }
     if (a->crypto) {
         float f = a->adoption / a->supply * (1.0f + 0.6f * G.m.c_sent) * expf(0.6f * a->hype);
@@ -65,7 +152,7 @@ double index_value(int crypto) {
     double v = 0;
     for (int i = 0; i < G.nassets; i++) {
         const Asset *a = &G.a[i];
-        if (a->crypto != crypto || a->stable || a->delisted || a->bond) continue;
+        if (a->crypto != crypto || a->stable || a->delisted || is_fund(a)) continue;
         v += (double)a->price * (crypto ? a->supply : a->shares);
     }
     return v;
@@ -238,12 +325,22 @@ static void pay_dividend(int ai) {
         if (c->pos[ai] == 0) continue;
         double amt = (double)c->pos[ai] * d;     /* shorts owe it */
         c->cash += amt;
+        if (w == OWNER_PLAYER && amt > 0 && a->price > 0 &&
+            (CFG.drip == 3 || (CFG.drip == 1 && is_stock(a)) || (CFG.drip == 2 && a->bond))) {
+            float q = lot_round(a, (float)(amt * 0.99 / ask_of(a))), avg;   /* fees come out of the rest */
+            log_player(ai, SIDE_BUY, 1, c->pos[ai], d, 0);
+            if (q > 0) execute(OWNER_PLAYER, ai, SIDE_BUY, q, 0, &avg);
+            char m[20]; fmt_money(m, amt);
+            snprintf(EV.msg, sizeof EV.msg, "Dividend %s %s reinvested", a->tk, m);
+            continue;
+        }
         if (w == OWNER_PLAYER) {
             log_player(ai, c->pos[ai] > 0 ? SIDE_BUY : SIDE_SHORT, 1, c->pos[ai], d, 0);
             char m[20]; fmt_money(m, amt);
             snprintf(EV.msg, sizeof EV.msg, "Dividend %s: %s %s", a->tk, amt >= 0 ? "received" : "owed", m);
         }
     }
+    if (is_stock(a) && d > 0) etf_collect(ai, d);
     a->mid -= d; if (a->mid < 0.01f) a->mid = 0.01f;
     a->price = tick_round(a, a->mid);
     a->div_day = -1;
@@ -279,10 +376,20 @@ static void macro_daily(void) {
         move_yields(0.5f * d, 0.15f * d, 0);                     /* the 2-year moves with the bank */
         if (fabsf(d) < 0.001f) add_news(255, 0, "Central bank holds rates at %.2f%%", m->rate * 100);
         else add_news(255, d < 0 ? 1 : -1, "Central bank %s rates %.2f%% to %.2f%%", d > 0 ? "hikes" : "cuts", fabsf(d) * 100, m->rate * 100);
-        /* rates reprice every stock */
+        /* rates reprice every stock: growth companies most */
+        float gsum = 0, ssum = 0; int gn = 0, sn = 0;
         for (int i = 0; i < G.nstocks; i++) {
-            Asset *a = &G.a[i]; float old = a->fair; recompute_fair(a);
-            gap(a, 0.5f * logf(a->fair / old));
+            Asset *a = &G.a[i];
+            if (a->delisted) continue;
+            float old = a->fair; recompute_fair(a);
+            float lg = 0.5f * logf(a->fair / old);
+            gap(a, lg);
+            if (a->growth > 0.12f) { gsum += lg; gn++; } else if (a->growth < 0.06f) { ssum += lg; sn++; }
+        }
+        if (CFG.explain && fabsf(d) >= 0.001f && (gn || sn)) {
+            float b10 = -BOND_DUR[1] * 0.15f * d;
+            add_news(255, 0, "Why: growth stocks %+.1f%%, steady %+.1f%%, 10Y bonds %+.1f%%",
+                     gn ? (expf(gsum / gn) - 1) * 100 : 0, sn ? (expf(ssum / sn) - 1) * 100 : 0, b10 * 100);
         }
     }
     /* crypto cycle */
@@ -316,7 +423,7 @@ static void rates_daily(void) {
     /* the anchor of each stock and coin wanders */
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
-        if (a->stable || a->bond) continue;
+        if (a->stable || is_fund(a)) continue;
         a->drift_gap += -0.015f * a->drift_gap + rnd_gauss() * (a->crypto ? 0.02f : 0.01f);
     }
 }
@@ -396,6 +503,8 @@ static void end_of_day(void) {
     G.idx_hist[hp] = G.idx_base > 0 ? (float)(1000.0 * index_value(0) / G.idx_base) : 0;
     G.cidx_hist[hp] = G.cidx_base > 0 ? (float)(1000.0 * index_value(1) / G.cidx_base) : 0;
     G.eq_hist[hp] = equity_of(0);
+    G.y2_hist[hp] = (int16_t)lrintf(G.m.y2 * 10000); G.y10_hist[hp] = (int16_t)lrintf(G.m.y10 * 10000);
+    if (CFG.explain && G.hist_n > 1) market_wrap(hp);
     G.hist_pos = (hp + 1) % HIST;
     if (G.hist_n < HIST) G.hist_n++;
     if (G.eq_hist[hp] > G.peak_eq) G.peak_eq = G.eq_hist[hp];
@@ -403,7 +512,7 @@ static void end_of_day(void) {
     Macro *m = &G.m;
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
-        if (a->stable || a->bond) continue;
+        if (a->stable || is_fund(a)) continue;
         if (!a->crypto) {
             float macro = a->cyc * (m->gdp - 0.02f) * 3.0f;
             a->revenue *= expf((a->growth + macro) / DAYS_PER_YEAR + rnd_gauss() * 0.004f);
@@ -424,12 +533,22 @@ static void end_of_day(void) {
         if (a->div_day >= 0 && a->div_day <= G.day && !G.frozen) pay_dividend(i);   /* waits out a freeze */
     }
     /* bond funds pay out their interest every month */
-    for (int i = G.nassets - G.nbonds; i < G.nassets; i++) {
+    for (int i = bond0(); i < etf0(); i++) {
         Asset *a = &G.a[i];
         if (!a->bond || G.frozen || (G.day + a->earn_off) % 21) continue;
         a->div_amt = a->price * bond_yield(a) * 21 / DAYS_PER_YEAR;
         pay_dividend(i);
         a->fair -= a->div_amt;
+        a->mid = a->fair; a->price = tick_round(a, a->mid);
+    }
+    /* index funds revalue, then pass on the dividends they collected, monthly */
+    etf_update();
+    for (int i = etf0(); i < G.nassets; i++) {
+        Asset *a = &G.a[i];
+        if (!a->etf || G.frozen || (G.day + a->earn_off) % 21 || a->div_amt <= 0) continue;
+        float d = a->div_amt;
+        pay_dividend(i);
+        a->fair -= d; a->div_amt = 0;
         a->mid = a->fair; a->price = tick_round(a, a->mid);
     }
     /* interest and borrow fees */
@@ -484,6 +603,34 @@ static float garch(float h, float z, float a, float b, float g) {
 }
 
 /* every change in yields reprices the bond funds: duration times the change */
+void admin_yield(int which, float v) {
+    Macro *m = &G.m;
+    move_yields(which == 0 ? v - m->y2 : 0, which == 1 ? v - m->y10 : 0, which == 2 ? v - m->hy : 0);
+    for (int i = 0; i < G.nstocks; i++) if (!G.a[i].delisted) recompute_fair(&G.a[i]);
+}
+
+int admin_depeg(float peg) {
+    for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) {
+        Asset *a = &G.a[i];
+        if (!a->stable) continue;
+        a->peg = peg; a->unlock_pct = peg < -0.002f;
+        a->mid = 1 + peg; a->price = tick_round(a, a->mid);
+        add_news(i, peg < 0 ? -1 : 1, peg < 0 ? "%s loses its peg: trades at %.3f" : "%s back on its $1 peg", a->tk, 1 + peg);
+        return 1;
+    }
+    return 0;
+}
+
+void admin_coin(int ai, int kind, float x) {
+    Asset *a = &G.a[ai];
+    if (kind == 3) { a->hype = x; a->hype_up = x > 0; recompute_fair(a); return; }
+    if (kind == 0) { a->supply *= 1 + x; add_news(ai, -1, "%s token unlock: supply up %.0f%%", a->tk, x * 100); }
+    else if (kind == 1) { a->inflation *= 0.5f; a->adoption *= 1.04f; add_news(ai, 1, "%s halving: new supply cut in half", a->tk); }
+    else { a->supply *= 1 - x; add_news(ai, 1, "%s burns %.1f%% of its supply", a->tk, x * 100); }
+    float old = a->fair; recompute_fair(a);
+    gap(a, 0.5f * logf(a->fair / old) - (kind == 0 ? x * 0.3f : 0));
+}
+
 static void move_yields(float d2, float d10, float dhy) {
     Macro *m = &G.m;
     float o2 = m->y2, o10 = m->y10, ohy = m->hy;
@@ -491,7 +638,7 @@ static void move_yields(float d2, float d10, float dhy) {
     m->y10 = clampf(m->y10 + d10, 0.0005f, 0.25f);
     m->hy = clampf(m->hy + dhy, 0.015f, 0.25f);
     d2 = m->y2 - o2; d10 = m->y10 - o10; dhy = m->hy - ohy;
-    for (int i = G.nassets - G.nbonds; i < G.nassets; i++) {
+    for (int i = bond0(); i < etf0(); i++) {
         Asset *a = &G.a[i];
         if (!a->bond) continue;
         float dy = a->sector == SEC_B_GOV2 ? d2 : a->sector == SEC_B_GOV10 ? d10 : 0.5f * (d2 + d10) + dhy;
@@ -508,7 +655,7 @@ static void rates_hourly(float zm) {
     float dhy = rnd_gauss() * 0.0004f * s - zm * 0.00025f * sqrtf(m->hm);
     move_yields(d2, d10, dhy);
     /* bond funds earn their yield by the hour */
-    for (int i = G.nassets - G.nbonds; i < G.nassets; i++) {
+    for (int i = bond0(); i < etf0(); i++) {
         Asset *a = &G.a[i];
         if (!a->bond) continue;
         float carry = bond_yield(a) / TICKS_PER_YEAR;
@@ -538,8 +685,8 @@ static void price_step(void) {
             a->mid = p > 0.01f ? p : 0.01f; a->price = tick_round(a, a->mid);
             continue;
         }
-        if (a->bond) {
-            a->mid = a->fair * expf(rnd_gauss() * 0.0003f);
+        if (is_fund(a)) {
+            a->mid = a->fair * expf(rnd_gauss() * (a->etf ? 0.0001f : 0.0003f));
             a->price = tick_round(a, a->mid);
             if (a->price > a->hi) a->hi = a->price;
             if (a->price < a->lo) a->lo = a->price;
@@ -629,6 +776,7 @@ void sim_tick(void) {
     brokers_tick();
     process_orders();
     check_alerts();
+    etf_update();
     for (int w = 0; w <= G.nbrokers; w++) if (G.acc[w].active) margin_check(w);
     G.hour++;
     if (G.hour >= HOURS_PER_DAY) { G.hour = 0; end_of_day(); }
@@ -768,7 +916,7 @@ static void apply_split(int ai, double f) {
     float ff = (float)f, inv = (float)(1.0 / f);
     a->price *= inv; a->mid *= inv; a->fair *= inv; a->prev_close *= inv;
     a->open *= inv; a->hi *= inv; a->lo *= inv;
-    a->est_eps *= inv; a->last_eps *= inv; a->div_amt *= inv;
+    a->est_eps *= inv; a->last_eps *= inv; a->div_amt *= inv; a->etf_ref *= inv;
     if (a->crypto) a->supply *= ff; else a->shares *= ff;
     a->adv *= ff; a->vol_today *= ff; a->mm_recent *= ff; a->flow *= ff;
     a->mm_inv *= f; a->retail_pos *= f; a->short_int *= f;
@@ -798,7 +946,7 @@ void split_check(void) {
     if (!CFG.f_splits) return;
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
-        if (a->stable || a->delisted || a->bond) continue;
+        if (a->stable || a->delisted || is_fund(a)) continue;
         if (a->split_factor == 0) a->split_factor = 1;
         if (!a->crypto) {
             if (a->price > MAX_STOCK_PRICE) {
@@ -822,7 +970,7 @@ void admin_news(int asset, int sector, int scope, float pct, const char *headlin
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         if (a->stable) continue;
-        if (a->bond) continue;
+        if (is_fund(a)) continue;
         bool hit = (scope == 0 && i == asset) || (scope == 1 && a->sector == sector && !a->crypto) ||
                    (scope == 2 && !a->crypto) || (scope == 3 && a->crypto);
         if (!hit) continue;
@@ -853,7 +1001,7 @@ void force_takeover(int ai, float premium_pct) {
 }
 
 void force_split(int ai, double f) {
-    if (G.a[ai].bond) return;
+    if (is_fund(&G.a[ai])) return;
     apply_split(ai, f);
     if (f >= 1) add_news(ai, 0, "%s splits %g-for-1", G.a[ai].tk, f);
     else add_news(ai, 0, "%s reverse split: 1 for %g", G.a[ai].tk, 1 / f);

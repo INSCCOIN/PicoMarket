@@ -286,15 +286,15 @@ static int selftest(void) {
     CHECK(bad <= G.nassets / 6, "realized volatility near targets (%d outliers)", bad);
     {   /* bonds, the yield curve and coin events over a long run */
         new_world(11, 16);
-        int g10 = G.nassets - G.nbonds + 1, inv = 0, unl = 0;
+        int g10 = bond0() + 1, inv = 0, unl = 0;
         float lo = 1e9f, hi = 0, s0 = 0;
-        for (int i = G.nstocks; i < G.nassets - G.nbonds; i++) s0 += G.a[i].supply;
+        for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) s0 += G.a[i].supply;
         for (int d = 0; d < 1500; d++) {
             for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick();
             float px = G.a[g10].price; if (px < lo) lo = px; if (px > hi) hi = px;
             if (G.m.inverted) inv++;
         }
-        float s1 = 0; for (int i = G.nstocks; i < G.nassets - G.nbonds; i++) s1 += G.a[i].supply;
+        float s1 = 0; for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) s1 += G.a[i].supply;
         unl = s1 != s0;
         CHECK(G.nbonds == 3 && G.a[g10].bond && !strcmp(G.a[g10].tk, "GOV10"), "three bond funds listed");
         CHECK(lo > 60 && hi < 140 && hi > lo * 1.03f, "10-year bond moves with yields (%.1f..%.1f)", lo, hi);
@@ -302,18 +302,36 @@ static int selftest(void) {
         CHECK(unl, "coin supply changes from unlocks, halvings and burns");
         char e[64]; CHECK(!opt_buy(g10, 1, 100, 30, 1, e, sizeof e), "options refuse bonds");
     }
+    {   /* index funds follow their holdings and pass on dividends */
+        new_world(12, 8);
+        int mk = etf0();
+        CHECK(G.netfs >= 2 && G.a[mk].etf && !strcmp(G.a[mk].tk, "MKT"), "%d index funds listed", G.netfs);
+        G.acc[0].pos[mk] = 100; G.acc[0].cash -= 100 * G.a[mk].price;
+        double i0 = index_value(0), p0 = G.a[mk].price, c0 = G.acc[0].cash;
+        for (int d = 0; d < 40 * HOURS_PER_DAY; d++) sim_tick();
+        double ir = index_value(0) / i0, er = G.a[mk].price / p0;
+        CHECK(fabs(er / ir - 1) < 0.08, "MKT tracks the market (%.3f vs index %.3f)", er, ir);
+        CHECK(G.acc[0].cash > c0, "MKT paid dividends (%.2f)", G.acc[0].cash - c0);
+        int sx = etf0() + 1, sec = G.a[sx].etf_sec, ok = sec < NUM_STOCK_SECTORS;
+        for (int i = 0; i < G.nstocks; i++) if (etf_holds(&G.a[sx], &G.a[i]) && G.a[i].sector != sec) ok = 0;
+        CHECK(ok, "%s holds only %s stocks", G.a[sx].tk, sector_name(sec));
+    }
     printf("  stock index %.1f, crypto index %.1f, phase %s, rate %.2f%%\n",
            G.idx_hist[(G.hist_pos - 1 + HIST) % HIST], G.cidx_hist[(G.hist_pos - 1 + HIST) % HIST], phase_name(G.m.phase), G.m.rate * 100);
     int active = 0; for (int w = 1; w <= G.nbrokers; w++) if (G.acc[w].trades) active++;
     CHECK(active >= G.nbrokers * 2 / 3, "%d/%d brokers trading", active, G.nbrokers);
 
     /* save / load round trip: load, save again, files must match byte for byte */
+    static Game g_saved; g_saved = G;
     int32_t day = G.day;
     CHECK(save_game(3) > 0, "save to %s", slot_file(3));
     uint32_t h0 = state_hash();
     sim_tick();
     int lr = load_game(3);
     CHECK(lr == 1 && G.day == day, "load restores the game (result %d)", lr);
+    if (getenv("DBGSAVE")) { static Game g2; G = g_saved; g2 = G; G.hdr_eq = 0; g2.hdr_eq = 0; load_game(3); G.hdr_eq = 0;
+        for (size_t o = 0; o < sizeof G; o++) if (((uint8_t*)&G)[o] != ((uint8_t*)&g2)[o]) {
+            size_t ao = o - offsetof(Game, a); printf("diff at %zu (asset %zu off %zu) mid %.9g vs %.9g price %.9g tk %s\n", o, ao / sizeof(Asset), ao % sizeof(Asset), G.a[ao/sizeof(Asset)].mid, g2.a[ao/sizeof(Asset)].mid, g2.a[ao/sizeof(Asset)].price, g2.a[ao/sizeof(Asset)].tk); break; } }
     CHECK(state_hash() == h0, "loaded state equals the saved state exactly");
     save_game(4);
     CHECK(files_equal("save3.txt", "save4.txt"), "re-saving gives an identical text file");
@@ -457,7 +475,7 @@ static int selftest(void) {
     /* every key of the new settings survives the file */
     settings_defaults(); CFG.f_crypto = 0; CFG.fees = FEE_FLAT; CFG.volatility = VOL_CHAOTIC; CFG.theme = TH_FOREST;
     CFG.accent = 4; CFG.short_nums = 1; CFG.price_dec = 3; CFG.date_fmt = DATE_HIDDEN; CFG.hdr_cash = 1; CFG.s_year = 1;
-    CFG.key_repeat = 3; CFG.csv_on = 1; CFG.csv_every = CSV_MONTH; CFG.start_cash = 5; CFG.f_splits = 0;
+    CFG.key_repeat = 3; CFG.csv_on = 1; CFG.csv_every = CSV_MONTH; CFG.start_cash = 5; CFG.f_splits = 0; CFG.drip = 3; CFG.chart_pal = 2; CFG.explain = 0; CFG.f_etfs = 0;
     Settings want = CFG;
     settings_save(); settings_defaults(); settings_load();
     CHECK(!memcmp(&want, &CFG, sizeof CFG), "all %d settings read back exactly", (int)(sizeof CFG / sizeof(int)));
@@ -551,6 +569,47 @@ static int selftest(void) {
     }
     CFG.csv_on = 0;
     settings_defaults(); settings_apply();
+
+    /* this round: new admin commands, reinvested dividends, reversed sorts, rate shock */
+    {
+        new_world(22, 8);
+        float y2 = G.m.y2, p10 = G.a[bond0() + 1].fair;
+        run_command("admin yield 10y 6");
+        CHECK(fabsf(G.m.y10 - 0.06f) < 1e-5f && G.a[bond0() + 1].fair < p10 && G.m.y2 == y2, "admin yield 10y 6: GOV10 falls (%.1f to %.1f)", p10, G.a[bond0() + 1].fair);
+        run_command("admin invert");
+        CHECK(G.m.y10 < G.m.y2, "admin invert puts 10Y below 2Y");
+        run_command("admin depeg -25");
+        int sc = G.nstocks; while (!G.a[sc].stable) sc++;
+        CHECK(fabsf(G.a[sc].price - 0.75f) < 0.01f, "admin depeg -25: stablecoin at %.3f", G.a[sc].price);
+        run_command("admin depeg 0");
+        CHECK(fabsf(G.a[sc].price - 1) < 0.01f, "admin depeg 0 restores the peg");
+        int coin = sc + 1; float s0 = G.a[coin].supply; char cmd[64];
+        snprintf(cmd, sizeof cmd, "admin unlock %s 20", G.a[coin].tk); run_command(cmd);
+        CHECK(fabsf(G.a[coin].supply / s0 - 1.2f) < 1e-3f, "admin unlock adds 20%% supply");
+        snprintf(cmd, sizeof cmd, "admin bankrupt %s", G.a[bond0()].tk); run_command(cmd);
+        CHECK(!G.a[bond0()].delisted, "admin bankrupt refuses a bond fund");
+        /* rate shock: bonds and growth stocks lose when rates rise */
+        int g = -1; for (int i = 0; i < G.nstocks; i++) if (g < 0 || G.a[i].growth > G.a[g].growth) g = i;
+        CHECK(rate_shock(bond0() + 1, 0.01f) < -0.07f && rate_shock(g, 0.01f) < 0 && rate_shock(G.nstocks, 0.01f) == 0,
+              "rate shock: GOV10 %.1f%%, top grower %.1f%%, coin 0", rate_shock(bond0() + 1, 0.01f) * 100, rate_shock(g, 0.01f) * 100);
+        /* dividend reinvestment buys more instead of paying cash */
+        CFG.drip = 2;
+        int gb = bond0(); G.acc[0].pos[gb] = 1000; G.acc[0].cash = 1e6;
+        double paid_cash = 0;
+        for (int d = 0; d < 22 * HOURS_PER_DAY; d++) {
+            double cb = G.acc[0].cash; float pb = (float)G.acc[0].pos[gb];
+            sim_tick();
+            if (G.acc[0].pos[gb] == pb && G.acc[0].cash - cb > 500) paid_cash += G.acc[0].cash - cb;   /* a cash payout */
+        }
+        CHECK(paid_cash == 0 && G.acc[0].pos[gb] > 1000, "reinvested bond interest: %.0f units now", G.acc[0].pos[gb]);
+        CFG.drip = 0;
+        /* sorting: the second press reverses */
+        static int lst[MAX_ASSETS]; U.filter = F_ALL; U.sort = SORT_PRICE; U.sort_rev = 0;
+        int n = visible_assets(lst); float hi0 = G.a[lst[0]].price;
+        U.sort_rev = 1; visible_assets(lst); float lo0 = G.a[lst[0]].price;
+        CHECK(hi0 >= lo0 && lo0 <= G.a[lst[n - 1]].price, "price sort high-lo then low-hi");
+        U.sort = SORT_LIST; U.sort_rev = 0;
+    }
 
     /* admin commands, through the command line */
     {

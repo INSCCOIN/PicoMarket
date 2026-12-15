@@ -131,6 +131,49 @@ static void init_history(Asset *a) {
     }
 }
 
+/* index funds: one for the whole market, one for each sector with 2+ companies.
+ * History is rebuilt from the holdings' own price history. */
+static void make_etfs(void) {
+    static const char *STK[NUM_STOCK_SECTORS] = { "XTEC", "XHLT", "XFIN", "XNRG", "XCON", "XIND", "XUTL", "XRLT", "XMAT", "XTEL" };
+    G.netfs = 0;
+    if (!G.nstocks) return;
+    int cnt[NUM_STOCK_SECTORS] = { 0 };
+    for (int i = 0; i < G.nstocks; i++) cnt[G.a[i].sector]++;
+    for (int s = -1; s < NUM_STOCK_SECTORS && G.netfs < MAX_ETFS; s++) {
+        if (s >= 0 && cnt[s] < 2) continue;
+        Asset *e = &G.a[G.nassets];
+        memset(e, 0, sizeof *e);
+        e->listed_day = -1; e->div_day = -1; e->last_news = -1; e->unlock_day = e->supply_day = -1;
+        e->etf = 1; e->etf_sec = (uint8_t)(s < 0 ? 255 : s);
+        e->sector = (uint8_t)(s < 0 ? SEC_INDUST : s);
+        if (s < 0) { strcpy(e->tk, "MKT"); strcpy(e->name, "Total Market ETF"); }
+        else { strcpy(e->tk, STK[s]); snprintf(e->name, sizeof e->name, "%s Sector ETF", sector_name(s)); }
+        e->shares = 3000; e->adv = 3e6f; e->spread = 0.0002f;
+        e->h = 1; e->split_factor = 1;
+        e->earn_off = (int16_t)(3 + G.netfs * 2);
+        /* average beta, cyclicality and volatility of the holdings, weighted by value */
+        double cap = 0, b = 0, c = 0, v = 0;
+        for (int i = 0; i < G.nstocks; i++) {
+            const Asset *a = &G.a[i];
+            if (!etf_holds(e, a)) continue;
+            double w = (double)a->price * a->shares;
+            cap += w; b += w * a->beta; c += w * a->cyc; v += w * a->vol;
+        }
+        e->beta = (float)(b / cap); e->cyc = (float)(c / cap); e->vol = (float)(v / cap) * (s < 0 ? 0.45f : 0.65f);
+        e->price = e->mid = e->fair = s < 0 ? 100.0f : 50.0f;
+        for (int k = 0; k < G.hist_n; k++) {   /* value-weighted history, scaled to today's price */
+            double cv = 0;
+            for (int i = 0; i < G.nstocks; i++) if (etf_holds(e, &G.a[i])) cv += (double)bar_close(&G.a[i], k) * G.a[i].shares;
+            float px = (float)(e->price * cv / cap);
+            float pv = k ? bar_close(e, k - 1) : px;
+            bar_set(e, k, pv, fmaxf(pv, px) * 1.002f, fminf(pv, px) * 0.998f, px, 0);
+        }
+        e->prev_close = e->open = e->hi = e->lo = e->price;
+        G.nassets++; G.netfs++;
+    }
+    for (int i = 0; i < G.nstocks; i++) G.a[i].etf_ref = G.a[i].price;
+}
+
 /* bond funds: price is a net asset value driven by yields (see sim.c) */
 static void make_bond(Asset *a, int kind) {
     static const char *TK[3] = { "GOV2", "GOV10", "HYLD" };
@@ -342,17 +385,19 @@ void world_new(const NewGameOpts *o) {
         double sv = 0, cv = 0;
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
-            if (a->stable || a->bond) continue;
+            if (a->stable || is_fund(a)) continue;
             if (a->crypto) cv += (double)bar_close(a, k) * a->supply; else sv += (double)bar_close(a, k) * a->shares;
         }
         G.idx_hist[k] = G.idx_base > 0 ? (float)(1000.0 * sv / G.idx_base) : 0;
         G.cidx_hist[k] = G.cidx_base > 0 ? (float)(1000.0 * cv / G.cidx_base) : 0;
         G.eq_hist[k] = o->cash;
+        G.y2_hist[k] = (int16_t)lrintf(G.m.y2 * 10000); G.y10_hist[k] = (int16_t)lrintf(G.m.y10 * 10000);
     }
     /* first few tickers on the watch list */
     for (int i = 0; i < 4 && i < G.nassets; i++) G.watch[G.nwatch++] = i;
     for (int i = 0; i < G.nassets; i++) G.a[i].split_factor = 1;
     split_check();
+    make_etfs();
 
     add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
 }

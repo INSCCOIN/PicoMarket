@@ -24,6 +24,8 @@ static const char *const L_PANELS[] = { "Plain", "Boxed" };
 static const char *const L_FEES[] = { "Percent", "None", "Flat 5 a trade" };
 static const char *const L_VOL[] = { "Calm", "Normal", "Chaotic" };
 static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000", "Custom" };
+static const char *const L_DRIP[] = { "Off", "Stocks", "Bond funds", "Everything" };
+static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-blind" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
 static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
@@ -40,10 +42,10 @@ static const SItem SITEMS[] = {
     HEAD("FEATURES  (change the game in progress too)"),
     ONF("Options trading", f_options), ONF("Crypto", f_crypto), ONF("Short selling & margin", f_short),
     ONF("Stop, trailing & TWAP orders", f_advorders), ONF("IPOs", f_ipo), ONF("Bankruptcies", f_bankrupt),
-    ONF("Takeovers", f_takeover), ONF("Surprise news events", f_news), ONF("Earnings & dividends", f_earnings),
-    ONF("AI broker leaderboard", f_leaders), ONF("Stock splits", f_splits), ONF("Bonds", f_bonds),
+    ONF("Takeovers", f_takeover), ONF("Surprise news events", f_news), ONF("Explain big moves in news", explain), ONF("Earnings & dividends", f_earnings),
+    ONF("AI broker leaderboard", f_leaders), ONF("Stock splits", f_splits), ONF("Bonds", f_bonds), ONF("Index funds (ETFs)", f_etfs),
     HEAD("RULES"),
-    LST("Trading fees", fees, L_FEES), LST("Market volatility", volatility, L_VOL),
+    LST("Trading fees", fees, L_FEES), LST("Reinvest dividends", drip, L_DRIP), LST("Market volatility", volatility, L_VOL),
     HEAD("NEW GAMES"),
     LST("Starting cash", start_cash, L_CASH),
     NUM("  Custom amount", custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX, 0),
@@ -58,7 +60,7 @@ static const SItem SITEMS[] = {
     LST("  Write to the card", csv_every, L_CSV),
     HEAD("LOOK"),
     FN("Colour theme", theme, NUM_THEMES, theme_name), FN("Accent colour", accent, NUM_ACCENTS, accent_name),
-    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), ONF("Bold text", bold),
+    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
     LST("Tab bar", tabs_bottom, L_TABS), LST("Panels", boxed, L_PANELS),
     HEAD("NUMBERS & DATES"),
     FN("Currency", currency, NUM_CURRENCIES, currency_name), LST("Big numbers", short_nums, L_NUMS),
@@ -324,7 +326,7 @@ void scr_chart(void) {
         int plot_w = w - 4;
         int candles = U.candles && plot_w / n >= 3;
         int lastx = -1, lasty = 0;
-        int ma_len[2] = { 20, 50 }, ma_col[2] = { C_HI, C_MAG };
+        int ma_len[2] = { 20, 50 }, ma_col[2] = { C_HI, CFG.chart_pal == 2 ? C_LIGHT : C_MAG };
         int mpx[2] = { -1, -1 }, mpy[2] = { 0, 0 };
         for (int k = 0; k < n; k++) {
             float o, hh, ll, c; bar_at(ai, k, n, &o, &hh, &ll, &c);
@@ -338,7 +340,11 @@ void scr_chart(void) {
                 gfx_line(cx, YP(hh), cx, YP(ll), col);
                 int yo = YP(o), yc = YP(c), t = yo < yc ? yo : yc, b = yo < yc ? yc : yo;
                 int bw = x1 - x0 - 1; if (bw < 1) bw = 1;
-                gfx_fill(x0 + 1, t, bw, b - t + 1, col);
+                if (CFG.chart_pal && c >= o && bw >= 3 && b - t >= 2) {   /* hollow up candle: shape, not only colour */
+                    gfx_fill(x0 + 1, t, bw, 1, col); gfx_fill(x0 + 1, b, bw, 1, col);
+                    gfx_fill(x0 + 1, t, 1, b - t + 1, col); gfx_fill(x0 + bw, t, 1, b - t + 1, col);
+                    gfx_fill(x0 + 2, t + 1, bw - 2, b - t - 1, C_BG);
+                } else gfx_fill(x0 + 1, t, bw, b - t + 1, col);
             } else {
                 int cy = YP(c);
                 if (lastx >= 0) gfx_line(lastx, lasty, cx, cy, C_CYAN);

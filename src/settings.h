@@ -31,10 +31,13 @@ typedef struct {
 
     /* features: 1 = on. Changes apply at once to the loaded game. */
     int f_options, f_crypto, f_short, f_advorders;
-    int f_ipo, f_bankrupt, f_takeover, f_news, f_earnings, f_leaders, f_splits, f_bonds;
+    int f_ipo, f_bankrupt, f_takeover, f_news, f_earnings, f_leaders, f_splits, f_bonds, f_etfs;
     /* rules */
     int fees, start_cash, volatility;
-    int custom_cash;              /* dollars, used when start_cash is Custom */
+    int custom_cash;
+    int drip;                     /* reinvest dividends: 0 off, 1 stocks, 2 bond funds, 3 everything */
+    int chart_pal;
+    int explain;                  /* news says why markets moved */                /* chart colours: 0 standard, 1 hollow up candles, 2 colour-blind */              /* dollars, used when start_cash is Custom */
     /* look */
     int short_nums, money_dec, price_dec, date_fmt, accent;
     int hdr_date, hdr_speed, hdr_cash, hdr_equity, hdr_daypl, hdr_return;
@@ -46,6 +49,7 @@ typedef struct {
 } Settings;
 
 extern const double START_CASH[NUM_START_CASH];
+void   chart_colours(int on);    /* swap in the colour-blind chart colours (chart screen only) */
 double start_cash_value(int i);   /* the amount for a start_cash choice (Custom = custom_cash) */
 int    cash_step(int v, int d);   /* next amount on a 1-2-5 ladder */
 extern int KEY_REPEAT_MS;      /* read by the platform: 0 = arrows do not repeat */

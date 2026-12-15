@@ -57,9 +57,13 @@ static float sort_key(int i) {
     }
     return -(float)i;
 }
+static float sort_val(int i) {
+    float v = sort_key(i);
+    return U.sort_rev ? -v : v;
+}
 
 int asset_hidden(const Asset *a) {
-    return (a->crypto && !CFG.f_crypto) || (a->bond && !CFG.f_bonds);
+    return (a->crypto && !CFG.f_crypto) || (a->bond && !CFG.f_bonds) || (a->etf && !CFG.f_etfs);
 }
 
 void step_asset(int dir, int stocks_only) {
@@ -83,14 +87,15 @@ int visible_assets(int *out) {
             if (U.filter == F_STOCKS && !is_stock(a)) continue;
             if (U.filter == F_CRYPTO && !a->crypto) continue;
             if (U.filter == F_BONDS && !a->bond) continue;
+            if (U.filter == F_ETFS && !a->etf) continue;
             if (asset_hidden(a)) continue;
             out[n++] = i;
         }
     }
     if (U.sort != SORT_LIST) {
         for (int i = 1; i < n; i++) {
-            int v = out[i]; float kv = sort_key(v); int j = i - 1;
-            while (j >= 0 && sort_key(out[j]) < kv) { out[j + 1] = out[j]; j--; }
+            int v = out[i]; float kv = sort_val(v); int j = i - 1;
+            while (j >= 0 && sort_val(out[j]) < kv) { out[j + 1] = out[j]; j--; }
             out[j + 1] = v;
         }
     }
@@ -260,12 +265,12 @@ static void draw_footer(void) {
     static const char *hints[NUM_SCR] = {
         "Ent:open B/S/H/C:trade T:filter O:sort W:watch",
         "</> [ ] V B/S/H/C A:alert G:chart O:options",
-        "Up/Dn Ent:open X:close (options too)",
+        "Up/Dn Ent:open X:close A:analytics",
         "Up/Dn:scroll F:this asset only",
         "Up/Dn:scroll T:your trades / market tape",
         "Up/Dn X:cancel E:amend Z:cancel all",
         "Up/Dn: broker holdings",
-        "Economy, rates, sectors and crypto cycle",
+        "V: sectors / yield curve / calendar",
         "Up/Dn Ent:load S:save D:delete N:new",
         "</>:page",
     };
@@ -373,6 +378,7 @@ void game_sfx(int kind) {
 void features_changed(void) {
     if (!CFG.f_crypto && U.filter == F_CRYPTO) U.filter = F_ALL;
     if (!CFG.f_bonds && U.filter == F_BONDS) U.filter = F_ALL;
+    if (!CFG.f_etfs && U.filter == F_ETFS) U.filter = F_ALL;
     if (!CFG.f_leaders && U.screen == SCR_BROKERS) U.screen = SCR_MARKET;
     if (!CFG.f_options && U.screen == SCR_OPTIONS) U.screen = SCR_ASSET;
     if (U.have_game && U.cur < G.nassets && asset_hidden(&G.a[U.cur])) {
@@ -453,6 +459,11 @@ void ui_frame(void) {
         }
         if (!used) global_key(k);
         handle_events();
+    }
+    {   /* colour-blind chart colours apply while the chart is on screen */
+        static int cb_on = 0;
+        int want = U.screen == SCR_CHART && CFG.chart_pal == 2;
+        if (want != cb_on) { cb_on = want; chart_colours(want); }
     }
     uint32_t now = plat_ms();
     int in_game = U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS;
