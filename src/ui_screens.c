@@ -70,7 +70,7 @@ static void spark(int x, int y, int w, int h, const Asset *a) {
 
 /* ================= 1: market ================= */
 static const char *FILTER_NAMES[NUM_F] = { "ALL", "STOCKS", "CRYPTO", "BONDS", "WATCHLIST" };
-static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap" };
+static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap", "price" };
 
 void scr_market(void) {
     static int list[MAX_ASSETS];

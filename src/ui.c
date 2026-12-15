@@ -53,6 +53,7 @@ static float sort_key(int i) {
         }
         case SORT_VOL: return a->vol_today * a->price;
         case SORT_CAP: return a->price * (a->crypto ? a->supply : a->shares);
+        case SORT_PRICE: return a->price;
     }
     return -(float)i;
 }
