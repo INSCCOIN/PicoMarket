@@ -290,17 +290,65 @@ int main(void) {
     }
 }
 #else
+/* If anything crashes, paint a report instead of leaving a dead screen. */
+static volatile const char *boot_stage = "start";
+
+void __attribute__((used)) fault_report(uint32_t *sp, uint32_t kind) {
+    gfx_clear(C_DNBG);
+    gfx_text(1, 1, kind ? "PicoMarket PANIC" : "PicoMarket CRASHED (hard fault)", C_FG, -1);
+    gfx_textf(1, 3, C_HI, -1, "stage: %s", (const char *)boot_stage);
+    if (sp) {
+        gfx_textf(1, 4, C_FG, -1, "pc %08lx  lr %08lx", (unsigned long)sp[6], (unsigned long)sp[5]);
+        gfx_textf(1, 5, C_FG, -1, "sp %08lx", (unsigned long)(uintptr_t)sp);
+    }
+    gfx_text(1, 7, "Please send a photo of this screen.", C_DIM, -1);
+    win_next = -1;
+    gpio_put(LCD_CS, 1);
+    gfx_flush(1);
+    for (;;) { led(1); busy_wait_us_32(80000); led(0); busy_wait_us_32(80000); }
+}
+
+void __attribute__((naked)) isr_hardfault(void) {
+    __asm volatile(
+        "movs r1, #0\n"
+        "mov r0, lr\n"
+        "movs r2, #4\n"
+        "tst r0, r2\n"
+        "beq 1f\n"
+        "mrs r0, psp\n"
+        "b fault_report\n"
+        "1: mrs r0, msp\n"
+        "b fault_report\n");
+}
+
+static void stage(const char *s, int row) {
+    boot_stage = s;
+    gfx_textf(1, row, C_DIM, -1, "%s...", s);
+    gfx_flush(0);
+}
+
 int main(void) {
     for (int i = 0; i < 16; i++) {
         pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
     }
     led_init();
-    led(1);                     /* LED on = firmware is running */
-    kbd_init();
+    led(1);
+    boot_stage = "lcd";
     lcd_init();
-    ui_init();
     gfx_clear(C_BG);
+    gfx_text(1, 1, "PicoMarket starting", C_HI, -1);
     gfx_flush(1);
-    for (;;) ui_frame();
+    stage("keyboard", 3);
+    kbd_init();
+    stage("ui init", 4);
+    ui_init();
+    stage("first frame", 5);
+    boot_stage = "running";
+    uint32_t blink = 0;
+    for (;;) {
+        ui_frame();
+        uint32_t now = plat_ms();
+        if (now - blink > 500) { blink = now; led(!gpio_get(PICO_DEFAULT_LED_PIN)); }   /* heartbeat */
+    }
 }
 #endif
