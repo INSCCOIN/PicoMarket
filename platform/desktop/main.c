@@ -28,6 +28,9 @@ void plat_lcd_row(int y, const uint8_t *row4) {
 }
 void plat_lcd_done(void) {}
 int plat_battery(void) { return -1; }
+static int host_mhz = 150;
+int plat_set_cpu_mhz(int mhz) { host_mhz = mhz < 100 ? 100 : mhz > 300 ? 300 : mhz; return host_mhz; }
+int plat_cpu_mhz(void) { return host_mhz; }
 void plat_idle(void) {}
 
 /* the SD card is a folder: <sd_root>/PicoMarket/... ; --nosd removes it */
@@ -103,7 +106,7 @@ static int run_script(const char *fn) {
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
-        else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), U.msg);
+        else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);
     }
     fclose(f);
     return 0;
@@ -475,7 +478,7 @@ static int selftest(void) {
     /* every key of the new settings survives the file */
     settings_defaults(); CFG.f_crypto = 0; CFG.fees = FEE_FLAT; CFG.volatility = VOL_CHAOTIC; CFG.theme = TH_FOREST;
     CFG.accent = 4; CFG.short_nums = 1; CFG.price_dec = 3; CFG.date_fmt = DATE_HIDDEN; CFG.hdr_cash = 1; CFG.s_year = 1;
-    CFG.key_repeat = 3; CFG.csv_on = 1; CFG.csv_every = CSV_MONTH; CFG.start_cash = 5; CFG.f_splits = 0; CFG.drip = 3; CFG.chart_pal = 2; CFG.explain = 0; CFG.f_etfs = 0;
+    CFG.key_repeat = 3; CFG.csv_on = 1; CFG.csv_every = CSV_MONTH; CFG.start_cash = 5; CFG.f_splits = 0; CFG.drip = 3; CFG.chart_pal = 2; CFG.explain = 0; CFG.f_etfs = 0; CFG.cpu_speed = 5; CFG.cpu_dynamic = 1;
     Settings want = CFG;
     settings_save(); settings_defaults(); settings_load();
     CHECK(!memcmp(&want, &CFG, sizeof CFG), "all %d settings read back exactly", (int)(sizeof CFG / sizeof(int)));

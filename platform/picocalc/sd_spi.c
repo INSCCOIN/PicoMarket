@@ -147,6 +147,7 @@ int sd_init(void)
 }
 
 void sd_deinit(void) { sd_ok = 0; }
+void sd_reclock(void) { spi_set_baudrate(SD_SPI, sd_ok ? SD_FAST_HZ : SD_SLOW_HZ); }
 int sd_ready(void) { return sd_ok; }
 int sd_is_hc(void) { return sd_hc; }
 uint32_t sd_sectors(void) { return sectors; }

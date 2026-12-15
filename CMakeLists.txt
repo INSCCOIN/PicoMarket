@@ -16,7 +16,7 @@ pico_sdk_init()
 file(GLOB GAME_SRC ${CMAKE_CURRENT_LIST_DIR}/src/*.c)
 set(PICO_SRC platform/picocalc/main.c platform/picocalc/sd_spi.c platform/picocalc/diskio.c
              third_party/fatfs/ff.c third_party/fatfs/ffunicode.c)
-set(PICO_LIBS pico_stdlib hardware_clocks hardware_watchdog hardware_spi hardware_i2c hardware_pwm)
+set(PICO_LIBS pico_stdlib hardware_clocks hardware_watchdog hardware_spi hardware_i2c hardware_pwm hardware_vreg)
 add_executable(picomarket ${GAME_SRC} ${PICO_SRC})
 target_include_directories(picomarket PRIVATE src platform/picocalc third_party/fatfs)
 target_compile_options(picomarket PRIVATE -O2 -Wall -Wno-unused-parameter -Wno-format-truncation)

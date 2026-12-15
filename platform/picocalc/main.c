@@ -14,6 +14,8 @@
 #include "ff.h"
 #include "sd_spi.h"
 #include "hardware/clocks.h"
+#include "hardware/vreg.h"
+#include "hardware/structs/qmi.h"
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
 #include "../../src/ui.h"
@@ -38,9 +40,10 @@ static void wr_dat(const uint8_t *d, size_t n) { if (!n) return; gpio_put(LCD_DC
 static void reg(uint8_t c, const uint8_t *d, size_t n) { wr_cmd(c); wr_dat(d, n); }
 #define REG(c, ...) do { static const uint8_t _d[] = { __VA_ARGS__ }; reg((c), _d, sizeof _d); } while (0)
 
+/* the panel is driven at a quarter of the stock 150 MHz whatever the CPU runs at */
 static uint32_t lcd_hz(void) {
     uint32_t hz = clock_get_hz(clk_peri) / 4u;
-    return hz > 62500000u ? 62500000u : hz;
+    return hz > 37500000u ? 37500000u : hz;
 }
 
 static void lcd_window(int x, int y, int w, int h) {
@@ -417,6 +420,53 @@ void __attribute__((naked)) isr_hardfault(void) {
         "b fault_report\n"
         "1: mrs r0, msp\n"
         "b fault_report\n");
+}
+
+/* ---------------- CPU speed ----------------
+ * Faster clocks need more core voltage, and the flash chip (XIP) needs a bigger
+ * divider so it stays at or under 100 MHz. Order matters: going up, raise the
+ * voltage and the flash divider first; going down, lower them afterwards.
+ * clk_peri follows clk_sys, so the SPI and I2C rates are set again after. */
+static int cpu_now = 150;
+
+static enum vreg_voltage volts_for(int mhz) {
+    return mhz <= 150 ? VREG_VOLTAGE_1_10 : mhz <= 200 ? VREG_VOLTAGE_1_15 : mhz <= 250 ? VREG_VOLTAGE_1_20
+         : mhz <= 276 ? VREG_VOLTAGE_1_25 : VREG_VOLTAGE_1_30;
+}
+
+static void __no_inline_not_in_flash_func(flash_div)(int div) {
+    uint32_t t = qmi_hw->m[0].timing;
+    qmi_hw->m[0].timing = (t & ~QMI_M0_TIMING_CLKDIV_BITS) | ((uint32_t)div << QMI_M0_TIMING_CLKDIV_LSB);
+    (void)*(volatile uint32_t *)XIP_NOCACHE_NOALLOC_BASE;      /* a dummy access so the new divider is in effect */
+    __asm volatile("dsb; isb" ::: "memory");
+}
+
+int plat_cpu_mhz(void) { return cpu_now; }
+
+int plat_set_cpu_mhz(int mhz) {
+    if (mhz < 100) mhz = 100;
+    if (mhz > 300) mhz = 300;
+    if (mhz == cpu_now) return cpu_now;
+    uint vco, p1, p2;
+    if (!check_sys_clock_khz((uint32_t)mhz * 1000, &vco, &p1, &p2)) return cpu_now;
+    int div = (mhz + 99) / 100; if (div < 2) div = 2;
+    if (mhz > cpu_now) {
+        vreg_set_voltage(volts_for(mhz));
+        busy_wait_us_32(1000);
+        flash_div(div);
+    }
+    uint32_t irq = save_and_disable_interrupts();
+    set_sys_clock_pll(vco, p1, p2);
+    restore_interrupts(irq);
+    if (mhz < cpu_now) {
+        flash_div(div);
+        vreg_set_voltage(volts_for(mhz));
+    }
+    cpu_now = mhz;
+    spi_set_baudrate(LCD_SPI, lcd_hz());
+    sd_reclock();
+    i2c_set_baudrate(KBD_I2C, KBD_HZ);
+    return cpu_now;
 }
 
 int main(void) {

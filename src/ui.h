@@ -108,6 +108,7 @@ int  ticket_key(int k);
 void cmd_draw(void);
 int  cmd_key(int k);
 void run_command(const char *line);
+void cpu_boost(void);       /* heavy work ahead: run at the selected CPU speed for a while */
 
 /* main entry points for platforms */
 void ui_init(void);

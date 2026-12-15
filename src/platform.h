@@ -48,5 +48,9 @@ int      plat_fremove(const char *name);
 /* sound: queue a note (0 Hz = rest); returns at once */
 void     plat_tone(int hz, int ms, int volume);
 
+/* CPU clock. Returns the speed now running (unchanged if mhz can't be set). */
+int      plat_set_cpu_mhz(int mhz);
+int      plat_cpu_mhz(void);
+
 extern uint32_t PALETTE[16];                  /* 0xRRGGBB, set by the theme */
 void     plat_palette_changed(void);

@@ -847,7 +847,7 @@ void run_command(const char *line_in) {
     else if (eq(c, "load")) {
         int s = ntok > 1 ? atoi(tok[1]) : CFG.quick_slot;
         if (s < 0 || s >= NUM_SAVE_SLOTS) { ui_msg(C_DN, "Slots 0-%d", NUM_SAVE_SLOTS - 1); return; }
-        int r = load_game(s);
+        cpu_boost(); int r = load_game(s);
         if (r > 0) { U.running = 0; ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Loaded %s (edited)" : "Loaded %s", slot_file(s)); }
         else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or no SD card", slot_file(s));
     }

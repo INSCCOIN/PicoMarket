@@ -64,6 +64,16 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 - **Colour-blind charts.** Settings > Chart colours: standard, hollow up
   candles, or colour-blind (blue up / orange down with hollow up candles
   and a light 50-day average) on the big chart.
+- **CPU speed.** Settings > System > CPU speed: 125, 150 (stock), 200,
+  250, 276 or 300 MHz. The core voltage and the flash chip's clock divider
+  are set to match (up to 1.30 V at 300 MHz, flash kept at 100 MHz or
+  less), and the screen, SD card and keyboard buses keep their usual
+  speeds. **Dynamic CPU speed** runs at 150 MHz most of the time and
+  boosts to the chosen speed only when it's needed: while the clock runs
+  at x8, x20 or MAX, and for a few seconds around saves, loads and new
+  worlds. Speeds above 150 MHz are overclocking: they run warmer and use
+  the battery faster. If a speed is unstable on your board, set
+  `cpu_mhz=150` in `settings.config` on a PC.
 - **More realistic prices.** Volatility comes in streaks: calm spells and
   turbulent ones. Stocks in the same sector move together. Prices can drift
   away from fair value for long periods, and short-term momentum fades, so

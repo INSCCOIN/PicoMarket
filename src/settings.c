@@ -64,6 +64,8 @@ const char *accent_name(int a) { return ACCENT_NAMES[a]; }
 
 const double START_CASH[NUM_START_CASH] = { 10000, 25000, 50000, 100000, 250000, 1000000, 0 };
 
+const int CPU_MHZ[NUM_CPU] = { 125, 150, 200, 250, 276, 300 };
+
 double start_cash_value(int i) {
     if (i == CASH_CUSTOM) return CFG.custom_cash;
     return START_CASH[i < 0 || i >= NUM_START_CASH ? 3 : i];
@@ -123,7 +125,7 @@ void settings_defaults(void) {
     CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
     CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = 1;
-    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.volatility = VOL_NORMAL;
+    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.cpu_speed = 1; CFG.cpu_dynamic = 0; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
     CFG.s_trade = CFG.s_alert = CFG.s_fill = CFG.s_bankrupt = 1;
@@ -148,6 +150,7 @@ void settings_apply(void) {
     CFG.fees = clampi(CFG.fees, 0, NUM_FEES - 1);
     CFG.start_cash = clampi(CFG.start_cash, 0, NUM_START_CASH - 1);
     CFG.drip = clampi(CFG.drip, 0, 3);
+    CFG.cpu_speed = clampi(CFG.cpu_speed, 0, NUM_CPU - 1);
     CFG.chart_pal = clampi(CFG.chart_pal, 0, 2);
     CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
     CFG.volatility = clampi(CFG.volatility, 0, 2);
@@ -187,6 +190,7 @@ static const char *const NUMK[] = { "full", "short" };
 static const char *const REPK[] = { "off", "slow", "normal", "fast" };
 static const char *const CSVK[] = { "day", "week", "month", "save" };
 static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m", "custom" };
+static const char *const CPUK[] = { "125", "150", "200", "250", "276", "300" };
 static const char *const DRIPK[] = { "off", "stocks", "bonds", "all" };
 static const char *const CHARTK[] = { "standard", "hollow", "colourblind" };
 static const char *const PDECK[] = { "auto", "0", "1", "2", "3", "4", "6" };
@@ -230,6 +234,8 @@ static const Key KEYS[] = {
     B("tick_week", "quiet ticks at the end of each week, month and year", s_week),
     B("tick_month", 0, s_month),
     B("tick_year", 0, s_year),
+    E("cpu_mhz", "cpu_mhz: 125 150 200 250 276 300 (150 is stock; faster runs hotter and drains the battery sooner)", cpu_speed, CPUK),
+    B("cpu_dynamic", "cpu_dynamic: stay at 150 and boost to cpu_mhz only when busy (fast clock, saving, loading, new worlds)", cpu_dynamic),
     E("key_repeat", "key_repeat: off slow normal fast (held arrow keys)", key_repeat, REPK),
     N("start_speed", "start_speed: 1-6 (x1 x2 x4 x8 x20 MAX)", speed, 1, 1),
     B("auto_pause", 0, autopause),

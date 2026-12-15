@@ -982,7 +982,7 @@ int key_saves(int k) {
     }
     if (k == K_ENTER || k == 'l' || k == 'L') {
         ui_msg(C_HI, "Loading %s...", slot_file(U.ssel));
-        int r = load_game(U.ssel);
+        cpu_boost(); int r = load_game(U.ssel);
         if (r > 0) {
             U.running = 0; U.have_game = 1; U.screen = SCR_MARKET;
             if (r == 2) ui_msg(C_ORANGE, "Loaded %s (edited outside the game)", slot_file(U.ssel));
@@ -1125,7 +1125,8 @@ static const char *HELP[][18] = {
     "decisions, jobs reports, earnings, dividends,",
     "coin unlocks, halvings, burns and expiries.",
     "Settings: reinvest dividends, chart colours",
-    "(colour-blind), explain news, ETFs on/off." },
+    "(colour-blind), explain news, ETFs on/off,",
+    "CPU speed (up to 300 MHz) and dynamic boost." },
     { "ADMIN COMMANDS 1/3  (type : then the command)",
     "Every admin command is logged in News and",
     "the game is marked as using them.",
@@ -1238,7 +1239,7 @@ int key_menu(int k) {
     switch (U.menu_sel) {
         case 0:
             if (has_auto) {
-                int r = load_game(0);
+                cpu_boost(); int r = load_game(0);
                 if (r > 0) {
                     U.have_game = 1; U.screen = SCR_MARKET; U.running = 0;
                     ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Autosave was edited outside the game" : "Welcome back. Space to start the clock.");
@@ -1318,7 +1319,7 @@ int key_newgame(int k) {
         U.ng.seed = (uint32_t)strtoul(U.ng_seed, NULL, 10);
         if (U.ng_cash_i != CASH_CUSTOM) U.ng.cash = CASHES[U.ng_cash_i];
         if (U.ng.cash < CUSTOM_CASH_MIN) U.ng.cash = CUSTOM_CASH_MIN;
-        world_new(&U.ng);
+        cpu_boost(); world_new(&U.ng);
         U.have_game = 1;
         U.screen = SCR_MARKET; U.msel = U.mscroll = 0; U.cur = 0;
         U.running = 0; U.speed = CFG.speed;

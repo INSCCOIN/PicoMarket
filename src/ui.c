@@ -328,9 +328,32 @@ static void draw(void) {
     gfx_flush(0);
 }
 
+/* ---------- CPU speed ----------
+ * Fixed: always the selected speed. Dynamic: 150 MHz (or the selected speed if
+ * lower) when idle, the selected speed while the clock runs at x8 or faster and
+ * for a few seconds after saves, loads and new worlds. */
+static uint32_t boost_until;
+void cpu_boost(void) {
+    boost_until = plat_ms() + 4000;
+    if (CFG.cpu_dynamic) plat_set_cpu_mhz(CPU_MHZ[CFG.cpu_speed]);
+}
+
+static void cpu_govern(void) {
+    int sel = CPU_MHZ[CFG.cpu_speed], want = sel;
+    if (CFG.cpu_dynamic) {
+        int in_game = U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS;
+        uint32_t now = plat_ms();
+        if (in_game && U.running && U.speed >= 3) boost_until = now + 2000;
+        int base = sel < 150 ? sel : 150;
+        want = (int32_t)(boost_until - now) > 0 ? sel : base;
+    }
+    if (want != plat_cpu_mhz()) plat_set_cpu_mhz(want);
+}
+
 /* writing a save takes a moment on the SD card: say so first */
 int ui_save(int slot) {
     if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 0; }
+    cpu_boost();
     journal_flush();
     ui_msg(C_HI, "Saving %s to the SD card...", slot_file(slot));
     draw();
@@ -465,6 +488,7 @@ void ui_frame(void) {
         int want = U.screen == SCR_CHART && CFG.chart_pal == 2;
         if (want != cb_on) { cb_on = want; chart_colours(want); }
     }
+    cpu_govern();
     uint32_t now = plat_ms();
     int in_game = U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS;
     if (in_game && U.running && !U.t_on) {

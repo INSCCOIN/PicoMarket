@@ -26,6 +26,7 @@ static const char *const L_VOL[] = { "Calm", "Normal", "Chaotic" };
 static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000", "Custom" };
 static const char *const L_DRIP[] = { "Off", "Stocks", "Bond funds", "Everything" };
 static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-blind" };
+static const char *const L_CPU[] = { "125 MHz", "150 MHz (stock)", "200 MHz", "250 MHz", "276 MHz", "300 MHz" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
 static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
@@ -51,6 +52,8 @@ static const SItem SITEMS[] = {
     NUM("  Custom amount", custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX, 0),
     NUM("Stocks", stocks, 0, MAX_STOCKS, 2), NUM("Crypto coins", coins, 0, MAX_COINS, 1),
     NUM("AI brokers", brokers, 0, MAX_BROKERS, 2),
+    HEAD("SYSTEM"),
+    LST("CPU speed", cpu_speed, L_CPU), ONF("Dynamic CPU speed", cpu_dynamic),
     HEAD("SAVING"),
     LST("Autosave every", autosave, L_AUTOSAVE), ONF("Autosave on exit to menu", save_on_menu),
     ONF("Ask before overwriting", confirm_overwrite), NUM("Quick-save (F5) slot", quick_slot, 1, 8, 1),
@@ -87,8 +90,14 @@ static void item_val(const SItem *it, char *val) {
     val[0] = 0;
     int v = it->v ? *it->v : 0;
     switch (it->kind) {
-        case V_ONOFF: strcpy(val, v ? "On" : "Off"); break;
-        case V_LIST:  strcpy(val, it->names[v]); break;
+        case V_ONOFF:
+            strcpy(val, v ? "On" : "Off");
+            if (it->v == &CFG.cpu_dynamic && v) sprintf(val + 2, " (now %d MHz)", plat_cpu_mhz());
+            break;
+        case V_LIST:
+            strcpy(val, it->names[v]);
+            if (it->v == &CFG.cpu_speed && plat_cpu_mhz() != CPU_MHZ[v]) sprintf(val + strlen(val), " (now %d)", plat_cpu_mhz());
+            break;
         case V_FUNC:  strcpy(val, it->namef(v)); break;
         case V_NUM:
             if (it->v == &CFG.custom_cash) { fmt_money(val, v); if (CFG.start_cash != CASH_CUSTOM) strcat(val, " (unused)"); }
