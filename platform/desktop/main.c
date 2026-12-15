@@ -614,6 +614,56 @@ static int selftest(void) {
         U.sort = SORT_LIST; U.sort_rev = 0;
     }
 
+    /* dividend reinvestment, checked end to end */
+    {
+        new_world(24, 8);
+        char cmd[64];
+        int st = 0; while (!is_stock(&G.a[st]) || G.a[st].price < 20) st++;
+        CFG.fees = FEE_FLAT;                                   /* a $5 fee would eat a small dividend */
+        snprintf(cmd, sizeof cmd, "admin give %.5s 100", G.a[st].tk); run_command(cmd);
+        CFG.drip = 1;
+        double fees0 = G.acc[0].fees, u0 = total_units(st), avg0 = G.acc[0].avg[st];
+        snprintf(cmd, sizeof cmd, "admin dividend %.5s 2", G.a[st].tk); run_command(cmd);
+        int day0 = G.day; while (G.day == day0) sim_tick();
+        const LogEntry *e = &G.mylog[(G.mylog_head - 1 + MAX_MYLOG) % MAX_MYLOG];
+        double dq = G.acc[0].pos[st] - 100;
+        CHECK(dq > 0 && e->kind == 0 && e->side == SIDE_BUY && fabs(e->qty - dq) < 1e-4,
+              "stock dividend reinvested: +%.3f shares, logged as a buy", dq);
+        CHECK(fabs(dq * e->price - 200) <= e->price * 0.001 + 0.01, "reinvested amount = the dividend ($%.2f of $200.00)", dq * e->price);
+        CHECK(G.acc[0].fees == fees0, "reinvesting is commission-free (fees %.2f -> %.2f)", fees0, G.acc[0].fees);
+        CHECK(fabs(total_units(st) - u0) < 1e-3, "units conserved through reinvestment");
+        double want_avg = (100 * avg0 + dq * e->price) / (100 + dq);
+        CHECK(fabs(G.acc[0].avg[st] - want_avg) < want_avg * 1e-4, "average cost blends in the new shares (%.3f -> %.3f)", avg0, G.acc[0].avg[st]);
+        /* off: the same dividend arrives as cash */
+        CFG.drip = 0;
+        double p1 = G.acc[0].pos[st], c1 = G.acc[0].cash;
+        snprintf(cmd, sizeof cmd, "admin dividend %.5s 2", G.a[st].tk); run_command(cmd);
+        day0 = G.day; while (G.day == day0) sim_tick();
+        CHECK(G.acc[0].pos[st] == p1 && G.acc[0].cash > c1 + p1 * 2 * 0.99, "reinvest off: paid as cash");
+        /* whole-unit bond funds: small payouts are set aside until a full unit */
+        CFG.drip = 2;
+        int gb = bond0();
+        snprintf(cmd, sizeof cmd, "admin give %.5s 200", G.a[gb].tk); run_command(cmd);
+        int set_aside = 0;
+        for (int d = 0; d < 70; d++) {
+            day0 = G.day; while (G.day == day0) sim_tick();
+            if (G.drip_acc[gb] > 0) set_aside = 1;
+        }
+        double bp = G.acc[0].pos[gb];
+        CHECK(bp >= 201 && bp == floor(bp) && set_aside && G.drip_acc[gb] < G.a[gb].price,
+              "bond interest builds up, then buys whole units (%.0f units, $%.2f waiting)", bp, G.drip_acc[gb]);
+        float acc = G.drip_acc[gb];
+        save_game(4); G.drip_acc[gb] = 0; load_game(4);
+        CHECK(fabsf(G.drip_acc[gb] - acc) < 0.01f, "money set aside to reinvest survives save and load");
+        /* index funds count as stocks */
+        CFG.drip = 1;
+        int mk = etf0();
+        snprintf(cmd, sizeof cmd, "admin give %.5s 100", G.a[mk].tk); run_command(cmd);
+        for (int d = 0; d < 22 && G.acc[0].pos[mk] == 100; d++) { G.a[mk].div_amt += 0.05f; day0 = G.day; while (G.day == day0) sim_tick(); }
+        CHECK(G.acc[0].pos[mk] > 100, "index fund payout reinvested under Stocks (%.3f units)", G.acc[0].pos[mk]);
+        CFG.drip = 0; CFG.fees = FEE_PCT;
+    }
+
     /* partial purchases: stocks to 0.001, coins to 0.0001, bonds whole units only */
     {
         new_world(23, 8);

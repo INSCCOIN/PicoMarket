@@ -252,6 +252,7 @@ typedef struct {
     float    idx_hist[HIST], cidx_hist[HIST];
     double   eq_hist[HIST];
     int16_t  y2_hist[HIST], y10_hist[HIST];   /* yields in basis points (0.01%) */
+    float    drip_acc[MAX_ASSETS];   /* dividends set aside to reinvest (whole-unit bond funds wait for a full unit) */
     float    idx_base, cidx_base;
 
     OptPos   opt[MAX_OPTS];
@@ -324,6 +325,7 @@ int    admin_undo(void);
 void   undo_reset(void);              /* new or loaded game */             /* 1 = the last trade was undone */
 void   log_player(int ai, int side, int kind, float qty, float price, float pnl);
 void   add_tape(int who, int ai, int side, float qty, float price);
+float  drip_buy(int ai, double cash);   /* reinvest: buy at the price, no fee; returns units bought */
 
 /* ---- sim.c ---- */
 void sim_tick(void);                 /* advance one hour */

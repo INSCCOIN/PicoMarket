@@ -5,6 +5,11 @@
 #include <stdlib.h>
 #include "gfx.h"
 #include "font6x12.h"
+#include "font_tamzen.h"
+
+/* the text font: 0 Spleen (default), 1 Tamzen. Both are 6x12, so layouts stay the same. */
+static const uint8_t (*FONT)[12] = font6x12;
+void gfx_set_font(int f) { FONT = f == 1 ? font_tamzen : font6x12; gfx_invalidate(); }
 #include "platform.h"
 
 int gfx_bold, gfx_tabs_bottom;
@@ -72,7 +77,7 @@ void gfx_char_px(int x, int y, char ch, int fg, int bg) {
     unsigned char u = (unsigned char)ch;
     const uint8_t *g;
     if (u >= 0x80 && u <= 0x85) g = extra6x12[u - 0x80];
-    else { if (u < 32 || u > 126) u = '?'; g = font6x12[u - 32]; }
+    else { if (u < 32 || u > 126) u = '?'; g = FONT[u - 32]; }
     for (int r = 0; r < CH; r++) {
         uint8_t bits = g[r];
         if (gfx_bold) bits |= (bits >> 1) & 0xF8;   /* keep the gap column clear */
@@ -88,7 +93,7 @@ void gfx_char_scaled(int x, int y, char ch, int scale, int fg) {
     const uint8_t *g;
     if (u >= 0x80 && u <= 0x85) g = extra6x12[u - 0x80];
     else if (u < 32 || u > 126) return;
-    else g = font6x12[u - 32];
+    else g = FONT[u - 32];
     for (int r = 0; r < CH; r++)
         for (int c = 0; c < CW; c++)
             if (g[r] & (0x80 >> c)) gfx_fill(x + c * scale, y + r * scale, scale, scale, fg);

@@ -1131,7 +1131,7 @@ static const char *HELP[][18] = {
     "coin unlocks, halvings, burns and expiries.",
     "Settings: reinvest dividends, chart colours",
     "(colour-blind), explain news, ETFs on/off,",
-    "CPU speed (up to 300 MHz) and dynamic boost." },
+    "CPU speed (up to 300 MHz), dynamic boost, font." },
     { "ADMIN COMMANDS 1/3  (type : then the command)",
     "Every admin command is logged in News and",
     "the game is marked as using them.",

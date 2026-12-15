@@ -27,6 +27,7 @@ static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "
 static const char *const L_DRIP[] = { "Off", "Stocks", "Bond funds", "Everything" };
 static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-blind" };
 static const char *const L_CPU[] = { "125 MHz", "150 MHz (stock)", "200 MHz", "250 MHz", "276 MHz", "300 MHz" };
+static const char *const L_FONT[] = { "Spleen", "Tamzen" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
 static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
@@ -63,7 +64,7 @@ static const SItem SITEMS[] = {
     LST("  Write to the card", csv_every, L_CSV),
     HEAD("LOOK"),
     FN("Colour theme", theme, NUM_THEMES, theme_name), FN("Accent colour", accent, NUM_ACCENTS, accent_name),
-    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
+    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), LST("Font", font, L_FONT), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
     LST("Tab bar", tabs_bottom, L_TABS), LST("Panels", boxed, L_PANELS),
     HEAD("NUMBERS & DATES"),
     FN("Currency", currency, NUM_CURRENCIES, currency_name), LST("Big numbers", short_nums, L_NUMS),

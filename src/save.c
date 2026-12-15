@@ -48,7 +48,7 @@ static const Fld F_GAME[] = {
     F(Game, idx_base, T_F32), F(Game, cidx_base, T_F32),
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
-    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16),
+    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16), F(Game, drip_acc, T_F32),
     END
 };
 

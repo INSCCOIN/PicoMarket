@@ -25,6 +25,7 @@ int  gfx_textf(int col, int row, int fg, int bg, const char *fmt, ...);
 void gfx_rows(int row, int nrows, int bg);                  /* clear whole text rows */
 void gfx_flush(int force);
 void gfx_box(int x, int y, int w, int h, int c);
+void gfx_set_font(int f);                                   /* 0 Spleen, 1 Tamzen */
 void gfx_invalidate(void);                                  /* resend every row */
 int  gfx_row_y(int row);                                    /* text row -> pixel y */
 #define ROWY(r) gfx_row_y(r)

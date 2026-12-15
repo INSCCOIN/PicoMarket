@@ -317,33 +317,42 @@ void force_earnings(int ai) {
     }
 }
 
+static int drip_on(const Asset *a) {
+    return CFG.drip == 3 || (CFG.drip == 1 && (is_stock(a) || a->etf)) || (CFG.drip == 2 && a->bond);
+}
+
 static void pay_dividend(int ai) {
     Asset *a = &G.a[ai];
     float d = a->div_amt;
+    double reinvest = 0;
     for (int w = 0; w <= G.nbrokers; w++) {
         Account *c = &G.acc[w];
         if (c->pos[ai] == 0) continue;
         double amt = (double)c->pos[ai] * d;     /* shorts owe it */
         c->cash += amt;
-        if (w == OWNER_PLAYER && amt > 0 && a->price > 0 &&
-            (CFG.drip == 3 || (CFG.drip == 1 && is_stock(a)) || (CFG.drip == 2 && a->bond))) {
-            float q = lot_round(a, (float)(amt * 0.99 / ask_of(a))), avg;   /* fees come out of the rest */
-            log_player(ai, SIDE_BUY, 1, c->pos[ai], d, 0);
-            if (q > 0) execute(OWNER_PLAYER, ai, SIDE_BUY, q, 0, &avg);
-            char m[20]; fmt_money(m, amt);
-            snprintf(EV.msg, sizeof EV.msg, "Dividend %s %s reinvested", a->tk, m);
-            continue;
-        }
-        if (w == OWNER_PLAYER) {
-            log_player(ai, c->pos[ai] > 0 ? SIDE_BUY : SIDE_SHORT, 1, c->pos[ai], d, 0);
-            char m[20]; fmt_money(m, amt);
-            snprintf(EV.msg, sizeof EV.msg, "Dividend %s: %s %s", a->tk, amt >= 0 ? "received" : "owed", m);
-        }
+        if (w != OWNER_PLAYER) continue;
+        log_player(ai, c->pos[ai] > 0 ? SIDE_BUY : SIDE_SHORT, 1, c->pos[ai], d, 0);
+        char m[20]; fmt_money(m, amt);
+        if (amt > 0 && drip_on(a)) reinvest = amt;
+        else snprintf(EV.msg, sizeof EV.msg, "Dividend %s: %s %s", a->tk, amt >= 0 ? "received" : "owed", m);
     }
     if (is_stock(a) && d > 0) etf_collect(ai, d);
     a->mid -= d; if (a->mid < 0.01f) a->mid = 0.01f;
     a->price = tick_round(a, a->mid);
     a->div_day = -1;
+    /* reinvest at the price after the payout, as a dividend plan does */
+    if (reinvest > 0) {
+        G.drip_acc[ai] += (float)reinvest;
+        float q = drip_buy(ai, G.drip_acc[ai]);
+        G.drip_acc[ai] -= q * a->price;
+        if (G.drip_acc[ai] < 0) G.drip_acc[ai] = 0;
+        char m[20], qs[16]; fmt_money(m, reinvest); fmt_qty(qs, a, q);
+        if (q > 0) snprintf(EV.msg, sizeof EV.msg, "Dividend %s %s reinvested: +%s", a->tk, m, qs);
+        else {
+            char s2[20]; fmt_money(s2, G.drip_acc[ai]);
+            snprintf(EV.msg, sizeof EV.msg, "%.5s %.12s set aside to reinvest (%.12s)", a->tk, m, s2);
+        }
+    }
 }
 
 /* ---------- macro ---------- */

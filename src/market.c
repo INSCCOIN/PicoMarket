@@ -137,6 +137,24 @@ static void record_trade(int ai, float q, float price) {
     a->vol_today += q;
 }
 
+/* dividend reinvestment: like a broker's DRIP plan, units come at the current
+ * price with no commission and no slippage; the market maker supplies them */
+float drip_buy(int ai, double cash) {
+    Asset *a = &G.a[ai];
+    Account *c = &G.acc[OWNER_PLAYER];
+    if (!(cash > 0) || !(a->price > 0) || c->pos[ai] <= 0 || a->delisted) return 0;
+    float q = lot_round(a, (float)(cash / a->price));
+    if (q <= 0) return 0;
+    double old = c->pos[ai];
+    c->avg[ai] = (float)((old * c->avg[ai] + (double)q * a->price) / (old + q));
+    c->pos[ai] = old + q;
+    c->cash -= (double)q * a->price;
+    a->mm_inv -= q;
+    last_fee = 0;                               /* commission-free */
+    log_player(ai, SIDE_BUY, 0, q, a->price, 0);
+    return q;
+}
+
 /* ---------- position limits ---------- */
 static float pending_qty(int owner, int ai, int side) {
     float s = 0;
