@@ -5,6 +5,7 @@
  *   Sound:    PWM on GP26/GP27
  * Pin assignments follow ClockworkPi's published PicoCalc schematic/examples. */
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "hardware/spi.h"
@@ -370,6 +371,11 @@ static void kbd_light(uint8_t v) {
 /* ---------------- step-by-step check (also run before the game) ---------------- */
 static int drow = 1;
 static volatile const char *boot_stage = "start";
+#define BUILD_TAG "build 9"
+static const char *as_file, *as_func, *as_expr; static int as_line;
+extern char end, __StackLimit;
+static int heap_used(void) { extern void *_sbrk(int); return (int)((char *)_sbrk(0) - &end); }
+static int heap_size(void) { return (int)(&__StackLimit - &end); }
 static void step(const char *t) {
     boot_stage = t;
     gfx_text(1, drow++, t, C_FG, C_BG);
@@ -384,7 +390,7 @@ static void hw_check(int full) {
     gfx_clear(C_UP); gfx_flush(1);
     wait_busy(300);
     gfx_clear(C_BG); gfx_flush(1);
-    step(full ? "PicoMarket hardware check" : "PicoMarket starting (build 8)");
+    step(full ? "PicoMarket hardware check (" BUILD_TAG ")" : "PicoMarket starting (" BUILD_TAG ")");
     step("1 screen redraw OK");
     step("2 busy-wait...");
     wait_busy(300);
@@ -397,6 +403,12 @@ static void hw_check(int full) {
     for (int i = 0; i < 100; i++) { plat_key(); busy_wait_us_32(1000); }
     step("6 printf with decimals...");
     gfx_textf(3, drow++, C_FG, C_BG, "%.2f %.4f", 3.14159, 0.5f);
+    step("6b heap...");
+    {   /* number formatting borrows from the heap: make sure it can */
+        void *p = malloc(4096);
+        gfx_textf(3, drow++, p ? C_FG : C_DN, C_BG, "%d of %d bytes used, 4 KB test %s", heap_used(), heap_size(), p ? "OK" : "FAILED");
+        free(p);
+    }
     step("7 flash read...");
     int32_t d; double e; uint32_t sd;
     gfx_textf(3, drow++, C_FG, C_BG, "autosave %s", slot_info(0, &d, &e, &sd) ? "found" : "empty");
@@ -413,15 +425,30 @@ static void hw_check(int full) {
 /* If anything crashes, paint a report instead of leaving a dead screen. */
 void __attribute__((used)) fault_report(uint32_t *sp, uint32_t kind) {
     gfx_clear(C_DNBG);
-    gfx_text(1, 1, "PicoMarket CRASHED (hard fault)", C_FG, -1);
+    gfx_textf(1, 1, C_FG, -1, "PicoMarket CRASHED (%s)  %s", as_expr ? "assert" : "hard fault", BUILD_TAG);
     gfx_textf(1, 3, C_HI, -1, "stage: %s", (const char *)boot_stage);
     if (sp) {
         gfx_textf(1, 4, C_FG, -1, "pc %08lx  lr %08lx", (unsigned long)sp[6], (unsigned long)sp[5]);
         gfx_textf(1, 5, C_FG, -1, "sp %08lx", (unsigned long)(uintptr_t)sp);
     }
-    gfx_text(1, 7, "Please send a photo of this screen.", C_DIM, -1);
+    if (as_expr) {
+        const char *f = as_file ? strrchr(as_file, '/') : NULL;
+        gfx_textf(1, 4, C_FG, -1, "%.50s", as_expr);
+        gfx_textf(1, 5, C_FG, -1, "%.30s:%d", f ? f + 1 : as_file ? as_file : "?", as_line);
+        gfx_textf(1, 6, C_FG, -1, "in %.45s", as_func ? as_func : "?");
+    }
+    gfx_textf(1, 8, C_FG, -1, "heap: %d of %d bytes used", heap_used(), heap_size());
+    gfx_text(1, 10, "Please send a photo of this screen.", C_DIM, -1);
     gpio_put(LCD_CS, 1);
     gfx_flush(1);
+    for (;;) tight_loop_contents();
+}
+
+/* a failed assert (newlib's number code asserts when the heap runs out):
+ * report what failed instead of a bare hard fault */
+void __assert_func(const char *file, int line, const char *func, const char *expr) {
+    as_file = file; as_line = line; as_func = func; as_expr = expr ? expr : "?";
+    fault_report(NULL, 1);
     for (;;) tight_loop_contents();
 }
 

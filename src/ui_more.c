@@ -113,10 +113,16 @@ static float sec_avg[NUM_SECTORS];
 #define HM_TOP ROWY(4)
 #define HM_BOT ROWY(23)
 
+typedef struct {   /* layout scratch, in the shared UI scratch area */
+    double w[MAX_STOCKS + MAX_COINS + MAX_BONDS];
+    Rect out[MAX_STOCKS + MAX_COINS + MAX_BONDS];
+    int idx[MAX_STOCKS + MAX_COINS + MAX_BONDS];
+} HmScratch;
+_Static_assert(sizeof(HmScratch) <= UI_SCRATCH, "heatmap scratch too big");
+
 static void hm_layout(void) {
-    static int idx[MAX_STOCKS + MAX_COINS + MAX_BONDS];
-    static double w[MAX_STOCKS + MAX_COINS + MAX_BONDS];
-    static Rect out[MAX_STOCKS + MAX_COINS + MAX_BONDS];
+    HmScratch *hs = (HmScratch *)ui_scratch;
+    int *idx = hs->idx; double *w = hs->w; Rect *out = hs->out;
     int sids[NUM_SECTORS]; double sw[NUM_SECTORS]; Rect srs[NUM_SECTORS];
     if (!hm_mode_ok(U.heat_mode)) U.heat_mode = HM_STOCKS;
     ntile = 0; nsec = 0;

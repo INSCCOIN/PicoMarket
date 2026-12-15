@@ -298,25 +298,26 @@ static const Key KEYS[] = {
 
 /* one buffer for reading and writing the file: they never overlap, and RAM is
  * tight (what is left over is the heap, which number formatting needs) */
-static char cfg_buf[6144];
+double ui_scratch[UI_SCRATCH / sizeof(double)];   /* shared: see settings.h */
+#define cfg_buf ((char *)ui_scratch)
 
 int settings_save(void) {
     if (!plat_fs_ready()) return 0;
     void *f = plat_fopen(CONFIG_FILE, 1);
     if (!f) return 0;
     char *b = cfg_buf;
-    int n = snprintf(b, sizeof cfg_buf, "# PicoMarket settings. Edit here or in the game (main menu > Settings).\n");
-    for (int i = 0; i < NKEYS && n < (int)sizeof cfg_buf - 200; i++) {
+    int n = snprintf(b, UI_SCRATCH, "# PicoMarket settings. Edit here or in the game (main menu > Settings).\n");
+    for (int i = 0; i < NKEYS && n < (int)UI_SCRATCH - 200; i++) {
         const Key *k = &KEYS[i];
-        if (k->note) n += snprintf(b + n, sizeof cfg_buf - n, "# %s\n", k->note);
+        if (k->note) n += snprintf(b + n, UI_SCRATCH - n, "# %s\n", k->note);
         int v = *k->v;
         if (k->v == &CFG.autosave) {
-            if (v) n += snprintf(b + n, sizeof cfg_buf - n, "autosave=%d\n", AUTOSAVE_DAYS[v]);
-            else n += snprintf(b + n, sizeof cfg_buf - n, "autosave=off\n");
-        } else if (k->names) n += snprintf(b + n, sizeof cfg_buf - n, "%s=%s\n", k->key, k->names[v]);
-        else n += snprintf(b + n, sizeof cfg_buf - n, "%s=%d\n", k->key, v + k->add);
+            if (v) n += snprintf(b + n, UI_SCRATCH - n, "autosave=%d\n", AUTOSAVE_DAYS[v]);
+            else n += snprintf(b + n, UI_SCRATCH - n, "autosave=off\n");
+        } else if (k->names) n += snprintf(b + n, UI_SCRATCH - n, "%s=%s\n", k->key, k->names[v]);
+        else n += snprintf(b + n, UI_SCRATCH - n, "%s=%d\n", k->key, v + k->add);
     }
-    if (n >= (int)sizeof cfg_buf) n = (int)sizeof cfg_buf - 1;
+    if (n >= (int)UI_SCRATCH) n = (int)UI_SCRATCH - 1;
     int ok = plat_fwrite(f, b, n) == n;
     return plat_fclose(f) && ok;
 }
@@ -329,7 +330,7 @@ int settings_load(void) {
     void *f = plat_fopen(CONFIG_FILE, 0);
     if (!f) return 0;
     char *buf = cfg_buf;
-    int n = plat_fread(f, buf, sizeof cfg_buf - 1);
+    int n = plat_fread(f, buf, UI_SCRATCH - 1);
     plat_fclose(f);
     if (n < 0) n = 0;
     buf[n] = 0;

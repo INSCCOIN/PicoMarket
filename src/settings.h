@@ -67,6 +67,11 @@ extern const int AUTOSAVE_DAYS[NUM_AUTOSAVE];
 void settings_defaults(void);
 int  settings_load(void);         /* 1 = read from the card */
 int  settings_save(void);         /* 1 = written */
+/* Scratch RAM shared by things that never run at the same time: reading and
+ * writing settings.config, and laying out the heatmap. RAM is tight, and what
+ * static data leaves over is the heap, which number formatting needs. */
+#define UI_SCRATCH 6144
+extern double ui_scratch[];
 void settings_apply(void);        /* palette, currency, layout */
 
 const char *theme_name(int t);
