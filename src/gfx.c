@@ -75,7 +75,7 @@ void gfx_char_px(int x, int y, char ch, int fg, int bg) {
     else { if (u < 32 || u > 126) u = '?'; g = font6x12[u - 32]; }
     for (int r = 0; r < CH; r++) {
         uint8_t bits = g[r];
-        if (gfx_bold) bits |= bits >> 1;
+        if (gfx_bold) bits |= (bits >> 1) & 0xF8;   /* keep the gap column clear */
         for (int c = 0; c < CW; c++) {
             if (bits & (0x80 >> c)) gfx_pixel(x + c, y + r, fg);
             else if (bg >= 0) gfx_pixel(x + c, y + r, bg);

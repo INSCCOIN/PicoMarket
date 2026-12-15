@@ -9,7 +9,7 @@ static float close_ago(const Asset *a, int k) {
     if (k <= 0) return a->price;
     if (k > G.hist_n) k = G.hist_n;
     int idx = (G.hist_pos - k + HIST * 4) % HIST;
-    return a->h_close[idx];
+    return bar_close(a, idx);
 }
 
 static float zret(const Asset *a, int days) {

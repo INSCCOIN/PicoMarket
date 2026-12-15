@@ -7,12 +7,14 @@
 #include <stddef.h>
 
 #define GAME_MAGIC   0x504D4B54u   /* 'PMKT' */
-#define GAME_VERSION 4
+#define GAME_VERSION 5
 
-#define MAX_ASSETS   44
-#define MAX_BROKERS  32
+#define MAX_STOCKS   64
+#define MAX_COINS    32                  /* including the stablecoin */
+#define MAX_ASSETS   (MAX_STOCKS + MAX_COINS)
+#define MAX_BROKERS  48
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
-#define MAX_ORDERS   192
+#define MAX_ORDERS   256
 #define HIST         200                 /* daily bars kept per asset */
 #define MAX_NEWS     48
 #define MAX_MYLOG    120
@@ -23,6 +25,9 @@
 #define OPT_MULT     100                 /* shares per option contract */
 #define OPT_CYCLE    21                  /* trading days between expiries */
 #define NUM_SAVE_SLOTS 9                 /* 0 = autosave, 1..8 */
+#define MAX_STOCK_PRICE 1000.0f          /* stocks split 10-for-1 above this */
+#define MAX_COIN_PRICE  50000.0f         /* coins redenominate above this... */
+#define MIN_COIN_PRICE  0.0001f          /* ...and below this */
 
 #define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
 #define DAYS_PER_YEAR 252
@@ -95,9 +100,23 @@ typedef struct {
     uint8_t pad_c[3];
     int16_t relist_in;  /* days until the IPO that fills this slot */
     int16_t pad_d;
+    double  split_factor; /* product of all splits so far (10 = one 10-for-1) */
 
-    float h_open[HIST], h_hi[HIST], h_lo[HIST], h_close[HIST], h_vol[HIST];
+    /* daily bars, packed to 12 bytes so 96 assets fit in the Pico's RAM:
+     * close = exp(h_c / 65536); open/high/low = close * exp(h_x / 4096);
+     * volume = 2^(h_v / 1024) - 1. Use the bar_* helpers below. */
+    int32_t  h_c[HIST];
+    int16_t  h_o[HIST], h_h[HIST], h_l[HIST];
+    uint16_t h_v[HIST];
 } Asset;
+
+#include <math.h>
+static inline float bar_close(const Asset *a, int i) { return expf((float)a->h_c[i] * (1.0f / 65536)); }
+static inline float bar_open(const Asset *a, int i)  { return bar_close(a, i) * expf((float)a->h_o[i] * (1.0f / 4096)); }
+static inline float bar_hi(const Asset *a, int i)    { return bar_close(a, i) * expf((float)a->h_h[i] * (1.0f / 4096)); }
+static inline float bar_lo(const Asset *a, int i)    { return bar_close(a, i) * expf((float)a->h_l[i] * (1.0f / 4096)); }
+static inline float bar_vol(const Asset *a, int i)   { return a->h_v[i] ? exp2f((float)a->h_v[i] * (1.0f / 1024)) - 1 : 0; }
+void bar_set(Asset *a, int i, float o, float h, float l, float c, float v);
 
 typedef struct {
     char   name[22];
@@ -236,6 +255,7 @@ uint32_t hash32(uint32_t x);
 
 /* ---- world.c ---- */
 typedef struct { uint32_t seed; double cash; int nstocks, ncoins, nbrokers; } NewGameOpts;
+void split_check(void);              /* keep prices inside the limits above */
 void world_new(const NewGameOpts *o);
 const char *sector_name(int s);
 const char *strat_name(int s);

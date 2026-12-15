@@ -21,6 +21,7 @@ typedef struct {
     int volume;          /* 1..10 */
     int speed;           /* starting clock speed 0..5 */
     int autopause;       /* pause on stops, alerts and margin calls */
+    int stocks, coins, brokers;   /* world size for new games */
 } Settings;
 
 extern Settings CFG;

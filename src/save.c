@@ -19,10 +19,12 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include "game.h"
 #include "platform.h"
 
-#define SAVE_FORMAT "PicoMarket-4"
+#define SAVE_FORMAT "PicoMarket-5"
+#define SAVE_FORMAT_V4 "PicoMarket-4"   /* still loads: history is converted */
 
 enum { T_U8, T_I8, T_I16, T_U16, T_U32, T_I32, T_U64, T_F32, T_F64, T_STR };
 static const uint8_t TSIZE[] = { 1, 1, 2, 2, 4, 4, 8, 4, 8, 1 };
@@ -73,8 +75,8 @@ static const Fld F_ASSET[] = {
     F(Asset, last_ret, T_F32), F(Asset, tmp_imp, T_F32), F(Asset, flow, T_F32),
     F(Asset, last_news, T_I16), F(Asset, news_sig, T_F32),
     F(Asset, distress, T_I16), F(Asset, listed_day, T_I16), F(Asset, delisted, T_U8), F(Asset, relist_in, T_I16),
-    F(Asset, h_open, T_F32), F(Asset, h_hi, T_F32), F(Asset, h_lo, T_F32), F(Asset, h_close, T_F32),
-    F(Asset, h_vol, T_F32),
+    F(Asset, split_factor, T_F64),
+    F(Asset, h_c, T_I32), F(Asset, h_o, T_I16), F(Asset, h_h, T_I16), F(Asset, h_l, T_I16), F(Asset, h_v, T_U16),
     END
 };
 
@@ -181,15 +183,26 @@ static void fmt_f64(char *b, double v) {
     snprintf(b, 32, "%.17g", v);
 }
 
+/* integers without printf: most of a save is integers, so this is the hot path */
+static void fmt_int(char *b, long long v) {
+    char tmp[24]; int n = 0;
+    unsigned long long u = v < 0 ? (unsigned long long)(-(v + 1)) + 1 : (unsigned long long)v;
+    do { tmp[n++] = (char)('0' + u % 10); u /= 10; } while (u);
+    int k = 0;
+    if (v < 0) b[k++] = '-';
+    while (n) b[k++] = tmp[--n];
+    b[k] = 0;
+}
+
 static void w_value(const uint8_t *p, int type) {
     char b[32];
     switch (type) {
-        case T_U8:  snprintf(b, sizeof b, "%u", *p); break;
-        case T_I8:  snprintf(b, sizeof b, "%d", *(const int8_t *)p); break;
-        case T_I16: { int16_t v; memcpy(&v, p, 2); snprintf(b, sizeof b, "%d", v); break; }
-        case T_U16: { uint16_t v; memcpy(&v, p, 2); snprintf(b, sizeof b, "%u", v); break; }
-        case T_U32: { uint32_t v; memcpy(&v, p, 4); snprintf(b, sizeof b, "%lu", (unsigned long)v); break; }
-        case T_I32: { int32_t v; memcpy(&v, p, 4); snprintf(b, sizeof b, "%ld", (long)v); break; }
+        case T_U8:  fmt_int(b, *p); break;
+        case T_I8:  fmt_int(b, *(const int8_t *)p); break;
+        case T_I16: { int16_t v; memcpy(&v, p, 2); fmt_int(b, v); break; }
+        case T_U16: { uint16_t v; memcpy(&v, p, 2); fmt_int(b, v); break; }
+        case T_U32: { uint32_t v; memcpy(&v, p, 4); fmt_int(b, v); break; }
+        case T_I32: { int32_t v; memcpy(&v, p, 4); fmt_int(b, v); break; }
         case T_U64: { uint64_t v; memcpy(&v, p, 8); snprintf(b, sizeof b, "%08lX%08lX", (unsigned long)(v >> 32), (unsigned long)(v & 0xFFFFFFFFu)); break; }
         case T_F32: { float v; memcpy(&v, p, 4); if (v == 0) strcpy(b, "0"); else fmt_f32(b, v); break; }
         case T_F64: { double v; memcpy(&v, p, 8); if (v == 0) strcpy(b, "0"); else fmt_f64(b, v); break; }
@@ -233,6 +246,8 @@ int save_game(int slot) {
     char b[96], m[24];
     w_str("# PicoMarket saved game. Plain text: read it with any editor.\n");
     w_str("# Editing it is allowed, but the game will notice and say so.\n");
+    w_str("# Price history is packed: close = exp(h_c/65536), open/high/low =\n");
+    w_str("# close*exp(h_o|h_h|h_l/4096), volume = 2^(h_v/1024)-1.\n");
     w_str("format=" SAVE_FORMAT "\n");
     snprintf(b, sizeof b, "summary_day=%ld\n", (long)G.day); w_str(b);
     fmt_f64(m, G.hdr_eq); snprintf(b, sizeof b, "summary_equity=%s\n", m); w_str(b);
@@ -313,6 +328,43 @@ static void set_value(uint8_t *p, int type, const char *s) {
     }
 }
 
+/* version 4 saves kept history as floats: convert while loading */
+static float old_o[HIST], old_h[HIST], old_l[HIST], old_c[HIST];
+static int old_have;
+
+static void parse_floats(float *out, const char *val) {
+    for (int i = 0; i < HIST; i++) out[i] = 0;
+    for (int i = 0; i < HIST && *val; i++) {
+        out[i] = strtof(val, NULL);
+        while (*val && *val != ',') val++;
+        if (*val == ',') val++;
+    }
+}
+
+static int load_old_history(Asset *a, const char *key, const char *val) {
+    if (!strcmp(key, "h_open")) { parse_floats(old_o, val); old_have |= 1; return 1; }
+    if (!strcmp(key, "h_hi"))   { parse_floats(old_h, val); old_have |= 2; return 1; }
+    if (!strcmp(key, "h_lo"))   { parse_floats(old_l, val); old_have |= 4; return 1; }
+    if (!strcmp(key, "h_close")) {
+        parse_floats(old_c, val);
+        for (int i = 0; i < HIST; i++) {
+            float c = old_c[i] > 0 ? old_c[i] : 1;
+            bar_set(a, i, (old_have & 1) ? old_o[i] : c, (old_have & 2) ? old_h[i] : c, (old_have & 4) ? old_l[i] : c, c, 0);
+        }
+        old_have = 0;
+        return 1;
+    }
+    if (!strcmp(key, "h_vol")) {
+        parse_floats(old_c, val);
+        for (int i = 0; i < HIST; i++) {
+            float vq = old_c[i] > 0 ? log2f(1 + old_c[i]) * 1024 : 0;
+            a->h_v[i] = (uint16_t)(vq > 65535 ? 65535 : lrintf(vq));
+        }
+        return 1;
+    }
+    return 0;
+}
+
 static void load_field(uint8_t *base, const Fld *f, const char *val) {
     uint8_t *p = base + f->off;
     if (f->type == T_STR) {
@@ -333,7 +385,7 @@ static void load_field(uint8_t *base, const Fld *f, const char *val) {
 
 /* keep indices in range whatever the file says */
 static void sanitize(void) {
-    if (G.nstocks > MAX_ASSETS) G.nstocks = MAX_ASSETS;
+    if (G.nstocks > MAX_STOCKS) G.nstocks = MAX_STOCKS;
     if (G.nassets > MAX_ASSETS) G.nassets = MAX_ASSETS;
     if (G.nassets < G.nstocks) G.nassets = G.nstocks;
     if (G.nbrokers > MAX_BROKERS) G.nbrokers = MAX_BROKERS;
@@ -359,6 +411,7 @@ static void sanitize(void) {
         if (!(a->adv > 0)) a->adv = 1;
         if (!(a->mid > 0)) a->mid = a->price > 0 ? a->price : 1;
         if (!(a->prev_close > 0)) a->prev_close = a->mid;
+        if (!(a->split_factor > 0)) a->split_factor = 1;
     }
     if (!G.rng) G.rng = 1;
     if (!(G.start_cash > 0)) G.start_cash = 1;
@@ -371,7 +424,7 @@ static int verify(int slot, int *match) {
     uint32_t sum = 2166136261u, want = 0;
     int have_fmt = 0, have_sum = 0, n;
     while ((n = r_line(&sum)) >= 0) {
-        if (!strcmp(line, "format=" SAVE_FORMAT)) have_fmt = 1;
+        if (!strcmp(line, "format=" SAVE_FORMAT) || !strcmp(line, "format=" SAVE_FORMAT_V4)) have_fmt = 1;
         else if (!strncmp(line, "checksum=", 9)) { want = (uint32_t)strtoul(line + 9, NULL, 16); have_sum = 1; }
     }
     r_close();
@@ -386,6 +439,7 @@ int load_game(int slot) {
     if (v <= 0) return v;
     if (!r_open(slot)) return 0;
     memset(&G, 0, sizeof G);
+    old_have = 0;
     const Sect *S = NULL; uint8_t *base = NULL;
     while (r_line(NULL) >= 0) {
         char *l = line;
@@ -409,6 +463,7 @@ int load_game(int slot) {
         for (char *e = eq - 1; e >= key && (*e == ' ' || *e == '\t'); e--) *e = 0;
         size_t vl = strlen(val);
         while (vl && (val[vl - 1] == '\r' || val[vl - 1] == ' ')) val[--vl] = 0;
+        if (S->f == F_ASSET && load_old_history((Asset *)base, key, val)) continue;
         for (const Fld *f = S->f; f->name; f++) if (!strcmp(f->name, key)) { load_field(base, f, val); break; }
     }
     r_close();
@@ -423,7 +478,7 @@ int slot_info(int slot, int32_t *day, double *eq, uint32_t *seed) {
     if (!plat_fs_ready() || !r_open(slot)) return 0;
     int ok = 0;
     for (int i = 0; i < 12 && r_line(NULL) >= 0; i++) {
-        if (!strcmp(line, "format=" SAVE_FORMAT)) ok = 1;
+        if (!strcmp(line, "format=" SAVE_FORMAT) || !strcmp(line, "format=" SAVE_FORMAT_V4)) ok = 1;
         else if (!strncmp(line, "summary_day=", 12)) *day = (int32_t)strtol(line + 12, NULL, 10);
         else if (!strncmp(line, "summary_equity=", 15)) *eq = strtod(line + 15, NULL);
         else if (!strncmp(line, "summary_seed=", 13)) *seed = (uint32_t)strtoul(line + 13, NULL, 10);

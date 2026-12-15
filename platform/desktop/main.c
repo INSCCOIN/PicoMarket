@@ -105,10 +105,11 @@ static int run_script(const char *fn) {
 static int fails;
 #define CHECK(c, ...) do { if (c) { printf("  ok   "); } else { printf("  FAIL "); fails++; } printf(__VA_ARGS__); printf("\n"); } while (0)
 
+/* units in existence, in pre-split terms */
 static double total_units(int ai) {
     double s = G.a[ai].mm_inv + G.a[ai].retail_pos;
     for (int w = 0; w <= G.nbrokers; w++) s += G.acc[w].pos[ai];
-    return s;
+    return s / (G.a[ai].split_factor > 0 ? G.a[ai].split_factor : 1);
 }
 
 static uint32_t state_hash(void) {
@@ -264,8 +265,8 @@ static int selftest(void) {
         Asset *x = &G.a[i];
         double s = 0, s2 = 0; int m = 0;
         for (int k = 1; k < n; k++) {
-            float c1 = x->h_close[(G.hist_pos - n + k - 1 + HIST * 2) % HIST];
-            float c2 = x->h_close[(G.hist_pos - n + k + HIST * 2) % HIST];
+            float c1 = bar_close(x, (G.hist_pos - n + k - 1 + HIST * 2) % HIST);
+            float c2 = bar_close(x, (G.hist_pos - n + k + HIST * 2) % HIST);
             double r = log(c2 / c1); s += r; s2 += r * r; m++;
         }
         double sd = sqrt(s2 / m - (s / m) * (s / m)) * sqrt(DAYS_PER_YEAR);
@@ -355,6 +356,45 @@ static int selftest(void) {
     CHECK(G.n_ipo >= 1 && G.n_ipo <= 30, "corporate events happen at a sane rate");
     int okp = 1; for (int i = 0; i < G.nassets; i++) if (!G.a[i].delisted && !(G.a[i].price > 0 && isfinite(G.a[i].price))) okp = 0;
     CHECK(okp, "prices stay finite through bankruptcies and IPOs");
+
+    /* splits keep prices in range and conserve value */
+    new_world(21, 8);
+    G.acc[0].cash = 1e7;
+    int si = 1;
+    Order so = {0}; so.owner = 0; so.asset = si; so.side = SIDE_BUY; so.type = OT_MARKET; so.qty = 200;
+    place_order(&so, err, 64);
+    double eq_s = equity_of(0), pos_s = G.acc[0].pos[si];
+    G.a[si].mid = G.a[si].price = 2400;
+    double eq_hi = equity_of(0);
+    split_check();
+    CHECK(G.a[si].price <= MAX_STOCK_PRICE && fabs(G.acc[0].pos[si] - pos_s * 10) < 1e-6, "stock above %.0f splits 10-for-1 (%.2f, %.0f shares)", MAX_STOCK_PRICE, G.a[si].price, G.acc[0].pos[si]);
+    CHECK(fabs(equity_of(0) - eq_hi) < 1, "split keeps your equity (%.0f vs %.0f)", equity_of(0), eq_hi);
+    (void)eq_s;
+    int okr = 1;
+    for (int d = 0; d < 400 * HOURS_PER_DAY; d++) sim_tick();
+    for (int i = 0; i < G.nassets; i++) {
+        Asset *x = &G.a[i];
+        if (x->delisted || x->stable) continue;
+        if (!x->crypto && x->price > MAX_STOCK_PRICE * 1.5f) okr = 0;
+        if (x->crypto && (x->price > MAX_COIN_PRICE * 1.5f || x->price < MIN_COIN_PRICE * 0.5f)) okr = 0;
+    }
+    CHECK(okr, "after 400 days every price is inside the limits");
+
+    /* the biggest world */
+    NewGameOpts big = { 77, 100000, MAX_STOCKS, MAX_COINS, MAX_BROKERS };
+    world_new(&big);
+    CHECK(G.nstocks == MAX_STOCKS && G.nassets == MAX_ASSETS && G.nbrokers == MAX_BROKERS, "max world: %d stocks, %d coins, %d brokers", G.nstocks, G.nassets - G.nstocks, G.nbrokers);
+    int dup = 0;
+    for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].tk, G.a[j].tk)) dup++;
+    CHECK(!dup, "all %d tickers unique", G.nassets);
+    clock_t cbk = clock();
+    for (int d = 0; d < 200 * HOURS_PER_DAY; d++) sim_tick();
+    double bs = (double)(clock() - cbk) / CLOCKS_PER_SEC;
+    printf("  max world: %.3f ms per hour tick on this host\n", bs * 1000 / (200 * HOURS_PER_DAY));
+    int fin = 1; for (int i = 0; i < G.nassets; i++) if (!G.a[i].delisted && !(G.a[i].price > 0 && isfinite(G.a[i].price))) fin = 0;
+    CHECK(fin, "max world runs 200 days with finite prices");
+    CHECK(save_game(5) > 0 && load_game(5) == 1 && G.nassets == MAX_ASSETS, "max world saves and loads");
+    delete_save(5);
 
     /* determinism */
     new_world(99, 16); for (int i = 0; i < 700; i++) sim_tick(); uint32_t h1 = state_hash();

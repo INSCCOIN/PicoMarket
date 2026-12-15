@@ -8,7 +8,8 @@ static const char *SPEEDS[] = { "x1", "x2", "x4", "x8", "x20", "MAX" };
 
 /* ================= settings ================= */
 enum { S_AUTOSAVE, S_SAVEMENU, S_CONFIRM, S_QUICK, S_CURRENCY, S_THEME, S_UPDOWN, S_BOLD,
-       S_TABS, S_PANELS, S_SOUND, S_VOLUME, S_SPEED, S_PAUSE, S_SDCARD, S_DEFAULTS, S_BACK, NUM_S };
+       S_TABS, S_PANELS, S_SOUND, S_VOLUME, S_SPEED, S_PAUSE, S_STOCKS, S_COINS, S_BROKERS,
+       S_SDCARD, S_DEFAULTS, S_BACK, NUM_S };
 
 static const struct { int item; const char *head; } SLINES[] = {
     { -1, "SAVING" }, { S_AUTOSAVE, 0 }, { S_SAVEMENU, 0 }, { S_CONFIRM, 0 }, { S_QUICK, 0 },
@@ -16,6 +17,7 @@ static const struct { int item; const char *head; } SLINES[] = {
     { -1, "LOOK" }, { S_THEME, 0 }, { S_UPDOWN, 0 }, { S_BOLD, 0 }, { S_TABS, 0 }, { S_PANELS, 0 },
     { -1, "SOUND" }, { S_SOUND, 0 }, { S_VOLUME, 0 },
     { -1, "GAME" }, { S_SPEED, 0 }, { S_PAUSE, 0 },
+    { -1, "NEW WORLDS" }, { S_STOCKS, 0 }, { S_COINS, 0 }, { S_BROKERS, 0 },
     { -1, "SD CARD" }, { S_SDCARD, 0 }, { S_DEFAULTS, 0 }, { S_BACK, 0 },
 };
 #define NSLINES (int)(sizeof SLINES / sizeof SLINES[0])
@@ -43,6 +45,9 @@ static void item_text(int it, const char **label, char *val) {
             val[10] = 0; break;
         case S_SPEED:    *label = "Clock speed at start"; strcpy(val, SPEEDS[CFG.speed]); break;
         case S_PAUSE:    *label = "Pause on alerts & stops"; strcpy(val, ON(CFG.autopause)); break;
+        case S_STOCKS:   *label = "Stocks"; sprintf(val, "%d (max %d)", CFG.stocks, MAX_STOCKS); break;
+        case S_COINS:    *label = "Crypto coins"; sprintf(val, "%d (max %d)", CFG.coins, MAX_COINS); break;
+        case S_BROKERS:  *label = "AI brokers"; sprintf(val, "%d (max %d)", CFG.brokers, MAX_BROKERS); break;
         case S_SDCARD:   *label = "SD card & save files..."; strcpy(val, plat_fs_ready() ? "Ready" : "No card"); break;
         case S_DEFAULTS: *label = U.set_confirm ? "Press Enter again to reset" : "Restore defaults"; break;
         case S_BACK:     *label = "Save settings & back"; break;
@@ -170,6 +175,9 @@ int key_settings(int k) {
                 break;
             case S_SPEED:    CYCLE(CFG.speed, 6); break;
             case S_PAUSE:    CFG.autopause ^= 1; break;
+            case S_STOCKS:   CFG.stocks += d * 2; break;
+            case S_COINS:    CFG.coins += d; break;
+            case S_BROKERS:  CFG.brokers += d * 2; break;
             default: break;
         }
 #undef CYCLE
@@ -193,11 +201,11 @@ static const int CH_RANGES[] = { 30, 60, 120, 200 };
 /* close `back` bars ago; 0 = live */
 static float close_back(int ai, int back) {
     if (back == 0) return G.a[ai].price;
-    return G.a[ai].h_close[(G.hist_pos - back + HIST * 4) % HIST];
+    return bar_close(&G.a[ai], (G.hist_pos - back + HIST * 4) % HIST);
 }
 static float vol_back(int ai, int back) {
     if (back == 0) return G.a[ai].vol_today;
-    return G.a[ai].h_vol[(G.hist_pos - back + HIST * 4) % HIST];
+    return bar_vol(&G.a[ai], (G.hist_pos - back + HIST * 4) % HIST);
 }
 static float ma_at(int ai, int back, int len) {
     if (back + len - 1 > bars_available(ai)) return 0;

@@ -4,7 +4,7 @@ A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
 for the Raspberry Pi **Pico 2 / Pico 2 W** (RP2350).
 
-You trade alongside up to 32 AI funds, a crowd of retail traders and a
+You trade alongside up to 48 AI funds, a crowd of retail traders and a
 market maker, all using one shared order book. Prices move with order flow,
 company news, quarterly earnings, dividends, the economic cycle (GDP,
 inflation, central-bank rates) and a separate crypto boom/bust cycle.
@@ -18,9 +18,17 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 
 ## Features
 
-- **Worlds generated from a seed.** You choose 6–34 companies across 10
-  sectors, 0–10 coins (including a $1 stablecoin) and 0–32 AI brokers. The
+- **Worlds generated from a seed.** You choose 6–64 companies across 10
+  sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
   same seed and settings always produce the same world.
+- **Price limits.** A stock that closes above 1000 splits 10-for-1. A coin
+  above 50000 redenominates 10-for-1, and one below 0.0001 gives 1 new coin
+  for 100 old. Your shares, average costs, orders and options are adjusted
+  to match, so the value of what you hold does not change.
+- **World size in Settings.** The NEW WORLDS section sets the default number
+  of stocks, coins and AI brokers for new games.
+- **Faster saves.** Price history is stored as packed integers, so saves are
+  about a third smaller and much quicker to write. Older saves still load.
 - **Order book.** Big orders walk the book and suffer slippage. Resting limit
   orders from you and the AI funds trade against each other.
 - **Order types.** Market, limit (Day/GTC), stop, trailing stop, TWAP

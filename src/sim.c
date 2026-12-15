@@ -276,8 +276,7 @@ static void end_of_day(void) {
     int hp = G.hist_pos;
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
-        a->h_open[hp] = a->open; a->h_hi[hp] = a->hi; a->h_lo[hp] = a->lo; a->h_close[hp] = a->price;
-        a->h_vol[hp] = a->vol_today;
+        bar_set(a, hp, a->open, a->hi, a->lo, a->price, a->vol_today);
     }
     G.idx_hist[hp] = (float)(1000.0 * index_value(0) / G.idx_base);
     G.cidx_hist[hp] = G.cidx_base > 0 ? (float)(1000.0 * index_value(1) / G.cidx_base) : 0;
@@ -326,6 +325,7 @@ static void end_of_day(void) {
     }
     opt_expire();
     corp_daily();
+    split_check();
 
     /* day orders expire */
     int expired = 0;
@@ -548,6 +548,58 @@ void corp_daily(void) {
             }
         } else if (rnd_f() < 0.0001f) {
             takeover(i);
+        }
+    }
+}
+
+/* ---------- splits: keep prices readable ---------- */
+/* f > 1: f-for-1 split (more units, lower price); f < 1: reverse split */
+static void apply_split(int ai, double f) {
+    Asset *a = &G.a[ai];
+    float ff = (float)f, inv = (float)(1.0 / f);
+    a->price *= inv; a->mid *= inv; a->fair *= inv; a->prev_close *= inv;
+    a->open *= inv; a->hi *= inv; a->lo *= inv;
+    a->est_eps *= inv; a->last_eps *= inv; a->div_amt *= inv;
+    if (a->crypto) a->supply *= ff; else a->shares *= ff;
+    a->adv *= ff; a->vol_today *= ff; a->mm_recent *= ff; a->flow *= ff;
+    a->mm_inv *= f; a->retail_pos *= f; a->short_int *= f;
+    a->price = tick_round(a, a->price);
+    int32_t dc = (int32_t)lrint(log(f) * 65536);
+    int dv = (int)lrint(log2(f) * 1024);
+    for (int k = 0; k < HIST; k++) {
+        a->h_c[k] -= dc;
+        if (a->h_v[k]) { int v = a->h_v[k] + dv; a->h_v[k] = (uint16_t)(v < 1 ? 1 : v > 65535 ? 65535 : v); }
+    }
+    for (int w = 0; w <= G.nbrokers; w++) { G.acc[w].pos[ai] *= f; G.acc[w].avg[ai] *= inv; }
+    for (int i = 0; i < MAX_ORDERS; i++) {
+        Order *o = &G.ord[i];
+        if (!o->active || o->asset != ai) continue;
+        o->qty *= ff; o->price *= inv; o->stop *= inv; o->ref *= inv; o->sl *= inv; o->tp *= inv;
+    }
+    for (int k = 0; k < MAX_ALERTS; k++) if (G.alerts[k].asset == ai) G.alerts[k].price *= inv;
+    for (int k = 0; k < MAX_OPTS; k++) {
+        OptPos *o = &G.opt[k];
+        if (o->active && o->asset == ai) { o->strike *= inv; o->qty *= ff; o->cost *= inv; }
+    }
+    a->split_factor *= f;
+}
+
+void split_check(void) {
+    for (int i = 0; i < G.nassets; i++) {
+        Asset *a = &G.a[i];
+        if (a->stable || a->delisted) continue;
+        if (a->split_factor == 0) a->split_factor = 1;
+        if (!a->crypto) {
+            if (a->price > MAX_STOCK_PRICE) {
+                apply_split(i, 10);
+                add_news(i, 1, "%s splits its shares 10-for-1", a->name);
+            }
+        } else if (a->price > MAX_COIN_PRICE) {
+            apply_split(i, 10);
+            add_news(i, 0, "%s redenominates: 10 new coins per old", a->tk);
+        } else if (a->price < MIN_COIN_PRICE && a->price > 0) {
+            apply_split(i, 0.01);
+            add_news(i, 0, "%s redenominates: 1 new coin per 100 old", a->tk);
         }
     }
 }

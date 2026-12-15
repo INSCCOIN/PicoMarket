@@ -66,6 +66,7 @@ void settings_defaults(void) {
     CFG.volume = 5;
     CFG.speed = 1;
     CFG.autopause = 1;
+    CFG.stocks = 24; CFG.coins = 10; CFG.brokers = 24;
 }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -78,6 +79,9 @@ void settings_apply(void) {
     CFG.updown = clampi(CFG.updown, 0, NUM_UPDOWN - 1);
     CFG.volume = clampi(CFG.volume, 1, 10);
     CFG.speed = clampi(CFG.speed, 0, 5);
+    CFG.stocks = clampi(CFG.stocks, 6, MAX_STOCKS);
+    CFG.coins = clampi(CFG.coins, 0, MAX_COINS);
+    CFG.brokers = clampi(CFG.brokers, 0, MAX_BROKERS);
     memcpy(PALETTE, THEMES[CFG.theme], sizeof PALETTE);
     const uint32_t *ud = (CFG.theme == TH_LIGHT ? UPDOWN_LIGHT : UPDOWN_DARK)[CFG.updown];
     PALETTE[C_UP] = ud[0]; PALETTE[C_DN] = ud[1]; PALETTE[C_UPBG] = ud[2]; PALETTE[C_DNBG] = ud[3];
@@ -121,13 +125,17 @@ int settings_save(void) {
         "volume=%d\n"
         "# start_speed: 1-6 (x1 x2 x4 x8 x20 MAX)\n"
         "start_speed=%d\n"
-        "auto_pause=%s\n",
+        "auto_pause=%s\n"
+        "# world size for new games: stocks 6-64, coins 0-32, ai_brokers 0-48\n"
+        "stocks=%d\n"
+        "coins=%d\n"
+        "ai_brokers=%d\n",
         as,
         onoff(CFG.save_on_menu), onoff(CFG.confirm_overwrite), CFG.quick_slot,
         CUR_KEY[CFG.currency], THEME_KEYS[CFG.theme], UPDOWN_KEYS[CFG.updown], onoff(CFG.bold),
         CFG.tabs_bottom ? "bottom" : "top", CFG.boxed ? "boxed" : "plain", onoff(CFG.sound),
-        CFG.volume, CFG.speed + 1, onoff(CFG.autopause));
-    if (n >= (int)sizeof b) n = (int)sizeof b - 1;
+        CFG.volume, CFG.speed + 1, onoff(CFG.autopause), CFG.stocks, CFG.coins, CFG.brokers);
+    if (n >= (int)sizeof b) n = (int)sizeof b - 1;   /* cannot happen: b is large enough */
     int ok = plat_fwrite(f, b, n) == n;
     return plat_fclose(f) && ok;
 }
@@ -176,6 +184,9 @@ int settings_load(void) {
         else if (!strcmp(k, "volume")) CFG.volume = atoi(v);
         else if (!strcmp(k, "start_speed")) CFG.speed = atoi(v) - 1;
         else if (!strcmp(k, "auto_pause")) CFG.autopause = yes(v);
+        else if (!strcmp(k, "stocks")) CFG.stocks = atoi(v);
+        else if (!strcmp(k, "coins")) CFG.coins = atoi(v);
+        else if (!strcmp(k, "ai_brokers")) CFG.brokers = atoi(v);
     }
     return 1;
 }

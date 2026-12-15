@@ -95,6 +95,20 @@ static const float SEC_P[NUM_STOCK_SECTORS][6] = {
     { 0.14f, 0.02f, 0.20f, 0.70f, -0.5f, 0.60f },
 };
 
+static int16_t rel16(float x, float c) {
+    float q = x > 0 && c > 0 ? logf(x / c) * 4096 : 0;
+    return (int16_t)(q > 32767 ? 32767 : q < -32767 ? -32767 : lrintf(q));
+}
+
+void bar_set(Asset *a, int i, float o, float h, float l, float c, float v) {
+    if (!(c > 1e-12f)) c = 1e-12f;
+    a->h_c[i] = (int32_t)lrintf(logf(c) * 65536);
+    float cq = bar_close(a, i);           /* offsets against the stored close */
+    a->h_o[i] = rel16(o, cq); a->h_h[i] = rel16(h, cq); a->h_l[i] = rel16(l, cq);
+    float vq = v > 0 ? log2f(1 + v) * 1024 : 0;
+    a->h_v[i] = (uint16_t)(vq > 65535 ? 65535 : lrintf(vq));
+}
+
 static void init_history(Asset *a) {
     /* back-fill 60 days of plausible history ending at today's price */
     int n = 60;
@@ -111,7 +125,7 @@ static void init_history(Asset *a) {
         float h = fmaxf(o, c) * (1 + fabsf(rnd_gauss()) * sd * 0.4f);
         float l = fminf(o, c) * (1 - fabsf(rnd_gauss()) * sd * 0.4f);
         if (a->stable) { o = c = h = l = 1.0f; }
-        a->h_open[i] = o; a->h_hi[i] = h; a->h_lo[i] = l; a->h_close[i] = c;
+        bar_set(a, i, o, h, l, c, 0);
     }
 }
 
@@ -183,8 +197,8 @@ static void make_coin(Asset *a, int cat) {
     a->base_growth = a->growth;
     a->adoption = scale;
     /* pick a supply so prices span tiny meme coins to big L1s */
-    float target_price = cat == SEC_C_MEME ? expf(rnd_range(logf(0.00005f), logf(0.05f)))
-                       : expf(rnd_range(logf(0.2f), logf(40000)));
+    float target_price = cat == SEC_C_MEME ? expf(rnd_range(logf(0.0005f), logf(0.05f)))
+                       : expf(rnd_range(logf(0.2f), logf(20000)));
     a->supply = a->adoption / target_price;
     a->inflation = cat == SEC_C_MEME ? rnd_range(0.0f, 0.15f) : rnd_range(0.0f, 0.06f);
     recompute_fair(a);
@@ -215,6 +229,11 @@ void broker_init(Account *b, int idx) {
     b->whale_target = -1;
 }
 
+static int name_taken(const char *n, int upto) {
+    for (int i = 0; i < upto; i++) if (!strcmp(G.a[i].name, n)) return 1;
+    return 0;
+}
+
 void world_new(const NewGameOpts *o) {
     memset(&G, 0, sizeof G);
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
@@ -231,19 +250,27 @@ void world_new(const NewGameOpts *o) {
     G.m.sentiment = 0.1f; G.m.c_sent = 0.0f; G.m.c_bull = rnd_f() < 0.5f; G.m.c_left = 60 + rnd_int(120);
 
     int ns = o->nstocks, nc = o->ncoins;
-    if (ns > 34) ns = 34;
-    if (ns + nc > MAX_ASSETS) nc = MAX_ASSETS - ns;
+    if (ns > MAX_STOCKS) ns = MAX_STOCKS;
+    if (ns < 1) ns = 1;
+    if (nc > MAX_COINS) nc = MAX_COINS;
+    if (nc < 0) nc = 0;
     G.nstocks = ns;
     for (int i = 0; i < ns; i++) {
         G.nassets = i;              /* so find_asset sees earlier tickers */
-        make_stock(&G.a[i], i % NUM_STOCK_SECTORS);
+        for (int tries = 0; tries < 12; tries++) {
+            make_stock(&G.a[i], i % NUM_STOCK_SECTORS);
+            if (!name_taken(G.a[i].name, i)) break;
+        }
         init_history(&G.a[i]);
     }
     G.nassets = ns;
     for (int i = 0; i < nc; i++) {
         int cat = i == 0 ? SEC_C_STABLE : COIN_CATS[(i - 1) % 8];
-        make_coin(&G.a[ns + i], cat);
         G.nassets = ns + i;
+        for (int tries = 0; tries < 12; tries++) {
+            make_coin(&G.a[ns + i], cat);
+            if (!name_taken(G.a[ns + i].name, ns + i)) break;
+        }
         init_history(&G.a[ns + i]);
         G.nassets = ns + i + 1;
     }
@@ -262,7 +289,7 @@ void world_new(const NewGameOpts *o) {
     G.start_cash = o->cash;
     G.peak_eq = o->cash;
 
-    int nb = o->nbrokers > MAX_BROKERS ? MAX_BROKERS : o->nbrokers;
+    int nb = o->nbrokers > MAX_BROKERS ? MAX_BROKERS : o->nbrokers < 0 ? 0 : o->nbrokers;
     G.nbrokers = nb;
     for (int i = 1; i <= nb; i++) broker_init(&G.acc[i], i - 1);
 
@@ -274,7 +301,7 @@ void world_new(const NewGameOpts *o) {
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
             if (a->stable) continue;
-            if (a->crypto) cv += (double)a->h_close[k] * a->supply; else sv += (double)a->h_close[k] * a->shares;
+            if (a->crypto) cv += (double)bar_close(a, k) * a->supply; else sv += (double)bar_close(a, k) * a->shares;
         }
         G.idx_hist[k] = G.idx_base > 0 ? (float)(1000.0 * sv / G.idx_base) : 0;
         G.cidx_hist[k] = G.cidx_base > 0 ? (float)(1000.0 * cv / G.cidx_base) : 0;
@@ -282,6 +309,8 @@ void world_new(const NewGameOpts *o) {
     }
     /* first few tickers on the watch list */
     for (int i = 0; i < 4 && i < G.nassets; i++) G.watch[G.nwatch++] = i;
+    for (int i = 0; i < G.nassets; i++) G.a[i].split_factor = 1;
+    split_check();
 
     add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
 }
@@ -308,8 +337,9 @@ void world_ipo_stock(int i) {
     fresh.price = fresh.mid = fresh.prev_close = fresh.open = fresh.hi = fresh.lo = ipo;
     fresh.adv = fresh.shares * 1e6f * rnd_range(0.01f, 0.025f);
     fresh.spread = clampf(0.0006f + 30.0f / (ipo * 1000.0f) + fresh.vol * 0.002f, 0.0004f, 0.01f);
-    for (int k = 0; k < HIST; k++) { fresh.h_open[k] = fresh.h_hi[k] = fresh.h_lo[k] = fresh.h_close[k] = ipo; fresh.h_vol[k] = 0; }
+    for (int k = 0; k < HIST; k++) bar_set(&fresh, k, ipo, ipo, ipo, ipo, 0);
     fresh.listed_day = (int16_t)(G.day + 1);
+    fresh.split_factor = 1;
     fresh.earn_off = (int16_t)((EARN_PERIOD - (G.day + 40) % EARN_PERIOD) % EARN_PERIOD);   /* first report in ~40 days */
     *a = fresh;
 }

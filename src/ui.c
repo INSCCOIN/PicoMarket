@@ -46,8 +46,9 @@ static float sort_key(int i) {
     switch (U.sort) {
         case SORT_CHG: return a->price / a->prev_close - 1;
         case SORT_MOM: {
-            int k = G.hist_n < 20 ? G.hist_n : 20;
-            float c = a->h_close[(G.hist_pos - k + HIST * 2) % HIST];
+            int k = bars_available(i) < 20 ? bars_available(i) : 20;
+            if (k < 1) return 0;
+            float c = bar_close(a, (G.hist_pos - k + HIST * 2) % HIST);
             return c > 0 ? a->price / c - 1 : 0;
         }
         case SORT_VOL: return a->vol_today * a->price;
@@ -94,7 +95,7 @@ void bar_at(int ai, int k, int n, float *o, float *h, float *l, float *c) {
     if (k == n - 1) { *o = a->open; *h = a->hi; *l = a->lo; *c = a->price; return; }
     int back = n - 1 - k;
     int idx = (G.hist_pos - back + HIST * 4) % HIST;
-    *o = a->h_open[idx]; *h = a->h_hi[idx]; *l = a->h_lo[idx]; *c = a->h_close[idx];
+    *o = bar_open(a, idx); *h = bar_hi(a, idx); *l = bar_lo(a, idx); *c = bar_close(a, idx);
 }
 
 void draw_chart(int x, int y, int w, int h, int ai, int days, int candles) {
@@ -249,7 +250,7 @@ void ui_init(void) {
     U.range = 1;
     U.candles = 1;
     U.ng.cash = 100000; U.ng_cash_i = 2;
-    U.ng.nstocks = 24; U.ng.ncoins = 10; U.ng.nbrokers = 24;
+    U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
     U.dirty = 1;
     U.last_day_autosave = -1;
     int32_t d; double e; uint32_t s;

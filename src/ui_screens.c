@@ -37,25 +37,29 @@ static int nav(int k, int *sel, int n) {
 }
 
 static float ret_days(const Asset *a, int d) {
-    if (d > G.hist_n) d = G.hist_n;
-    float c = a->h_close[(G.hist_pos - d + HIST * 2) % HIST];
+    int av = bars_available((int)(a - G.a));
+    if (d > av) d = av;
+    if (d <= 0) return 0;
+    float c = bar_close(a, (G.hist_pos - d + HIST * 2) % HIST);
     return c > 0 ? a->price / c - 1 : 0;
 }
 
 /* tiny sparkline of the last 20 closes */
 static void spark(int x, int y, int w, int h, const Asset *a) {
-    int n = 20 < G.hist_n ? 20 : G.hist_n;
+    int av = bars_available((int)(a - G.a));
+    int n = 20 < av ? 20 : av;
+    if (n < 1) return;
     float lo = a->price, hi = a->price;
     for (int k = 0; k < n; k++) {
-        float v = a->h_close[(G.hist_pos - n + k + HIST * 2) % HIST];
+        float v = bar_close(a, (G.hist_pos - n + k + HIST * 2) % HIST);
         if (v < lo) lo = v;
         if (v > hi) hi = v;
     }
     if (hi <= lo) hi = lo * 1.001f + 1e-9f;
     int px = -1, py = 0;
-    int col = a->price >= a->h_close[(G.hist_pos - n + HIST * 2) % HIST] ? C_UP : C_DN;
+    int col = a->price >= bar_close(a, (G.hist_pos - n + HIST * 2) % HIST) ? C_UP : C_DN;
     for (int k = 0; k <= n; k++) {
-        float v = k == n ? a->price : a->h_close[(G.hist_pos - n + k + HIST * 2) % HIST];
+        float v = k == n ? a->price : bar_close(a, (G.hist_pos - n + k + HIST * 2) % HIST);
         int cx = x + k * (w - 1) / n, cy = y + (int)((hi - v) / (hi - lo) * (h - 1));
         if (px >= 0) gfx_line(px, py, cx, cy, col);
         px = cx; py = cy;
@@ -78,7 +82,13 @@ void scr_market(void) {
     gfx_textf(29, 2, C_DIM, -1, "PX %.1f", si);
     gfx_text(46, 2, p, pct_color(ip), -1);
     gfx_rows(3, 1, C_PANEL);
-    gfx_text(0, 3, " TICK      PRICE    DAY%    20D%   $VOL    POS", C_DIM, C_PANEL);
+    /* columns: every field keeps at least one blank column before the next */
+    gfx_text(1, 3, "TICK", C_DIM, C_PANEL);
+    gfx_text(10, 3, "PRICE", C_DIM, C_PANEL);
+    gfx_text(19, 3, "DAY%", C_DIM, C_PANEL);
+    gfx_text(27, 3, "20D%", C_DIM, C_PANEL);
+    gfx_text(34, 3, "$VOL", C_DIM, C_PANEL);
+    gfx_text(43, 3, "POS", C_DIM, C_PANEL);
     for (int r = 0; r < LIST_ROWS && U.mscroll + r < n; r++) {
         int i = list[U.mscroll + r];
         const Asset *a = &G.a[i];
@@ -100,11 +110,12 @@ void scr_market(void) {
         float pos = G.acc[0].pos[i];
         if (pos) fmt_qty(ps, a, pos); else strcpy(ps, "");
         gfx_text(1, row, a->tk, (a->halted || a->distress) ? C_ORANGE : (a->crypto ? C_CYAN : C_FG), bg);
-        gfx_textf(6, row, C_FG, bg, "%11s", pr);
-        gfx_textf(18, row, pct_color(dc), bg, "%7s", ch);
-        gfx_textf(26, row, pct_color(ret_days(a, 20)), bg, "%7s", m20);
-        gfx_textf(34, row, C_DIM, bg, "%6s", vs);
-        gfx_textf(40, row, pos < 0 ? C_DN : C_HI, bg, "%7s", ps);
+        pr[9] = 0; ch[7] = 0; m20[7] = 0; vs[6] = 0; ps[7] = 0;   /* never spill into the next column */
+        gfx_textf(6, row, C_FG, bg, "%9s", pr);
+        gfx_textf(16, row, pct_color(dc), bg, "%7s", ch);
+        gfx_textf(24, row, pct_color(ret_days(a, 20)), bg, "%7s", m20);
+        gfx_textf(32, row, C_DIM, bg, "%6s", vs);
+        gfx_textf(39, row, pos < 0 ? C_DN : C_HI, bg, "%7s", ps);
         spark(48 * CW + 2, ROWY(row) + 2, 30, CH - 4, a);
     }
     if (n == 0) gfx_text(2, LIST_TOP + 1, U.filter == F_WATCH ? "Watchlist empty: press W on an asset." : "Nothing here.", C_DIM, -1);
@@ -903,6 +914,7 @@ int key_menu(int k) {
             break;
         case 1:
             snprintf(U.ng_seed, sizeof U.ng_seed, "%lu", (unsigned long)(hash32(plat_ms() ^ 0xA5A5) % 1000000));
+            U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
             U.ng_sel = 0; U.screen = SCR_NEWGAME; break;
         case 2: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
         case 3: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
@@ -951,12 +963,11 @@ int key_newgame(int k) {
             break;
         }
         case 1: U.ng_cash_i = (U.ng_cash_i + d + NCASH) % NCASH; break;
-        case 2: U.ng.nstocks += d * 2; if (U.ng.nstocks < 6) U.ng.nstocks = 6; if (U.ng.nstocks > 34) U.ng.nstocks = 34; break;
-        case 3: U.ng.ncoins += d; if (U.ng.ncoins < 0) U.ng.ncoins = 0; if (U.ng.ncoins > MAX_ASSETS - U.ng.nstocks) U.ng.ncoins = MAX_ASSETS - U.ng.nstocks; break;
+        case 2: U.ng.nstocks += d * 2; if (U.ng.nstocks < 6) U.ng.nstocks = 6; if (U.ng.nstocks > MAX_STOCKS) U.ng.nstocks = MAX_STOCKS; break;
+        case 3: U.ng.ncoins += d; if (U.ng.ncoins < 0) U.ng.ncoins = 0; if (U.ng.ncoins > MAX_COINS) U.ng.ncoins = MAX_COINS; break;
         case 4: U.ng.nbrokers += d * 2; if (U.ng.nbrokers < 0) U.ng.nbrokers = 0; if (U.ng.nbrokers > MAX_BROKERS) U.ng.nbrokers = MAX_BROKERS; break;
     }
     if (k == K_ENTER) {
-        if (U.ng.ncoins > MAX_ASSETS - U.ng.nstocks) U.ng.ncoins = MAX_ASSETS - U.ng.nstocks;
         U.ng.seed = (uint32_t)strtoul(U.ng_seed, NULL, 10);
         U.ng.cash = CASHES[U.ng_cash_i];
         world_new(&U.ng);
