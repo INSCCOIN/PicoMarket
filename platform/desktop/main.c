@@ -91,7 +91,15 @@ static int run_script(const char *fn) {
         char *arg = strchr(line, ' ');
         if (arg) *arg++ = 0; else arg = "";
         if (!strcmp(line, "key")) { for (char *t = strtok(arg, " "); t; t = strtok(NULL, " ")) { push_key(keyname(t)); ui_frame(); } }
-        else if (!strcmp(line, "text")) { for (char *c = arg; *c; c++) { push_key((unsigned char)*c); ui_frame(); } }
+        else if (!strcmp(line, "text")) {
+            /* @TK stands for a random ticker of the current world */
+            char buf[256] = ""; static unsigned r = 1;
+            for (char *c = arg; *c; c++) {
+                if (!strncmp(c, "@TK", 3) && G.nassets) { r = r * 1103515245u + 12345u; strcat(buf, G.a[(r >> 8) % G.nassets].tk); c += 2; }
+                else { size_t n = strlen(buf); if (n < 250) { buf[n] = *c; buf[n + 1] = 0; } }
+            }
+            for (char *c = buf; *c; c++) { push_key((unsigned char)*c); ui_frame(); }
+        }
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
@@ -498,6 +506,60 @@ static int selftest(void) {
     }
     CFG.csv_on = 0;
     settings_defaults(); settings_apply();
+
+    /* admin commands, through the command line */
+    {
+        new_world(21, 8);
+        int t = 0; while (G.a[t].crypto) t++;
+        char cmd[64];
+        double ix0 = index_value(0);
+        run_command("admin crash 30");
+        CHECK(index_value(0) < ix0 * 0.9, "admin crash drops the index (%.0f%%)", (index_value(0) / ix0 - 1) * 100);
+        run_command("admin boom 30");
+        Order bo = { 0 }; bo.asset = (uint8_t)t; bo.side = SIDE_BUY; bo.type = OT_MARKET; bo.qty = 100;
+        snprintf(cmd, sizeof cmd, "admin unhalt %s", G.a[t].tk); run_command(cmd);
+        double cash0 = G.acc[0].cash; place_order(&bo, err, 64);
+        CHECK(G.acc[0].pos[t] == 100, "bought 100 after admin unhalt: %s", err);
+        run_command("admin undo");
+        CHECK(G.acc[0].pos[t] == 0 && fabs(G.acc[0].cash - cash0) < 1e-6, "admin undo reverses the last trade");
+        double u0 = total_units(t);
+        snprintf(cmd, sizeof cmd, "admin give %s 300", G.a[t].tk); run_command(cmd);
+        CHECK(G.acc[0].pos[t] == 300 && fabs(total_units(t) - u0) < 1e-3, "admin give adds shares, units conserved");
+        double e0 = equity_of(0); float p0 = G.a[t].price;
+        snprintf(cmd, sizeof cmd, "admin split %s 3", G.a[t].tk); run_command(cmd);
+        CHECK(G.acc[0].pos[t] == 900 && fabs(equity_of(0) - e0) < e0 * 1e-4 && fabs(G.a[t].price * 3 - p0) < p0 * 0.01f, "admin split 3-for-1 keeps equity");
+        snprintf(cmd, sizeof cmd, "admin split %s 1:3", G.a[t].tk); run_command(cmd);
+        CHECK(fabs(G.acc[0].pos[t] - 300) < 1e-3, "admin reverse split 1:3");
+        snprintf(cmd, sizeof cmd, "admin rename %s ZZZZ Zed Corp", G.a[t].tk); run_command(cmd);
+        CHECK(find_asset("ZZZZ") == t && !strcmp(G.a[t].name, "Zed Corp"), "admin rename");
+        run_command("admin clear");
+        int any = 0; for (int i = 0; i < G.nassets; i++) if (G.acc[0].pos[i] != 0) any = 1;
+        CHECK(!any && fabs(total_units(t) - u0) < 1e-3, "admin clear closes everything, units conserved");
+        int nb = G.nbrokers;
+        run_command("admin broker add whale");
+        CHECK(G.nbrokers == nb + 1 && G.acc[nb + 1].strat == ST_WHALE, "admin broker add whale: %s", G.acc[nb + 1].name);
+        for (int i = 0; i < 70; i++) sim_tick();
+        char first[22]; sscanf(G.acc[1].name, "%21s", first);
+        snprintf(cmd, sizeof cmd, "admin broker %s remove", first); run_command(cmd);
+        any = 0; for (int i = 0; i < G.nassets; i++) if (G.acc[1].pos[i] != 0) any = 1;
+        CHECK(!G.acc[1].active && !any, "admin broker remove liquidates %s", G.acc[1].name);
+        int d0 = G.day; run_command("admin skip 5");
+        CHECK(G.day == d0 + 5, "admin skip 5 days");
+        run_command("admin freeze");
+        float fp[MAX_ASSETS]; for (int i = 0; i < G.nassets; i++) fp[i] = G.a[i].price;
+        for (int i = 0; i < 30; i++) sim_tick();
+        int moved = 0; for (int i = 0; i < G.nassets; i++) if (G.a[i].price != fp[i]) moved++;
+        CHECK(G.frozen && !moved, "admin freeze holds every price (%d moved)", moved);
+        run_command("admin freeze");
+        snprintf(cmd, sizeof cmd, "admin bankrupt %s", G.a[t].tk); run_command(cmd);
+        run_command("admin ipo");
+        CHECK(!G.a[t].delisted, "admin ipo fills the empty slot: %s", G.a[t].tk);
+        run_command("admin phase trough"); run_command("admin rate 9");
+        CHECK(G.m.phase == PH_TROUGH && fabs(G.m.rate - 0.09f) < 1e-6, "admin phase and rate");
+        CHECK(G.cheated >= 15, "admin commands counted (%d)", G.cheated);
+        CHECK(save_game(6) > 0 && load_game(6) == 1 && G.cheated >= 15, "admin game saves and loads");
+        delete_save(6);
+    }
     settings_defaults(); settings_save(); settings_apply();
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);

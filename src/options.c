@@ -95,6 +95,7 @@ int opt_buy(int ai, int call, float strike, int expiry, float qty, char *err, in
     if (qty < 1) { snprintf(err, errlen, "Buy at least 1 contract"); return 0; }
     if (expiry < G.day) { snprintf(err, errlen, "That expiry has passed"); return 0; }
     float px = opt_ask(ai, call, strike, expiry);
+    undo_snapshot();
     double cost = (double)px * qty * OPT_MULT + fee_for(qty);
     if (cost > free_cash(0)) {
         char m[24]; fmt_money(m, cost);
@@ -143,6 +144,7 @@ int opt_sell(int idx, float qty, char *err, int errlen) {
     if (qty > o->qty) qty = o->qty;
     if (qty < 1) { snprintf(err, errlen, "Sell at least 1 contract"); return 0; }
     float px = opt_bid(o->asset, o->call, o->strike, o->expiry);
+    undo_snapshot();
     char ks[16], ps[16]; fmt_price(ks, o->strike); fmt_price(ps, px);
     snprintf(EV.msg, sizeof EV.msg, "Sold %.0f %s %s %s @ %s", qty, a->tk, ks, o->call ? "CALL" : "PUT", ps);
     close_part(o, qty, px, 6);

@@ -206,7 +206,8 @@ typedef struct {
 
     /* cheats & options */
     uint8_t  nomargin, freetrade, reveal, cheated;
-    uint8_t  pad0[4];
+    uint8_t  frozen;          /* admin freeze: prices stand still */
+    uint8_t  pad0[3];
     double   hdr_eq;          /* equity at save time, for the slot list */
 
     Macro    m;
@@ -286,6 +287,9 @@ float  max_affordable(int who, int ai, int side);
 float  position_limit(int who, int ai, int side);
 void   process_orders(void);
 void   margin_check(int who);
+void   undo_snapshot(void);          /* before each player trade */
+int    admin_undo(void);
+void   undo_reset(void);              /* new or loaded game */             /* 1 = the last trade was undone */
 void   log_player(int ai, int side, int kind, float qty, float price, float pnl);
 void   add_tape(int who, int ai, int side, float qty, float price);
 
@@ -297,11 +301,16 @@ double index_value(int crypto);
 void admin_news(int asset, int sector, int scope, float pct, const char *headline);
 void force_earnings(int ai);
 void force_pump(int ai, float pct);
+int  admin_ipo(void);                /* fill an empty slot now; -1 none */
+void force_takeover(int ai, float premium_pct);
+void force_split(int ai, double f);
+void force_crisis(int ai);
 
 /* ---- brokers.c ---- */
 void brokers_tick(void);
 void brokers_daily(void);
 void broker_init(Account *b, int idx);
+void broker_liquidate(int w);       /* sell everything at market, cancel orders */
 
 /* ---- sim.c: corporate life ---- */
 void corp_daily(void);               /* distress, bankruptcies and IPOs */

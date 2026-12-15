@@ -125,6 +125,23 @@ void brokers_tick(void) {
 
 static const char *FIRM_NEW_A[] = { "Fresh", "New", "Dawn", "Spark", "Pioneer", "Kite" };
 
+void broker_liquidate(int w) {
+    Account *b = &G.acc[w];
+    cancel_matching(w, -1);
+    for (int i = 0; i < G.nassets; i++) {
+        float avg;
+        if (b->pos[i] > 0) execute(w, i, SIDE_SELL, b->pos[i], 0, &avg);
+        else if (b->pos[i] < 0) execute(w, i, SIDE_COVER, -b->pos[i], 0, &avg);
+    }
+    /* forced exit may fail if halted; drop remaining positions at market value */
+    for (int i = 0; i < G.nassets; i++) if (b->pos[i] != 0) {
+        G.a[i].mm_inv += b->pos[i];
+        if (b->pos[i] < 0) G.a[i].short_int += b->pos[i];
+        b->cash += b->pos[i] * G.a[i].price;
+        b->pos[i] = 0;
+    }
+}
+
 void brokers_daily(void) {
     for (int w = 1; w <= G.nbrokers; w++) {
         Account *b = &G.acc[w];
@@ -150,19 +167,8 @@ void brokers_daily(void) {
         }
         /* a fund that has lost 85% closes and is replaced */
         if (eq < b->start * 0.15) {
-            cancel_matching(w, -1);
-            for (int i = 0; i < G.nassets; i++) {
-                float avg;
-                if (b->pos[i] > 0) execute(w, i, SIDE_SELL, b->pos[i], 0, &avg);
-                else if (b->pos[i] < 0) execute(w, i, SIDE_COVER, -b->pos[i], 0, &avg);
-            }
             char old[22]; strcpy(old, b->name);
-            /* forced exit may fail if halted; drop remaining positions at market value */
-            for (int i = 0; i < G.nassets; i++) if (b->pos[i] != 0) {
-                G.a[i].mm_inv += b->pos[i];
-                if (b->pos[i] < 0) G.a[i].short_int += b->pos[i];
-                b->pos[i] = 0;
-            }
+            broker_liquidate(w);
             broker_init(b, rnd_int(NUM_STRATS));
             add_news(255, -1, "%s shuts down after heavy losses", old);
             snprintf(b->name, sizeof b->name, "%s %s Fund", FIRM_NEW_A[rnd_int(6)], strat_name(b->strat));

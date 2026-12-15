@@ -376,6 +376,41 @@ static void on_order_fill(Order *o, float q, float px) {
     if (o->qty <= (G.a[o->asset].crypto ? 1e-5f : 0.5f)) o->active = 0;
 }
 
+/* ---------- admin undo: the state before the player's last trade ---------- */
+static struct {
+    int valid, day;
+    Account acc;
+    OptPos opt[MAX_OPTS];
+    double mm_inv[MAX_ASSETS], retail[MAX_ASSETS], short_int[MAX_ASSETS];
+    uint32_t next_oid;
+} undo;
+
+void undo_snapshot(void) {
+    undo.valid = 1; undo.day = G.day;
+    undo.acc = G.acc[0];
+    memcpy(undo.opt, G.opt, sizeof undo.opt);
+    for (int i = 0; i < G.nassets; i++) {
+        undo.mm_inv[i] = G.a[i].mm_inv; undo.retail[i] = G.a[i].retail_pos; undo.short_int[i] = G.a[i].short_int;
+    }
+    undo.next_oid = G.next_oid;
+}
+
+void undo_reset(void) { undo.valid = 0; }
+
+int admin_undo(void) {
+    if (!undo.valid) return 0;
+    G.acc[0] = undo.acc;
+    memcpy(G.opt, undo.opt, sizeof undo.opt);
+    for (int i = 0; i < G.nassets; i++) {
+        G.a[i].mm_inv = undo.mm_inv[i]; G.a[i].retail_pos = undo.retail[i]; G.a[i].short_int = undo.short_int[i];
+    }
+    /* orders placed since then go too */
+    for (int i = 0; i < MAX_ORDERS; i++)
+        if (G.ord[i].active && G.ord[i].owner == OWNER_PLAYER && G.ord[i].id >= undo.next_oid) G.ord[i].active = 0;
+    undo.valid = 0;
+    return 1;
+}
+
 uint32_t place_order(const Order *in, char *err, int errlen) {
     Order o = *in;
     Asset *a = &G.a[o.asset];
@@ -386,6 +421,7 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
     o.qty = lot_round(a, o.qty);
     if (o.qty <= 0) { snprintf(err, errlen, "Quantity must be positive"); return 0; }
     if (o.owner == OWNER_PLAYER) {
+        undo_snapshot();
         bool opening = o.side == SIDE_BUY || o.side == SIDE_SHORT;
         if (a->crypto && !CFG.f_crypto && opening) { snprintf(err, errlen, "Crypto is turned off in Settings"); return 0; }
         if (o.side == SIDE_SHORT && !CFG.f_short) { snprintf(err, errlen, "Short selling is turned off in Settings"); return 0; }

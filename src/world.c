@@ -236,6 +236,7 @@ static int name_taken(const char *n, int upto) {
 }
 
 void world_new(const NewGameOpts *o) {
+    undo_reset();
     memset(&G, 0, sizeof G);
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
     G.seed = o->seed;
@@ -365,6 +366,7 @@ static void commas(char *out, double v, int decimals) {
 static void shortnum(char *out, double av, int dec) {
     static const char SUF[] = "KMBT";
     int k = -1;
+    if (!(av < 1e15)) { sprintf(out, "%.2e", av); return; }   /* absurd sizes, and NaN */
     while (av >= 999.5 && k < 3) { av /= 1000; k++; }
     if (k < 0) sprintf(out, "%.*f", dec, av);
     else sprintf(out, "%.*f%c", dec < 1 ? 1 : dec, av, SUF[k]);
@@ -384,7 +386,7 @@ void fmt_money(char *buf, double v) {
 
 void fmt_price(char *buf, float p) {
     static const int FIX[] = { -1, 0, 1, 2, 3, 4, 6 };
-    if (p >= 1e5f || (CFG.short_nums && p >= 1e4f)) { shortnum(buf, p, 2); return; }
+    if (p >= 1e5f || (CFG.short_nums && p >= 1e4f) || !(p == p)) { shortnum(buf, p, 2); return; }
     int fx = FIX[CFG.price_dec];
     if (fx >= 0 && p >= 1) { sprintf(buf, "%.*f", fx, p); return; }
     if (p >= 10000) sprintf(buf, "%.0f", p);
@@ -399,7 +401,7 @@ void fmt_qty(char *buf, const Asset *a, float q) {
     float aq = fabsf(q);
     if (CFG.short_nums && aq >= 10000) { shortnum(buf + (q < 0), aq, 1); if (q < 0) buf[0] = '-'; return; }
     if (!a->crypto || aq >= 1000) {
-        if (aq >= 1e7f) sprintf(buf, "%.1fM", q / 1e6f);
+        if (aq >= 1e7f || !(aq == aq)) { shortnum(buf + (q < 0), aq, 1); if (q < 0) buf[0] = '-'; }
         else sprintf(buf, "%.0f", q);
     } else if (aq >= 10) sprintf(buf, "%.2f", q);
     else sprintf(buf, "%.4f", q);

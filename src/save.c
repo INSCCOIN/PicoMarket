@@ -38,7 +38,7 @@ typedef struct { const char *name; uint32_t off; uint8_t type; uint16_t n; } Fld
 static const Fld F_GAME[] = {
     F(Game, seed, T_U32), F(Game, rng, T_U64), F(Game, day, T_I32), F(Game, hour, T_U8),
     F(Game, nassets, T_U8), F(Game, nstocks, T_U8), F(Game, nbrokers, T_U8),
-    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8),
+    F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8), F(Game, frozen, T_U8),
     F(Game, next_oid, T_U32),
     F(Game, news_n, T_I16), F(Game, news_head, T_I16),
     F(Game, mylog_n, T_I16), F(Game, mylog_head, T_I16),
@@ -434,6 +434,7 @@ static int verify(int slot, int *match) {
 }
 
 int load_game(int slot) {
+    undo_reset();
     if (!plat_fs_ready()) return 0;
     int match = 0, v = verify(slot, &match);
     if (v <= 0) return v;

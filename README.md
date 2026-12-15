@@ -94,9 +94,21 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     month and year.
   - **Controls:** starting speed, auto-pause, arrow-key repeat speed.
 - **Earnings calendar.** The Economy tab lists the next stocks to report.
-- **Admin sandbox.** Commands for cash, repricing, news shocks, pumps,
-  forced earnings, no-margin mode, free trades and revealing fair values.
-  Games where these were used are flagged.
+- **Admin sandbox.** Type `:` then `admin ...`. `admin help` opens the two
+  Help pages that list them all. Each command used is logged in News and
+  counted on the Saves screen.
+  - **Market and time:** `crash`/`boom [PCT]`, `news TK|sector|market|crypto
+    PCT`, `pump`/`dump TK PCT`, `price TK P`, `vol TK PCT`, `halt TK [HRS]`,
+    `unhalt TK`, `phase expansion|peak|contraction|trough|recovery`,
+    `rate PCT`, `freeze` (prices and orders stand still), `skip DAYS`,
+    `day N`.
+  - **Corporate:** `ipo`, `takeover TK [PCT]`, `split TK 3` or `split TK
+    1:10`, `dividend TK AMT`, `crisis TK`, `earnings TK`, `bankrupt TK`,
+    `rename TK NEW [Name]`.
+  - **You and the brokers:** `cash N`, `give TK QTY` (negative = short),
+    `clear`, `undo` (your last trade), `resetstats`, `broker add
+    [strategy]`, `broker NAME cash N`, `broker NAME remove`.
+  - **Utility:** `fair [TK]`, `reveal`, `nomargin`, `freetrade`, `log`.
 
 ## Controls
 

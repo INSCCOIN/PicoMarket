@@ -330,49 +330,123 @@ static void trade_cmd(int side) {
     ui_msg(id ? C_UP : C_DN, "%s", res);
 }
 
-static const char *ADMIN_HELP =
-    "admin cash N | price TK P | news TK|sector|market|crypto PCT | pump/dump TK PCT | earnings TK | bankrupt TK | nomargin | freetrade | reveal";
+static const char *admin_line;   /* the command as typed, for the news log */
+
+static int ieq_prefix(const char *a, const char *b) {   /* a starts b, any case */
+    for (; *a; a++, b++) if (!*b || tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+    return 1;
+}
+
+static int broker_arg(int i) {
+    if (i >= ntok) { ui_msg(C_DN, "Which broker? (first word of its name)"); return -1; }
+    for (int w = 1; w <= G.nbrokers; w++)
+        if (G.acc[w].active && ieq_prefix(tok[i], G.acc[w].name)) return w;
+    ui_msg(C_DN, "No broker called '%s'", tok[i]);
+    return -1;
+}
+
+static void give_units(int ai, double q) {
+    Account *me = &G.acc[0]; Asset *a = &G.a[ai];
+    double old = me->pos[ai], nw = old + q;
+    if (old == 0 || (old > 0) == (q > 0)) me->avg[ai] = (float)((fabs(old) * me->avg[ai] + fabs(q) * a->price) / fabs(nw));
+    else if ((nw > 0) != (old > 0) && nw != 0) me->avg[ai] = a->price;
+    double so = old < 0 ? -old : 0, sn = nw < 0 ? -nw : 0;
+    a->short_int += sn - so; if (a->short_int < 0) a->short_int = 0;
+    a->retail_pos -= q;                     /* the units come from the crowd */
+    me->pos[ai] = nw;
+    if (fabs(nw) < 1e-7) { me->pos[ai] = 0; me->avg[ai] = 0; }
+}
+
+static void clear_player(void) {
+    Account *me = &G.acc[0];
+    cancel_matching(0, -1);
+    for (int i = 0; i < G.nassets; i++) if (me->pos[i] != 0) {
+        double q = me->pos[i];
+        me->cash += q * G.a[i].price;
+        give_units(i, -q);
+    }
+    for (int k = 0; k < MAX_OPTS; k++) if (G.opt[k].active) {
+        OptPos *o = &G.opt[k];
+        me->cash += (double)opt_bid(o->asset, o->call, o->strike, o->expiry) * o->qty * OPT_MULT;
+        o->active = 0;
+    }
+}
+
+static void fair_list(void) {
+    static int idx[MAX_ASSETS]; int n = 0;
+    for (int i = 0; i < G.nassets; i++) if (!G.a[i].delisted && !G.a[i].stable) idx[n++] = i;
+    for (int i = 1; i < n; i++) {            /* sort by price / fair */
+        int v = idx[i], j = i - 1;
+        float kv = G.a[v].price / G.a[v].fair;
+        while (j >= 0 && G.a[idx[j]].price / G.a[idx[j]].fair > kv) { idx[j + 1] = idx[j]; j--; }
+        idx[j + 1] = v;
+    }
+    for (int k = 0; k < 3 && k < n; k++) {
+        const Asset *x = &G.a[idx[n - 1 - k]];
+        add_news(255, -1, "Fair value: %s trades %.0f%% ABOVE fair", x->tk, (x->price / x->fair - 1) * 100);
+    }
+    for (int k = 0; k < 3 && k < n; k++) {
+        const Asset *x = &G.a[idx[k]];
+        add_news(255, 1, "Fair value: %s trades %.0f%% below fair", x->tk, (1 - x->price / x->fair) * 100);
+    }
+    ui_msg(C_MAG, "Most mispriced assets listed in News (4)");
+}
 
 static void admin_cmd(void) {
     if (ntok < 2 || eq(tok[1], "help")) {
-        ui_msg(C_MAG, "cash N, price TK P, news X PCT, pump TK P");
-        add_news(255, 0, "%.59s", ADMIN_HELP);
-        add_news(255, 0, "%.59s", ADMIN_HELP + 59);
+        ui_msg(C_MAG, "Admin commands: see Help (0), last pages");
+        U.screen = SCR_HELP; U.hpage = 99;
         return;
     }
-    G.cheated = 1;
-    if (eq(tok[1], "cash") && ntok > 2) { G.acc[0].cash += atof(tok[2]); ui_msg(C_MAG, "Cash adjusted"); return; }
-    if (eq(tok[1], "nomargin")) { G.nomargin = !G.nomargin; ui_msg(C_MAG, "Margin calls %s", G.nomargin ? "OFF" : "ON"); return; }
-    if (eq(tok[1], "freetrade")) { G.freetrade = !G.freetrade; ui_msg(C_MAG, "Commission %s", G.freetrade ? "OFF" : "ON"); return; }
-    if (eq(tok[1], "reveal")) { G.reveal = !G.reveal; ui_msg(C_MAG, "Fair values %s", G.reveal ? "shown" : "hidden"); return; }
-    if (eq(tok[1], "price") && ntok > 3) {
+    const char *c = tok[1];
+    if (eq(c, "log")) {
+        ui_msg(C_MAG, G.cheated ? "%d admin command%s used (logged in News)" : "No admin commands used",
+               G.cheated, G.cheated == 1 ? "" : "s");
+        return;
+    }
+    if (G.cheated < 255) G.cheated++;
+    add_news(255, 0, "Admin: %.52s", strlen(admin_line) > 6 ? admin_line + 6 : admin_line);
+    float pct;
+
+    /* ---- the originals ---- */
+    if (eq(c, "cash") && ntok > 2) {
+        double v = atof(tok[2]);
+        if (!(fabs(v) <= 1e12)) { ui_msg(C_DN, "Up to 1,000,000,000,000 at a time"); return; }
+        G.acc[0].cash += v; ui_msg(C_MAG, "Cash adjusted"); return;
+    }
+    if (eq(c, "nomargin")) { G.nomargin = !G.nomargin; ui_msg(C_MAG, "Margin calls %s", G.nomargin ? "OFF" : "ON"); return; }
+    if (eq(c, "freetrade")) { G.freetrade = !G.freetrade; ui_msg(C_MAG, "Commission %s", G.freetrade ? "OFF" : "ON"); return; }
+    if (eq(c, "reveal")) { G.reveal = !G.reveal; ui_msg(C_MAG, "Fair values %s", G.reveal ? "shown" : "hidden"); return; }
+    if (eq(c, "price") && ntok > 3) {
         int ai = asset_arg(2); if (ai < 0) return;
         Asset *a = &G.a[ai];
         if (a->stable) { ui_msg(C_DN, "A stablecoin's peg can't be repriced"); return; }
         float p = (float)atof(tok[3]);
-        if (p <= 0) { ui_msg(C_DN, "Price must be positive"); return; }
+        if (!(p > 0 && p < 1e9f)) { ui_msg(C_DN, "Price must be above 0 and below 1,000,000,000"); return; }
         a->mid = p; a->price = tick_round(a, p);
         if (a->price > a->hi) a->hi = a->price;
         if (a->price < a->lo) a->lo = a->price;
         ui_msg(C_MAG, "%s set to %s", a->tk, tok[3]);
         return;
     }
-    if (eq(tok[1], "bankrupt") && ntok > 2) {
+    if (eq(c, "bankrupt") && ntok > 2) {
         int ai = asset_arg(2); if (ai < 0) return;
         if (G.a[ai].crypto) { ui_msg(C_DN, "Only stocks can go bankrupt"); return; }
         force_bankrupt(ai);
         ui_msg(C_MAG, "%s is bankrupt", G.a[ai].tk);
         return;
     }
-    if ((eq(tok[1], "pump") || eq(tok[1], "dump")) && ntok > 2) {
+    if ((eq(c, "pump") || eq(c, "dump")) && ntok > 2) {
         int ai = asset_arg(2); if (ai < 0) return;
-        float pct = ntok > 3 ? (float)atof(tok[3]) : 25;
-        force_pump(ai, eq(tok[1], "pump") ? pct : -fabsf(pct));
+        pct = ntok > 3 ? fabsf((float)atof(tok[3])) : 25;
+        if (!(pct >= 1 && pct <= 1000)) { ui_msg(C_DN, "Size from 1 to 1000 (percent)"); return; }
+        force_pump(ai, eq(c, "pump") ? pct : -fabsf(pct));
         return;
     }
-    if (eq(tok[1], "earnings") && ntok > 2) { int ai = asset_arg(2); if (ai >= 0) force_earnings(ai); return; }
-    if (eq(tok[1], "news") && ntok > 3) {
-        float pct = (float)atof(tok[3]);
+    if (eq(c, "earnings") && ntok > 2) { int ai = asset_arg(2); if (ai >= 0) force_earnings(ai); return; }
+    if (eq(c, "news") && ntok > 3) {
+        pct = (float)atof(tok[3]);
+        if (!(pct > -95 && pct <= 1000)) { ui_msg(C_DN, "Shock from -94 to 1000 (percent)"); return; }
         char head[60];
         if (eq(tok[2], "market")) { snprintf(head, sizeof head, "Market-wide shock: %+.0f%%", pct); admin_news(-1, 0, 2, pct, head); return; }
         if (eq(tok[2], "crypto")) { snprintf(head, sizeof head, "Crypto-wide shock: %+.0f%%", pct); admin_news(-1, 0, 3, pct, head); return; }
@@ -384,10 +458,226 @@ static void admin_cmd(void) {
         admin_news(ai, 0, 0, pct, head);
         return;
     }
+
+    /* ---- market & time ---- */
+    if (eq(c, "crash") || eq(c, "boom")) {
+        pct = ntok > 2 ? fabsf((float)atof(tok[2])) : 20;
+        if (!(pct > 0 && pct < 95)) { ui_msg(C_DN, "Use a size from 1 to 94 (percent)"); return; }
+        if (eq(c, "crash")) pct = -pct;
+        char head[60];
+        snprintf(head, sizeof head, pct < 0 ? "MARKET CRASH: stocks plunge %.0f%%" : "MARKET BOOM: stocks soar %.0f%%", fabsf(pct));
+        admin_news(-1, 0, 2, pct, head);
+        if (CFG.f_crypto) admin_news(-1, 0, 3, clampf(pct * 1.5f, -90, 1000), pct < 0 ? "Crypto follows the crash down" : "Crypto joins the boom");
+        G.m.sentiment = clampf(G.m.sentiment + (pct < 0 ? -0.6f : 0.6f), -1, 1);
+        ui_msg(C_MAG, "%s %.0f%%", pct < 0 ? "Crash" : "Boom", fabsf(pct));
+        return;
+    }
+    if (eq(c, "phase") && ntok > 2) {
+        for (int p = 0; p < NUM_PHASES; p++) if (ieq_prefix(tok[2], phase_name(p))) {
+            G.m.phase = (uint8_t)p; G.m.phase_left = 60;
+            ui_msg(C_MAG, "Economy now in %s", phase_name(p));
+            return;
+        }
+        ui_msg(C_DN, "Phases: expansion peak contraction trough recovery");
+        return;
+    }
+    if (eq(c, "rate") && ntok > 2) {
+        float r = (float)atof(tok[2]);
+        if (!(r >= 0 && r <= 25)) { ui_msg(C_DN, "Rate from 0 to 25 (percent)"); return; }
+        G.m.rate = r / 100;
+        for (int i = 0; i < G.nassets; i++) recompute_fair(&G.a[i]);
+        ui_msg(C_MAG, "Policy rate set to %.2f%%", r);
+        return;
+    }
+    if (eq(c, "skip") && ntok > 2) {
+        int d = atoi(tok[2]);
+        if (d < 1 || d > 252) { ui_msg(C_DN, "Skip 1 to 252 days"); return; }
+        ui_msg(C_MAG, "Skipping %d days...", d);
+        int target = G.day + d;
+        while (G.day < target) sim_tick();
+        EV.flags = 0; EV.msg[0] = 0;
+        ui_msg(C_MAG, "Skipped %d days", d);
+        return;
+    }
+    if (eq(c, "halt") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        int h = ntok > 3 ? atoi(tok[3]) : HOURS_PER_DAY;
+        if (h < 1) h = 1;
+        if (h > 250) h = 250;
+        G.a[ai].halted = (uint8_t)h;
+        ui_msg(C_MAG, "%s halted for %d hours", G.a[ai].tk, h);
+        return;
+    }
+    if (eq(c, "unhalt") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (G.a[ai].delisted) { ui_msg(C_DN, "%s is delisted", G.a[ai].tk); return; }
+        G.a[ai].halted = 0;
+        ui_msg(C_MAG, "%s trades again", G.a[ai].tk);
+        return;
+    }
+    if (eq(c, "vol") && ntok > 3) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        float v = (float)atof(tok[3]);
+        if (!(v >= 1 && v <= 300)) { ui_msg(C_DN, "Volatility 1 to 300 (percent a year)"); return; }
+        G.a[ai].vol = v / 100;
+        ui_msg(C_MAG, "%s volatility now %.0f%%", G.a[ai].tk, v);
+        return;
+    }
+    if (eq(c, "freeze")) { G.frozen = !G.frozen; ui_msg(C_MAG, G.frozen ? "Prices frozen (admin freeze again to thaw)" : "Prices move again"); return; }
+    if (eq(c, "day") && ntok > 2) {
+        int d = atoi(tok[2]);
+        if (d < G.day + 1) { ui_msg(C_DN, "Time only goes forward (use skip, or a day after %d)", G.day + 1); return; }
+        if (d > 30000) { ui_msg(C_DN, "Too far ahead"); return; }
+        G.day = d - 1;
+        ui_msg(C_MAG, "Calendar moved to day %d", d);
+        return;
+    }
+
+    /* ---- corporate events ---- */
+    if (eq(c, "ipo")) {
+        int ai = admin_ipo();
+        if (ai < 0) ui_msg(C_DN, "No empty slot: bankrupt or take over a company first");
+        else ui_msg(C_MAG, "%s lists today", G.a[ai].tk);
+        return;
+    }
+    if (eq(c, "takeover") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (G.a[ai].crypto) { ui_msg(C_DN, "Only stocks can be taken over"); return; }
+        pct = ntok > 3 ? (float)atof(tok[3]) : 30;
+        if (!(pct >= -50 && pct <= 300)) { ui_msg(C_DN, "Premium from -50 to 300 (percent)"); return; }
+        char tk[8]; strcpy(tk, G.a[ai].tk);
+        force_takeover(ai, pct);
+        ui_msg(C_MAG, "%s taken over at a %+.0f%% premium", tk, pct);
+        return;
+    }
+    if (eq(c, "split") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (G.a[ai].stable) { ui_msg(C_DN, "Stablecoins don't split"); return; }
+        double f = ntok > 3 ? atof(tok[3]) : 2;
+        if (ntok > 3 && strchr(tok[3], ':')) {            /* 1:10 = reverse split */
+            double x = atof(tok[3]), y = atof(strchr(tok[3], ':') + 1);
+            f = y > 0 ? x / y : 0;
+        }
+        if (!(f >= 0.01 && f <= 100) || fabs(f - 1) < 1e-9) { ui_msg(C_DN, "Split 2..100 for 1, or 1:2..1:100 reverse"); return; }
+        force_split(ai, f);
+        ui_msg(C_MAG, "%s split, price now %.2f", G.a[ai].tk, G.a[ai].price);
+        return;
+    }
+    if (eq(c, "dividend") && ntok > 3) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        float d = (float)atof(tok[3]);
+        if (G.a[ai].crypto || !(d > 0 && d < G.a[ai].price)) { ui_msg(C_DN, "A stock and an amount below its price"); return; }
+        G.a[ai].div_amt = d; G.a[ai].div_day = (int16_t)G.day;
+        add_news(ai, 1, "%s declares a special %s%.2f dividend, paid today", G.a[ai].tk, CUR, d);
+        ui_msg(C_MAG, "%s pays %.2f a share at the close", G.a[ai].tk, d);
+        return;
+    }
+    if (eq(c, "crisis") && ntok > 2) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (G.a[ai].crypto || G.a[ai].distress) { ui_msg(C_DN, "Only a healthy stock can enter a crisis"); return; }
+        force_crisis(ai);
+        ui_msg(C_MAG, "%s is in a debt crisis", G.a[ai].tk);
+        return;
+    }
+    if (eq(c, "rename") && ntok > 3) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        char nt[6] = { 0 };
+        int len = (int)strlen(tok[3]);
+        if (len < 1 || len > 5) { ui_msg(C_DN, "Tickers are 1 to 5 letters"); return; }
+        for (int i = 0; i < len; i++) {
+            if (!isalnum((unsigned char)tok[3][i])) { ui_msg(C_DN, "Letters and digits only"); return; }
+            nt[i] = (char)toupper((unsigned char)tok[3][i]);
+        }
+        int other = find_asset(nt);
+        if (other >= 0 && other != ai) { ui_msg(C_DN, "%s is taken", nt); return; }
+        char old[6]; strcpy(old, G.a[ai].tk);
+        strcpy(G.a[ai].tk, nt);
+        if (ntok > 4) {
+            char nm[22] = { 0 };
+            for (int i = 4; i < ntok; i++) {
+                if (i > 4) strncat(nm, " ", sizeof nm - strlen(nm) - 1);
+                strncat(nm, tok[i], sizeof nm - strlen(nm) - 1);
+            }
+            strcpy(G.a[ai].name, nm);
+        }
+        add_news(ai, 0, "%s is now %s (%s)", old, nt, G.a[ai].name);
+        ui_msg(C_MAG, "%s renamed %s", old, nt);
+        return;
+    }
+
+    /* ---- player & brokers ---- */
+    if (eq(c, "give") && ntok > 3) {
+        int ai = asset_arg(2); if (ai < 0) return;
+        if (G.a[ai].delisted) { ui_msg(C_DN, "%s is delisted", G.a[ai].tk); return; }
+        double rq = atof(tok[3]);
+        if (!(fabs(rq) <= 1e9)) { ui_msg(C_DN, "Up to 1,000,000,000 units"); return; }
+        double q = lot_round(&G.a[ai], fabsf((float)rq));
+        if (atof(tok[3]) < 0) q = -q;
+        if (q == 0) { ui_msg(C_DN, "Give a quantity (negative = short)"); return; }
+        give_units(ai, q);
+        ui_msg(C_MAG, "You now hold %.6g %s", G.acc[0].pos[ai], G.a[ai].tk);
+        return;
+    }
+    if (eq(c, "clear")) { clear_player(); ui_msg(C_MAG, "All positions closed at market prices"); return; }
+    if (eq(c, "resetstats")) {
+        Account *me = &G.acc[0];
+        double e = equity_of(0);
+        me->realized = me->fees = 0; me->trades = 0; me->start = e; me->eq_prev = e;
+        G.start_cash = e; G.peak_eq = e;
+        ui_msg(C_MAG, "Stats reset: returns now count from today");
+        return;
+    }
+    if (eq(c, "broker") && ntok > 2) {
+        if (eq(tok[2], "add")) {
+            int w = -1;
+            for (int i = 1; i <= G.nbrokers; i++) if (!G.acc[i].active) { w = i; break; }
+            if (w < 0 && G.nbrokers < MAX_BROKERS) w = ++G.nbrokers;
+            if (w < 0) { ui_msg(C_DN, "Already %d brokers, the most", MAX_BROKERS); return; }
+            int st = -1;
+            if (ntok > 3) for (int k = 0; k < NUM_STRATS; k++) if (ieq_prefix(tok[3], strat_name(k))) st = k;
+            broker_init(&G.acc[w], st >= 0 ? st : rnd_int(NUM_STRATS));
+            add_news(255, 0, "New fund opens: %s (%s)", G.acc[w].name, strat_name(G.acc[w].strat));
+            ui_msg(C_MAG, "Added %s", G.acc[w].name);
+            return;
+        }
+        int w = broker_arg(2); if (w < 0) return;
+        if (ntok > 4 && eq(tok[3], "cash")) {
+            double v = atof(tok[4]);
+            if (!(v >= 0 && v <= 1e12)) { ui_msg(C_DN, "Cash from 0 to 1,000,000,000,000"); return; }
+            G.acc[w].cash = v;
+            ui_msg(C_MAG, "%s cash set", G.acc[w].name);
+            return;
+        }
+        if (ntok > 3 && eq(tok[3], "remove")) {
+            broker_liquidate(w);
+            G.acc[w].active = 0;
+            add_news(255, -1, "%s closes its doors", G.acc[w].name);
+            ui_msg(C_MAG, "%s removed", G.acc[w].name);
+            return;
+        }
+        ui_msg(C_DN, "broker NAME cash N | broker NAME remove | broker add [strategy]");
+        return;
+    }
+
+    /* ---- utility ---- */
+    if (eq(c, "undo")) {
+        if (admin_undo()) ui_msg(C_MAG, "Your last trade was undone (prices stay where they are)");
+        else ui_msg(C_DN, "Nothing to undo");
+        return;
+    }
+    if (eq(c, "fair")) {
+        if (ntok < 3) { fair_list(); return; }
+        int ai = asset_arg(2); if (ai < 0) return;
+        const Asset *a = &G.a[ai];
+        char p1[16], p2[16]; fmt_price(p1, a->fair); fmt_price(p2, a->price);
+        ui_msg(C_MAG, "%s fair %s, price %s (%+.0f%%)", a->tk, p1, p2, (a->price / a->fair - 1) * 100);
+        return;
+    }
     ui_msg(C_DN, "Unknown admin command (admin help)");
 }
 
 void run_command(const char *line_in) {
+    admin_line = line_in;
     static char line[64];
     strncpy(line, line_in, sizeof line - 1);
     line[sizeof line - 1] = 0;

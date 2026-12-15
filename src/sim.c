@@ -312,8 +312,8 @@ static void end_of_day(void) {
     /* earnings and dividends */
     for (int i = 0; i < G.nstocks; i++) {
         Asset *a = &G.a[i];
-        if ((G.day + a->earn_off) % EARN_PERIOD == 0 && CFG.f_earnings) force_earnings(i);
-        if (a->div_day == G.day) pay_dividend(i);
+        if ((G.day + a->earn_off) % EARN_PERIOD == 0 && CFG.f_earnings && !G.frozen) force_earnings(i);
+        if (a->div_day >= 0 && a->div_day <= G.day && !G.frozen) pay_dividend(i);   /* waits out a freeze */
     }
     /* interest and borrow fees */
     for (int w = 0; w <= G.nbrokers; w++) {
@@ -331,8 +331,7 @@ static void end_of_day(void) {
         c->cash -= fee; c->fees += fee;
     }
     opt_expire();
-    corp_daily();
-    split_check();
+    if (!G.frozen) { corp_daily(); split_check(); }
 
     /* day orders expire */
     int expired = 0;
@@ -342,8 +341,7 @@ static void end_of_day(void) {
     }
     if (expired) snprintf(EV.msg, sizeof EV.msg, "%d day order%s expired at the close", expired, expired > 1 ? "s" : "");
 
-    macro_daily();
-    brokers_daily();
+    if (!G.frozen) { macro_daily(); brokers_daily(); }
     journal_day();
     G.acc[0].eq_prev = equity_of(0);       /* "today" starts again for the player */
 
@@ -431,6 +429,11 @@ static void check_alerts(void) {
 void sim_tick(void) {
     if (G.hour == 0) {
         for (int i = 0; i < G.nassets; i++) { Asset *a = &G.a[i]; a->open = a->hi = a->lo = a->price; }
+    }
+    if (G.frozen) {                   /* admin freeze: the clock runs, prices and orders wait */
+        G.hour++;
+        if (G.hour >= HOURS_PER_DAY) { G.hour = 0; end_of_day(); }
+        return;
     }
     price_step();
     float p = rnd_f();
@@ -646,6 +649,40 @@ void admin_news(int asset, int sector, int scope, float pct, const char *headlin
     }
     add_news(scope == 0 ? asset : 255, pct >= 0 ? 1 : -1, "%s", headline);
     G.cheated = 1;
+}
+
+int admin_ipo(void) {
+    for (int i = 0; i < G.nstocks; i++) if (G.a[i].delisted) { ipo(i); return i; }
+    return -1;
+}
+
+void force_takeover(int ai, float premium_pct) {
+    Asset *a = &G.a[ai];
+    if (a->crypto || a->delisted) return;
+    int mine = player_exposed(ai);
+    float px = tick_round(a, a->price * (1 + premium_pct / 100));
+    char ps[16]; fmt_price(ps, px);
+    add_news(ai, 1, "%s acquired for %s%s a share in cash", a->name, CUR, ps);
+    delist(ai, px);
+    if (mine) { snprintf(EV.msg, sizeof EV.msg, "%s bought out at %s%s: position cashed out", a->tk, CUR, ps); EV.flags |= EV_PAUSE; }
+}
+
+void force_split(int ai, double f) {
+    apply_split(ai, f);
+    if (f >= 1) add_news(ai, 0, "%s splits %g-for-1", G.a[ai].tk, f);
+    else add_news(ai, 0, "%s reverse split: 1 for %g", G.a[ai].tk, 1 / f);
+}
+
+void force_crisis(int ai) {
+    Asset *a = &G.a[ai];
+    if (a->crypto || a->delisted || a->distress) return;
+    a->distress = (int16_t)(8 + rnd_int(15));
+    a->margin -= 0.04f;
+    a->debt *= 1.3f;
+    float old = a->fair; recompute_fair(a);
+    gap(a, 0.5f * logf(a->fair / old) - rnd_range(0.25f, 0.45f));
+    a->last_news = (int16_t)G.day; a->news_sig = -0.4f;
+    add_news(ai, -1, "%s misses a debt payment; bankruptcy feared", a->name);
 }
 
 void force_pump(int ai, float pct) {

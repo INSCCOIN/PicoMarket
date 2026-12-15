@@ -745,7 +745,7 @@ void scr_saves(void) {
     if (CFG.autosave) snprintf(as, sizeof as, "every %d days", AUTOSAVE_DAYS[CFG.autosave]); else strcpy(as, "off");
     gfx_textf(0, r + 4, C_DIM, -1, "Autosave %s. F5 quick-saves to slot %d.", as, CFG.quick_slot);
     gfx_textf(0, r + 6, C_DIM, -1, "World seed %lu   Day %ld", (unsigned long)G.seed, (long)G.day + 1);
-    if (G.cheated) gfx_text(0, r + 7, "Admin commands used in this game.", C_MAG, -1);
+    if (G.cheated) gfx_textf(0, r + 7, C_MAG, -1, "Admin commands used in this game (%d%s).", G.cheated, G.cheated == 255 ? "+" : "");
 }
 
 int key_saves(int k) {
@@ -904,6 +904,42 @@ static const char *HELP[][18] = {
     "and how often it is written: every day, week,",
     "month or only when you save.",
     "The Economy tab (8) lists the next earnings." },
+    { "ADMIN COMMANDS 1/2  (type : then the command)",
+    "Every admin command is logged in News and",
+    "the game is marked as using them.",
+    "MARKET & TIME",
+    " admin crash [PCT] / boom [PCT]",
+    " admin news TK|sector|market|crypto PCT",
+    " admin pump TK PCT / dump TK PCT",
+    " admin price TK P     admin vol TK PCT",
+    " admin halt TK [HRS]  admin unhalt TK",
+    " admin phase expansion|peak|contraction|",
+    "             trough|recovery",
+    " admin rate PCT       admin freeze",
+    " admin skip DAYS      admin day N",
+    "CORPORATE",
+    " admin ipo            admin takeover TK [PCT]",
+    " admin split TK 3 | 1:10   admin crisis TK",
+    " admin dividend TK AMT     admin earnings TK",
+    " admin bankrupt TK    admin rename TK NEW [Name]" },
+    { "ADMIN COMMANDS 2/2",
+    "YOU & THE BROKERS",
+    " admin cash N         (negative takes cash)",
+    " admin give TK QTY    (negative = short)",
+    " admin clear          close everything",
+    " admin undo           undo your last trade",
+    " admin resetstats     returns count from now",
+    " admin broker add [strategy]",
+    " admin broker NAME cash N",
+    " admin broker NAME remove",
+    "   (NAME = first word of the fund's name)",
+    "UTILITY",
+    " admin fair [TK]      fair value vs price",
+    " admin reveal         show fair values",
+    " admin nomargin       margin calls on/off",
+    " admin freetrade      fees on/off",
+    " admin log            how many were used",
+    "" },
 };
 #define NHELP (int)(sizeof HELP / sizeof HELP[0])
 
