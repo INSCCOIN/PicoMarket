@@ -296,23 +296,27 @@ static const Key KEYS[] = {
 };
 #define NKEYS (int)(sizeof KEYS / sizeof KEYS[0])
 
+/* one buffer for reading and writing the file: they never overlap, and RAM is
+ * tight (what is left over is the heap, which number formatting needs) */
+static char cfg_buf[6144];
+
 int settings_save(void) {
     if (!plat_fs_ready()) return 0;
     void *f = plat_fopen(CONFIG_FILE, 1);
     if (!f) return 0;
-    static char b[6144];
-    int n = snprintf(b, sizeof b, "# PicoMarket settings. Edit here or in the game (main menu > Settings).\n");
-    for (int i = 0; i < NKEYS && n < (int)sizeof b - 200; i++) {
+    char *b = cfg_buf;
+    int n = snprintf(b, sizeof cfg_buf, "# PicoMarket settings. Edit here or in the game (main menu > Settings).\n");
+    for (int i = 0; i < NKEYS && n < (int)sizeof cfg_buf - 200; i++) {
         const Key *k = &KEYS[i];
-        if (k->note) n += snprintf(b + n, sizeof b - n, "# %s\n", k->note);
+        if (k->note) n += snprintf(b + n, sizeof cfg_buf - n, "# %s\n", k->note);
         int v = *k->v;
         if (k->v == &CFG.autosave) {
-            if (v) n += snprintf(b + n, sizeof b - n, "autosave=%d\n", AUTOSAVE_DAYS[v]);
-            else n += snprintf(b + n, sizeof b - n, "autosave=off\n");
-        } else if (k->names) n += snprintf(b + n, sizeof b - n, "%s=%s\n", k->key, k->names[v]);
-        else n += snprintf(b + n, sizeof b - n, "%s=%d\n", k->key, v + k->add);
+            if (v) n += snprintf(b + n, sizeof cfg_buf - n, "autosave=%d\n", AUTOSAVE_DAYS[v]);
+            else n += snprintf(b + n, sizeof cfg_buf - n, "autosave=off\n");
+        } else if (k->names) n += snprintf(b + n, sizeof cfg_buf - n, "%s=%s\n", k->key, k->names[v]);
+        else n += snprintf(b + n, sizeof cfg_buf - n, "%s=%d\n", k->key, v + k->add);
     }
-    if (n >= (int)sizeof b) n = (int)sizeof b - 1;
+    if (n >= (int)sizeof cfg_buf) n = (int)sizeof cfg_buf - 1;
     int ok = plat_fwrite(f, b, n) == n;
     return plat_fclose(f) && ok;
 }
@@ -324,8 +328,8 @@ int settings_load(void) {
     if (!plat_fs_ready()) return 0;
     void *f = plat_fopen(CONFIG_FILE, 0);
     if (!f) return 0;
-    static char buf[6144];
-    int n = plat_fread(f, buf, sizeof buf - 1);
+    char *buf = cfg_buf;
+    int n = plat_fread(f, buf, sizeof cfg_buf - 1);
     plat_fclose(f);
     if (n < 0) n = 0;
     buf[n] = 0;

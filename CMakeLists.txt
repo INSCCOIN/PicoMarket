@@ -27,6 +27,8 @@ pico_set_printf_implementation(picomarket compiler)
 target_compile_definitions(picomarket PRIVATE PICO_STACK_SIZE=0x1000)
 pico_enable_stdio_usb(picomarket 0)
 pico_enable_stdio_uart(picomarket 0)
+# fail the build, not the device, when static RAM squeezes the heap
+target_link_options(picomarket PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platform/picocalc/heap_check.ld)
 pico_add_extra_outputs(picomarket)
 
 # Hardware check: blinks the LED, cycles screen colours, echoes key codes.
@@ -39,4 +41,5 @@ pico_set_printf_implementation(picomarket_diag compiler)
 target_compile_definitions(picomarket_diag PRIVATE PICO_STACK_SIZE=0x1000)
 pico_enable_stdio_usb(picomarket_diag 0)
 pico_enable_stdio_uart(picomarket_diag 0)
+target_link_options(picomarket_diag PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platform/picocalc/heap_check.ld)
 pico_add_extra_outputs(picomarket_diag)
