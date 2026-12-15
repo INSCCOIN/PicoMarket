@@ -1,7 +1,13 @@
 /* Player settings, kept in PicoMarket/settings.config on the SD card. */
 #pragma once
 
-enum { TH_DARK, TH_AMBER, TH_GREEN, TH_LIGHT, TH_CONTRAST, NUM_THEMES };
+enum { TH_DARK, TH_AMBER, TH_GREEN, TH_LIGHT, TH_CONTRAST, TH_OCEAN, TH_SYNTH, TH_PAPER,
+       TH_MONO, TH_SOLAR, TH_TERMINAL, TH_FOREST, NUM_THEMES };
+enum { NUM_ACCENTS = 9, NUM_START_CASH = 6 };
+enum { FEE_PCT, FEE_NONE, FEE_FLAT, NUM_FEES };
+enum { VOL_CALM, VOL_NORMAL, VOL_CHAOTIC };
+enum { DATE_MONTH, DATE_DAYNUM, DATE_HIDDEN };
+enum { CSV_DAY, CSV_WEEK, CSV_MONTH, CSV_ONSAVE };
 enum { UD_GREEN_RED, UD_RED_GREEN, UD_BLUE_ORANGE, NUM_UPDOWN };
 enum { NUM_CURRENCIES = 8 };
 enum { NUM_AUTOSAVE = 5 };
@@ -22,7 +28,24 @@ typedef struct {
     int speed;           /* starting clock speed 0..5 */
     int autopause;       /* pause on stops, alerts and margin calls */
     int stocks, coins, brokers;   /* world size for new games */
+
+    /* features: 1 = on. Changes apply at once to the loaded game. */
+    int f_options, f_crypto, f_short, f_advorders;
+    int f_ipo, f_bankrupt, f_takeover, f_news, f_earnings, f_leaders, f_splits;
+    /* rules */
+    int fees, start_cash, volatility;
+    /* look */
+    int short_nums, money_dec, price_dec, date_fmt, accent;
+    int hdr_date, hdr_speed, hdr_cash, hdr_equity, hdr_daypl, hdr_return;
+    /* sounds (CFG.sound is the master switch) */
+    int s_trade, s_alert, s_news, s_bell, s_fill, s_bankrupt, s_week, s_month, s_year;
+    int key_repeat;      /* 0 off, 1 slow, 2 normal, 3 fast */
+    /* trade journal: PicoMarket/trades.csv and networth.csv */
+    int csv_on, csv_trades, csv_options, csv_networth, csv_events, csv_every;
 } Settings;
+
+extern const double START_CASH[NUM_START_CASH];
+extern int KEY_REPEAT_MS;      /* read by the platform: 0 = arrows do not repeat */
 
 extern Settings CFG;
 extern const int AUTOSAVE_DAYS[NUM_AUTOSAVE];
@@ -36,3 +59,5 @@ const char *theme_name(int t);
 const char *updown_name(int u);
 const char *currency_name(int c);
 const char *currency_symbol(int c);
+const char *accent_name(int a);
+float vol_mult(void);          /* 0.6 calm, 1 normal, 1.7 chaotic */

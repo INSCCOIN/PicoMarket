@@ -15,6 +15,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | ![ticket](docs/screens/04_ticket.png) | ![portfolio](docs/screens/06_portfolio.png) | ![brokers](docs/screens/11_brokers.png) |
 | ![chart](docs/screens/24_chart.png) | ![options](docs/screens/26_options.png) | ![settings](docs/screens/21_settings.png) |
 | ![options in portfolio](docs/screens/27_portfolio_opts.png) | ![green theme](docs/screens/30_green_theme.png) | ![light theme](docs/screens/33_light_theme.png) |
+| ![feature switches](docs/screens/40_settings.png) | ![synthwave, crypto off, custom header](docs/screens/42_market_nocrypto.png) | ![earnings calendar](docs/screens/43_economy.png) |
 
 ## Features
 
@@ -63,12 +64,36 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   when a stop fires, an alert triggers or you get a margin call.
 - **Saves on the SD card**, as readable text files (see below). There are
   eight slots plus an autosave.
-- **Settings** (main menu only): autosave interval, autosave when leaving
-  to the menu, overwrite confirmation, quick-save slot, currency symbol
-  ($ € £ ¥ ₹ ₿ ₩ P$, cosmetic only), five colour themes, up/down colours
-  (including red-up and colour-blind blue/orange), bold text, tab bar at the
-  top or bottom, plain or boxed panels, sound and volume, starting speed,
-  auto-pause, and an SD card page for deleting saves.
+- **Settings** (main menu only), in sections you can jump between with
+  PgUp/PgDn:
+  - **Features**, which can be switched off even in a game in progress:
+    options, crypto (hidden everywhere), short selling, stop/trailing/TWAP
+    orders, IPOs, bankruptcies, takeovers, surprise news, earnings and
+    dividends, the AI broker leaderboard, and stock splits. With splits off,
+    prices run free and big ones print as 1.23M.
+  - **Rules:** trading fees (percent, none, or a flat 5 per trade) and
+    market volatility (calm, normal or chaotic).
+  - **New games:** starting cash (10,000 to 1,000,000) and world size.
+  - **Saving:** autosave interval, autosave on leaving to the menu,
+    overwrite confirmation, quick-save slot.
+  - **Trade journal:** writes `trades.csv` and `networth.csv` for a
+    spreadsheet. Choose what is recorded (trades, options, daily net worth,
+    dividends and events) and how often the files are written (every day,
+    week, month, or only on save).
+  - **Look:** 12 colour themes, accent colour, up/down colours (including
+    colour-blind blue/orange), bold text, tab bar top or bottom, boxed
+    panels.
+  - **Numbers and dates:** currency symbol ($ € £ ¥ ₹ ₿ ₩ P$, cosmetic
+    only), full or short big numbers, money and price decimals, and a date
+    shown as month/year, day number or hidden.
+  - **Header bar:** choose any of date, speed, cash, equity, today's profit
+    and total return.
+  - **Sound:** a master switch and volume, with separate switches for your
+    trades, order fills, alerts and stops, news about what you hold, the
+    closing bell, bankruptcies, and quiet ticks at the end of each week,
+    month and year.
+  - **Controls:** starting speed, auto-pause, arrow-key repeat speed.
+- **Earnings calendar.** The Economy tab lists the next stocks to report.
 - **Admin sandbox.** Commands for cash, repricing, news shocks, pumps,
   forced earnings, no-margin mode, free trades and revealing fair values.
   Games where these were used are flagged.
@@ -98,6 +123,8 @@ card (FAT32 or exFAT). The folder is created on first use.
 ```
 PicoMarket/
   settings.config     settings, key=value with comments
+  trades.csv          trade journal (when switched on in Settings)
+  networth.csv        one row per trading day (trade journal)
   autosave.txt        autosave
   save1.txt … save8.txt
 ```

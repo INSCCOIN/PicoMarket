@@ -4,10 +4,16 @@
 #include <stdarg.h>
 #include <math.h>
 #include "game.h"
+#include "settings.h"
 
 #define MKT_VOL   0.16f
 #define CRYPTO_VOL 0.60f
 #define TICKS_PER_YEAR ((float)(DAYS_PER_YEAR * HOURS_PER_DAY))
+
+static int opt_held(int ai) {
+    for (int k = 0; k < MAX_OPTS; k++) if (G.opt[k].active && G.opt[k].asset == ai) return 1;
+    return 0;
+}
 
 void add_news(int asset, int tone, const char *fmt, ...) {
     News *n = &G.news[G.news_head];
@@ -18,6 +24,7 @@ void add_news(int asset, int tone, const char *fmt, ...) {
     va_end(ap);
     G.news_head = (G.news_head + 1) % MAX_NEWS;
     if (G.news_n < MAX_NEWS) G.news_n++;
+    if (asset < G.nassets && (G.acc[0].pos[asset] != 0 || opt_held(asset))) game_sfx(SFX_NEWS);
 }
 
 void recompute_fair(Asset *a) {
@@ -305,7 +312,7 @@ static void end_of_day(void) {
     /* earnings and dividends */
     for (int i = 0; i < G.nstocks; i++) {
         Asset *a = &G.a[i];
-        if ((G.day + a->earn_off) % EARN_PERIOD == 0) force_earnings(i);
+        if ((G.day + a->earn_off) % EARN_PERIOD == 0 && CFG.f_earnings) force_earnings(i);
         if (a->div_day == G.day) pay_dividend(i);
     }
     /* interest and borrow fees */
@@ -337,8 +344,14 @@ static void end_of_day(void) {
 
     macro_daily();
     brokers_daily();
+    journal_day();
+    G.acc[0].eq_prev = equity_of(0);       /* "today" starts again for the player */
 
     G.day++;
+    if (G.day % DAYS_PER_YEAR == 0) game_sfx(SFX_YEAR);
+    else if (G.day % 21 == 0) game_sfx(SFX_MONTH);
+    else if (G.day % 5 == 0) game_sfx(SFX_WEEK);
+    else game_sfx(SFX_BELL);
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         a->prev_close = a->price;
@@ -349,8 +362,9 @@ static void end_of_day(void) {
 
 /* ---------- hourly tick ---------- */
 static void price_step(void) {
-    float m_sd = MKT_VOL / sqrtf(TICKS_PER_YEAR);
-    float c_sd = CRYPTO_VOL / sqrtf(TICKS_PER_YEAR);
+    float vm = vol_mult();
+    float m_sd = vm * MKT_VOL / sqrtf(TICKS_PER_YEAR);
+    float c_sd = vm * CRYPTO_VOL / sqrtf(TICKS_PER_YEAR);
     float mshock = rnd_gauss() * m_sd + G.m.sentiment * 0.04f / TICKS_PER_YEAR;
     float cshock = rnd_gauss() * c_sd + G.m.c_sent * 0.3f / TICKS_PER_YEAR;
     for (int i = 0; i < G.nassets; i++) {
@@ -365,7 +379,7 @@ static void price_step(void) {
         float sys = a->beta * mv;
         float idio2 = a->vol * a->vol - sys * sys;
         float idio = sqrtf(idio2 > 0.09f * a->vol * a->vol ? idio2 : 0.09f * a->vol * a->vol);
-        float hsd = idio * 0.8f / sqrtf(TICKS_PER_YEAR);   /* fundamentals and flow add the rest */
+        float hsd = vm * idio * 0.8f / sqrtf(TICKS_PER_YEAR);   /* fundamentals and flow add the rest */
         float kp = a->crypto ? (a->sector == SEC_C_MEME ? 0.0008f : 0.002f) : 0.005f;
         float pull = kp * logf(a->fair / a->mid);
         float skew = -(a->mm_recent / a->adv) * (a->vol / sqrtf((float)DAYS_PER_YEAR)) * 0.5f;
@@ -409,6 +423,7 @@ static void check_alerts(void) {
             snprintf(EV.msg, sizeof EV.msg, "ALERT: %s is %s %s", a->tk, al->above ? "up at" : "down at", ps);
             EV.flags |= EV_PAUSE;
             al->active = 0;
+            game_sfx(SFX_ALERT);
         }
     }
 }
@@ -419,9 +434,10 @@ void sim_tick(void) {
     }
     price_step();
     float p = rnd_f();
-    if (p < 0.06f) company_news();
+    if (!CFG.f_news) { }
+    else if (p < 0.06f) company_news();
     else if (p < 0.07f) sector_news();
-    else if (p < 0.095f && G.nassets > G.nstocks + 1) crypto_news();
+    else if (p < 0.095f && G.nassets > G.nstocks + 1 && CFG.f_crypto) crypto_news();
     retail_flow();
     brokers_tick();
     process_orders();
@@ -474,6 +490,7 @@ void force_bankrupt(int ai) {
     if (a->crypto || a->delisted) return;
     int mine = player_exposed(ai);
     add_news(ai, -1, "%s files for bankruptcy; shares cancelled", a->name);
+    game_sfx(SFX_BANKRUPT);
     delist(ai, 0);
     G.n_bankrupt++;
     if (mine) {
@@ -510,12 +527,16 @@ static void ipo(int ai) {
 void corp_daily(void) {
     for (int i = 0; i < G.nstocks; i++) {
         Asset *a = &G.a[i];
-        if (a->delisted) { if (--a->relist_in <= 0) ipo(i); continue; }
+        if (a->delisted) {
+            if (!CFG.f_ipo) continue;          /* the slot waits until IPOs are back on */
+            if (--a->relist_in <= 0) ipo(i);
+            continue;
+        }
         if (a->distress > 0) {
             if (--a->distress > 0) continue;
             float survive = 0.4f + (a->margin > 0.02f ? 0.2f : 0) +
                             (G.m.phase == PH_EXPANSION || G.m.phase == PH_RECOVERY ? 0.1f : 0);
-            if (rnd_f() < survive) {
+            if (rnd_f() < survive || !CFG.f_bankrupt) {
                 a->shares *= rnd_range(2.0f, 3.5f);         /* debt swapped for new shares */
                 a->debt *= 0.35f;
                 a->margin = a->margin > a->base_margin * 0.5f ? a->margin : a->base_margin * 0.5f;
@@ -534,6 +555,7 @@ void corp_daily(void) {
         if (G.m.phase == PH_CONTRACTION || G.m.phase == PH_TROUGH) h *= 2;
         if (h > 0.003f) h = 0.003f;
         if (a->listed_day >= 0 && G.day - a->listed_day < 60) h *= 0.2f;
+        if (!CFG.f_bankrupt) h = 0;
         if (rnd_f() < h) {
             a->distress = (int16_t)(8 + rnd_int(15));
             a->margin -= 0.04f;
@@ -546,7 +568,7 @@ void corp_daily(void) {
                 snprintf(EV.msg, sizeof EV.msg, "%s is in a debt crisis: it could go bankrupt", a->tk);
                 EV.flags |= EV_PAUSE;
             }
-        } else if (rnd_f() < 0.0001f) {
+        } else if (rnd_f() < 0.0001f && CFG.f_takeover) {
             takeover(i);
         }
     }
@@ -582,9 +604,11 @@ static void apply_split(int ai, double f) {
         if (o->active && o->asset == ai) { o->strike *= inv; o->qty *= ff; o->cost *= inv; }
     }
     a->split_factor *= f;
+    if (G.acc[0].pos[ai] != 0 || opt_held(ai)) journal_event(ai, f > 1 ? "split" : "reverse split", ff);
 }
 
 void split_check(void) {
+    if (!CFG.f_splits) return;
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         if (a->stable || a->delisted) continue;

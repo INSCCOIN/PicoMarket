@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "game.h"
+#include "settings.h"
 
 #define OPT_FEE 0.65            /* per contract */
 
@@ -79,11 +80,16 @@ double opt_value(void) {
     return v;
 }
 
-static double fee_for(float qty) { return G.freetrade ? 0 : OPT_FEE * qty; }
+static double fee_for(float qty) {
+    if (G.freetrade || CFG.fees == FEE_NONE) return 0;
+    return CFG.fees == FEE_FLAT ? 5.0 : OPT_FEE * qty;
+}
+double opt_fee(float qty) { return fee_for(qty); }
 
 int opt_buy(int ai, int call, float strike, int expiry, float qty, char *err, int errlen) {
     const Asset *a = &G.a[ai];
     qty = floorf(qty);
+    if (!CFG.f_options) { snprintf(err, errlen, "Options are turned off in Settings"); return 0; }
     if (ai < 0 || ai >= G.nassets || a->crypto) { snprintf(err, errlen, "Options trade on stocks only"); return 0; }
     if (a->halted || a->delisted) { snprintf(err, errlen, "%s is halted", a->tk); return 0; }
     if (qty < 1) { snprintf(err, errlen, "Buy at least 1 contract"); return 0; }
@@ -108,6 +114,7 @@ int opt_buy(int ai, int call, float strike, int expiry, float qty, char *err, in
     Account *me = &G.acc[0];
     me->cash -= cost; me->fees += fee_for(qty); me->trades++;
     log_player(ai, call ? SIDE_BUY : SIDE_SELL, 5, qty, px, 0);
+    journal_option("buy", ai, call, strike, expiry, qty, px, (float)fee_for(qty), 0);
     char ks[16], ps[16]; fmt_price(ks, strike); fmt_price(ps, px);
     snprintf(EV.msg, sizeof EV.msg, "Bought %.0f %s %s %s @ %s", qty, a->tk, ks, call ? "CALL" : "PUT", ps);
     game_sfx(SFX_OPT_BUY);
@@ -122,6 +129,7 @@ static void close_part(OptPos *o, float qty, float px, int kind) {
     me->cash += gross - fee; me->fees += fee; me->realized += pnl;
     if (kind == 6) me->trades++;
     log_player(o->asset, o->call ? SIDE_BUY : SIDE_SELL, kind, qty, px, pnl);
+    journal_option(kind == 6 ? "sell" : "expire", o->asset, o->call, o->strike, o->expiry, qty, px, (float)fee, pnl);
     o->qty -= qty;
     if (o->qty < 0.5f) o->active = 0;
 }

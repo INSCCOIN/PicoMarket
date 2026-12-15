@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "game.h"
+#include "settings.h"
 
 Game G;
 SimEvents EV;
@@ -360,15 +361,32 @@ static void commas(char *out, double v, int decimals) {
     if (dot) { strcpy(out + k, dot); } else out[k] = 0;
 }
 
+/* 1.23K 4.5M 6.78B 9.1T */
+static void shortnum(char *out, double av, int dec) {
+    static const char SUF[] = "KMBT";
+    int k = -1;
+    while (av >= 999.5 && k < 3) { av /= 1000; k++; }
+    if (k < 0) sprintf(out, "%.*f", dec, av);
+    else sprintf(out, "%.*f%c", dec < 1 ? 1 : dec, av, SUF[k]);
+}
+
 void fmt_money(char *buf, double v) {
     double av = v < 0 ? -v : v;
     const char *sg = v < 0 ? "-" : "";
-    if (av >= 1e9) sprintf(buf, "%s%s%.2fB", sg, CUR, av / 1e9);
-    else if (av >= 1e7) sprintf(buf, "%s%s%.2fM", sg, CUR, av / 1e6);
-    else { char t[24]; commas(t, av, av >= 1e5 ? 0 : 2); sprintf(buf, "%s%s%s", sg, CUR, t); }
+    int dec = CFG.money_dec;
+    char t[32];
+    if (CFG.short_nums && av >= 1000) shortnum(t, av, dec);
+    else if (av >= 1e9) { shortnum(t, av, 2); }
+    else if (av >= 1e7) sprintf(t, "%.2fM", av / 1e6);
+    else commas(t, av, av >= 1e5 ? 0 : dec);
+    sprintf(buf, "%s%s%s", sg, CUR, t);
 }
 
 void fmt_price(char *buf, float p) {
+    static const int FIX[] = { -1, 0, 1, 2, 3, 4, 6 };
+    if (p >= 1e5f || (CFG.short_nums && p >= 1e4f)) { shortnum(buf, p, 2); return; }
+    int fx = FIX[CFG.price_dec];
+    if (fx >= 0 && p >= 1) { sprintf(buf, "%.*f", fx, p); return; }
     if (p >= 10000) sprintf(buf, "%.0f", p);
     else if (p >= 100) sprintf(buf, "%.2f", p);
     else if (p >= 1) sprintf(buf, "%.3f", p);
@@ -379,6 +397,7 @@ void fmt_price(char *buf, float p) {
 
 void fmt_qty(char *buf, const Asset *a, float q) {
     float aq = fabsf(q);
+    if (CFG.short_nums && aq >= 10000) { shortnum(buf + (q < 0), aq, 1); if (q < 0) buf[0] = '-'; return; }
     if (!a->crypto || aq >= 1000) {
         if (aq >= 1e7f) sprintf(buf, "%.1fM", q / 1e6f);
         else sprintf(buf, "%.0f", q);
@@ -393,6 +412,11 @@ void fmt_date(char *buf, int day, int hour) {
     int y = (day >= 0 ? day / DAYS_PER_YEAR : -((-day + DAYS_PER_YEAR - 1) / DAYS_PER_YEAR)) + 1;
     int t = day - (y - 1) * DAYS_PER_YEAR;
     int mo = t / 21, dm = (t % 21) * 30 / 21 + 1;
+    if (CFG.date_fmt != DATE_MONTH) {
+        if (hour >= 0) sprintf(buf, "Day %d %02d:00", day + 1, 10 + hour);
+        else sprintf(buf, "Day %d", day + 1);
+        return;
+    }
     if (hour >= 0) sprintf(buf, "%s %s %2d Y%d %02d:00", WD[((day % 5) + 5) % 5], MONTHS[mo], dm, y, 10 + hour);
     else sprintf(buf, "%s %2d Y%d", MONTHS[mo], dm, y);
 }

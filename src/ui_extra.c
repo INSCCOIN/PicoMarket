@@ -7,58 +7,122 @@
 static const char *SPEEDS[] = { "x1", "x2", "x4", "x8", "x20", "MAX" };
 
 /* ================= settings ================= */
-enum { S_AUTOSAVE, S_SAVEMENU, S_CONFIRM, S_QUICK, S_CURRENCY, S_THEME, S_UPDOWN, S_BOLD,
-       S_TABS, S_PANELS, S_SOUND, S_VOLUME, S_SPEED, S_PAUSE, S_STOCKS, S_COINS, S_BROKERS,
-       S_SDCARD, S_DEFAULTS, S_BACK, NUM_S };
+/* Every row is data: a heading, a choice (cycled with Left/Right) or an action. */
+enum { A_NONE, A_SDCARD, A_DEFAULTS, A_BACK };
+enum { V_ONOFF, V_LIST, V_NUM, V_FUNC, V_ACT, V_HEAD };
+typedef struct {
+    int kind; const char *label; int *v;
+    const char *const *names; int n;      /* V_LIST */
+    int lo, hi, step;                     /* V_NUM */
+    const char *(*namef)(int);            /* V_FUNC */
+    int act;
+} SItem;
 
-static const struct { int item; const char *head; } SLINES[] = {
-    { -1, "SAVING" }, { S_AUTOSAVE, 0 }, { S_SAVEMENU, 0 }, { S_CONFIRM, 0 }, { S_QUICK, 0 },
-    { -1, "MONEY" }, { S_CURRENCY, 0 },
-    { -1, "LOOK" }, { S_THEME, 0 }, { S_UPDOWN, 0 }, { S_BOLD, 0 }, { S_TABS, 0 }, { S_PANELS, 0 },
-    { -1, "SOUND" }, { S_SOUND, 0 }, { S_VOLUME, 0 },
-    { -1, "GAME" }, { S_SPEED, 0 }, { S_PAUSE, 0 },
-    { -1, "NEW WORLDS" }, { S_STOCKS, 0 }, { S_COINS, 0 }, { S_BROKERS, 0 },
-    { -1, "SD CARD" }, { S_SDCARD, 0 }, { S_DEFAULTS, 0 }, { S_BACK, 0 },
+static const char *const L_AUTOSAVE[] = { "Off", "5 days", "10 days", "20 days", "50 days" };
+static const char *const L_TABS[] = { "Top", "Bottom" };
+static const char *const L_PANELS[] = { "Plain", "Boxed" };
+static const char *const L_FEES[] = { "Percent", "None", "Flat 5 a trade" };
+static const char *const L_VOL[] = { "Calm", "Normal", "Chaotic" };
+static const char *const L_CASH[] = { "10,000", "25,000", "50,000", "100,000", "250,000", "1,000,000" };
+static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
+static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
+static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
+static const char *const L_REP[] = { "Off", "Slow", "Normal", "Fast" };
+static const char *const L_CSV[] = { "Every day", "Every week", "Every month", "Only on save" };
+
+#define HEAD(t)            { V_HEAD, t, 0, 0, 0, 0, 0, 0, 0, 0 }
+#define ONF(t, f)          { V_ONOFF, t, &CFG.f, 0, 0, 0, 0, 0, 0, 0 }
+#define LST(t, f, L)       { V_LIST, t, &CFG.f, L, (int)(sizeof L / sizeof L[0]), 0, 0, 0, 0, 0 }
+#define NUM(t, f, lo, hi, st) { V_NUM, t, &CFG.f, 0, 0, lo, hi, st, 0, 0 }
+#define FN(t, f, n, fn)    { V_FUNC, t, &CFG.f, 0, n, 0, 0, 0, fn, 0 }
+#define ACT(t, a)          { V_ACT, t, 0, 0, 0, 0, 0, 0, 0, a }
+static const SItem SITEMS[] = {
+    HEAD("FEATURES  (change the game in progress too)"),
+    ONF("Options trading", f_options), ONF("Crypto", f_crypto), ONF("Short selling & margin", f_short),
+    ONF("Stop, trailing & TWAP orders", f_advorders), ONF("IPOs", f_ipo), ONF("Bankruptcies", f_bankrupt),
+    ONF("Takeovers", f_takeover), ONF("Surprise news events", f_news), ONF("Earnings & dividends", f_earnings),
+    ONF("AI broker leaderboard", f_leaders), ONF("Stock splits", f_splits),
+    HEAD("RULES"),
+    LST("Trading fees", fees, L_FEES), LST("Market volatility", volatility, L_VOL),
+    HEAD("NEW GAMES"),
+    LST("Starting cash", start_cash, L_CASH),
+    NUM("Stocks", stocks, 6, MAX_STOCKS, 2), NUM("Crypto coins", coins, 0, MAX_COINS, 1),
+    NUM("AI brokers", brokers, 0, MAX_BROKERS, 2),
+    HEAD("SAVING"),
+    LST("Autosave every", autosave, L_AUTOSAVE), ONF("Autosave on exit to menu", save_on_menu),
+    ONF("Ask before overwriting", confirm_overwrite), NUM("Quick-save (F5) slot", quick_slot, 1, 8, 1),
+    HEAD("TRADE JOURNAL  (CSV files on the SD card)"),
+    ONF("Write a trade journal", csv_on), ONF("  Trades & fills", csv_trades), ONF("  Options trades", csv_options),
+    ONF("  Daily net worth", csv_networth), ONF("  Dividends & events", csv_events),
+    LST("  Write to the card", csv_every, L_CSV),
+    HEAD("LOOK"),
+    FN("Colour theme", theme, NUM_THEMES, theme_name), FN("Accent colour", accent, NUM_ACCENTS, accent_name),
+    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), ONF("Bold text", bold),
+    LST("Tab bar", tabs_bottom, L_TABS), LST("Panels", boxed, L_PANELS),
+    HEAD("NUMBERS & DATES"),
+    FN("Currency", currency, NUM_CURRENCIES, currency_name), LST("Big numbers", short_nums, L_NUMS),
+    NUM("Money decimals", money_dec, 0, 2, 1), LST("Price decimals", price_dec, L_PDEC),
+    LST("Date", date_fmt, L_DATE),
+    HEAD("HEADER BAR"),
+    ONF("Date", hdr_date), ONF("Clock speed", hdr_speed), ONF("Cash", hdr_cash), ONF("Equity", hdr_equity),
+    ONF("Today's profit", hdr_daypl), ONF("Total return", hdr_return),
+    HEAD("SOUND"),
+    ONF("Sound", sound), NUM("Volume", volume, 1, 10, 1),
+    ONF("Your trades", s_trade), ONF("Order fills", s_fill), ONF("Alerts & stops", s_alert),
+    ONF("News on your holdings", s_news), ONF("Closing bell", s_bell), ONF("Bankruptcies", s_bankrupt),
+    ONF("End-of-week tick", s_week), ONF("End-of-month tick", s_month), ONF("End-of-year tick", s_year),
+    HEAD("CONTROLS"),
+    LST("Clock speed at start", speed, SPEEDS), ONF("Pause on alerts & stops", autopause),
+    LST("Arrow key repeat", key_repeat, L_REP),
+    HEAD("SD CARD"),
+    ACT("SD card & save files...", A_SDCARD), ACT("Restore defaults", A_DEFAULTS), ACT("Save settings & back", A_BACK),
 };
-#define NSLINES (int)(sizeof SLINES / sizeof SLINES[0])
+#define NSI (int)(sizeof SITEMS / sizeof SITEMS[0])
 #define SET_ROWS 20
 
-static const char *ON(int v) { return v ? "On" : "Off"; }
-
-static void item_text(int it, const char **label, char *val) {
+static void item_val(const SItem *it, char *val) {
     val[0] = 0;
-    switch (it) {
-        case S_AUTOSAVE: *label = "Autosave every";
-            if (CFG.autosave) sprintf(val, "%d days", AUTOSAVE_DAYS[CFG.autosave]); else strcpy(val, "Off"); break;
-        case S_SAVEMENU: *label = "Autosave on exit to menu"; strcpy(val, ON(CFG.save_on_menu)); break;
-        case S_CONFIRM:  *label = "Ask before overwriting"; strcpy(val, ON(CFG.confirm_overwrite)); break;
-        case S_QUICK:    *label = "Quick-save (F5) slot"; sprintf(val, "%d", CFG.quick_slot); break;
-        case S_CURRENCY: *label = "Currency"; strcpy(val, currency_name(CFG.currency)); break;
-        case S_THEME:    *label = "Colour theme"; strcpy(val, theme_name(CFG.theme)); break;
-        case S_UPDOWN:   *label = "Up/down colours"; strcpy(val, updown_name(CFG.updown)); break;
-        case S_BOLD:     *label = "Bold text"; strcpy(val, ON(CFG.bold)); break;
-        case S_TABS:     *label = "Tab bar"; strcpy(val, CFG.tabs_bottom ? "Bottom" : "Top"); break;
-        case S_PANELS:   *label = "Panels"; strcpy(val, CFG.boxed ? "Boxed" : "Plain"); break;
-        case S_SOUND:    *label = "Trade sounds"; strcpy(val, ON(CFG.sound)); break;
-        case S_VOLUME:   *label = "Volume";
-            for (int i = 0; i < 10; i++) val[i] = i < CFG.volume ? '#' : '.';
-            val[10] = 0; break;
-        case S_SPEED:    *label = "Clock speed at start"; strcpy(val, SPEEDS[CFG.speed]); break;
-        case S_PAUSE:    *label = "Pause on alerts & stops"; strcpy(val, ON(CFG.autopause)); break;
-        case S_STOCKS:   *label = "Stocks"; sprintf(val, "%d (max %d)", CFG.stocks, MAX_STOCKS); break;
-        case S_COINS:    *label = "Crypto coins"; sprintf(val, "%d (max %d)", CFG.coins, MAX_COINS); break;
-        case S_BROKERS:  *label = "AI brokers"; sprintf(val, "%d (max %d)", CFG.brokers, MAX_BROKERS); break;
-        case S_SDCARD:   *label = "SD card & save files..."; strcpy(val, plat_fs_ready() ? "Ready" : "No card"); break;
-        case S_DEFAULTS: *label = U.set_confirm ? "Press Enter again to reset" : "Restore defaults"; break;
-        case S_BACK:     *label = "Save settings & back"; break;
+    int v = it->v ? *it->v : 0;
+    switch (it->kind) {
+        case V_ONOFF: strcpy(val, v ? "On" : "Off"); break;
+        case V_LIST:  strcpy(val, it->names[v]); break;
+        case V_FUNC:  strcpy(val, it->namef(v)); break;
+        case V_NUM:
+            if (it->v == &CFG.volume) { for (int i = 0; i < 10; i++) val[i] = i < v ? '#' : '.'; val[10] = 0; }
+            else if (it->hi > 9) sprintf(val, "%d (max %d)", v, it->hi);
+            else sprintf(val, "%d", v);
+            break;
+        case V_ACT:
+            if (it->act == A_SDCARD) strcpy(val, plat_fs_ready() ? "Ready" : "No card");
+            break;
     }
 }
 
-static int line_of_item(int it) {
-    for (int i = 0; i < NSLINES; i++) if (SLINES[i].item == it) return i;
-    return 0;
+static void change_item(const SItem *it, int d) {
+    int *v = it->v;
+    switch (it->kind) {
+        case V_ONOFF: *v ^= 1; break;
+        case V_LIST:  *v = (*v + d + it->n) % it->n; break;
+        case V_FUNC:  *v = (*v + d + it->n) % it->n; break;
+        case V_NUM:   *v += d * it->step; if (*v < it->lo) *v = it->lo; if (*v > it->hi) *v = it->hi; break;
+        default: return;
+    }
+    settings_apply();
+    if (v == &CFG.sound && CFG.sound) game_sfx(SFX_BUY);
+    if (v == &CFG.volume && CFG.sound) plat_tone(1000, 80, CFG.volume);
+    if (CFG.sound && *v) {
+        if (v == &CFG.s_trade) game_sfx(SFX_BUY);
+        if (v == &CFG.s_fill) game_sfx(SFX_FILL);
+        if (v == &CFG.s_alert) game_sfx(SFX_ALERT);
+        if (v == &CFG.s_news) game_sfx(SFX_NEWS);
+        if (v == &CFG.s_bell) game_sfx(SFX_BELL);
+        if (v == &CFG.s_bankrupt) game_sfx(SFX_BANKRUPT);
+        if (v == &CFG.s_week) game_sfx(SFX_WEEK);
+        if (v == &CFG.s_month) game_sfx(SFX_MONTH);
+        if (v == &CFG.s_year) game_sfx(SFX_YEAR);
+    }
+    features_changed();
 }
-
 static void scr_sdcard(void) {
     gfx_rows(0, 1, C_BAR);
     gfx_text(0, 0, "SD CARD", C_HI, C_BAR);
@@ -115,29 +179,40 @@ void scr_settings(void) {
     gfx_rows(0, 1, C_BAR);
     gfx_text(0, 0, "SETTINGS", C_HI, C_BAR);
     gfx_text(20, 0, plat_fs_ready() ? "saved to SD card" : "no SD card", C_LIGHT, C_BAR);
-    int cur = line_of_item(U.set_sel);
+    if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
+    int cur = U.set_sel;
     if (cur < U.set_scroll + 1) U.set_scroll = cur - 1 < 0 ? 0 : cur - 1;
     if (cur >= U.set_scroll + SET_ROWS) U.set_scroll = cur - SET_ROWS + 1;
-    for (int r = 0; r < SET_ROWS && U.set_scroll + r < NSLINES; r++) {
+    for (int r = 0; r < SET_ROWS && U.set_scroll + r < NSI; r++) {
         int li = U.set_scroll + r, row = 2 + r;
-        if (SLINES[li].item < 0) { gfx_text(0, row, SLINES[li].head, C_CYAN, -1); continue; }
-        int it = SLINES[li].item, sel = it == U.set_sel, bg = sel ? C_SEL : -1;
+        const SItem *it = &SITEMS[li];
+        if (it->kind == V_HEAD) { gfx_text(0, row, it->label, C_CYAN, -1); continue; }
+        int sel = li == U.set_sel, bg = sel ? C_SEL : -1;
         if (sel) hl_row(row, C_SEL);
-        const char *label = ""; char val[32];
-        item_text(it, &label, val);
-        gfx_text(2, row, label, it == S_BACK ? C_UP : C_FG, bg);
-        if (val[0]) gfx_textf(28, row, sel ? C_HI : C_LIGHT, bg, sel && it < S_SDCARD ? "< %s >" : "  %s", val);
+        char val[40];
+        item_val(it, val);
+        const char *label = it->label;
+        if (it->act == A_DEFAULTS && U.set_confirm) label = "Press Enter again to reset";
+        gfx_text(2, row, label, it->act == A_BACK ? C_UP : C_FG, bg);
+        int vc = 52 - (int)strlen(val) - 4;          /* long values move left to fit */
+        if (vc > 30) vc = 30;
+        if (val[0]) gfx_textf(vc, row, sel ? C_HI : C_LIGHT, bg, sel && it->kind != V_ACT ? "< %s >" : "  %s", val);
     }
-    /* a small sample so colour changes are visible at once */
+    /* scroll bar */
+    int th = SET_ROWS * SET_ROWS / NSI, ty = U.set_scroll * (SET_ROWS - th) / (NSI - SET_ROWS > 0 ? NSI - SET_ROWS : 1);
+    gfx_fill(SCR_W - 3, ROWY(2), 2, SET_ROWS * CH, C_DARK);
+    gfx_fill(SCR_W - 3, ROWY(2) + ty * CH, 2, th * CH, C_DIM);
+    /* a small sample so colour and number changes are visible at once */
     gfx_rows(23, 1, C_PANEL);
-    char m[24]; fmt_money(m, 12345.67);
-    gfx_textf(0, 23, C_FG, C_PANEL, " Sample: %s", m);
-    gfx_text(22, 23, "+2.41%", C_UP, C_PANEL);
-    gfx_text(30, 23, "-1.07%", C_DN, C_PANEL);
+    char m[24], p[16], d[32]; fmt_money(m, 1234567.891); fmt_price(p, 42.4242f); fmt_date(d, 45, -1);
+    gfx_textf(0, 23, C_FG, C_PANEL, " %s", m);
+    gfx_text(15, 23, p, C_LIGHT, C_PANEL);
+    gfx_text(24, 23, "+2.41%", C_UP, C_PANEL);
+    gfx_text(31, 23, "-1.07%", C_DN, C_PANEL);
     gfx_text(38, 23, "NOVA", C_HI, C_PANEL);
-    gfx_text(44, 23, "BTC", C_CYAN, C_PANEL);
+    gfx_text(43, 23, d, C_DIM, C_PANEL);
     if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, 24, U.msg, U.msg_col, -1);
-    gfx_text(0, 25, "Up/Dn pick  Left/Right change  Enter  Esc:save", C_DIM, -1);
+    gfx_text(0, 25, "Up/Dn pick  Left/Right change  PgUp/PgDn  Esc:save", C_DIM, -1);
 }
 
 static void leave_settings(void) {
@@ -146,50 +221,35 @@ static void leave_settings(void) {
     U.screen = SCR_MENU;
 }
 
+static void set_move(int d) {
+    do U.set_sel = (U.set_sel + d + NSI) % NSI; while (SITEMS[U.set_sel].kind == V_HEAD);
+    U.set_confirm = 0;
+}
+
 int key_settings(int k) {
     if (U.set_sd) return key_sdcard(k);
-    if (k == K_UP) { U.set_sel = (U.set_sel + NUM_S - 1) % NUM_S; U.set_confirm = 0; return 1; }
-    if (k == K_DOWN) { U.set_sel = (U.set_sel + 1) % NUM_S; U.set_confirm = 0; return 1; }
-    if (k == K_ESC) { leave_settings(); return 1; }
-    int d = k == K_RIGHT ? 1 : k == K_LEFT ? -1 : 0;
-    if (k == K_ENTER && U.set_sel < S_SDCARD) d = 1;
-    if (d) {
-#define CYCLE(v, n) (v) = ((v) + d + (n)) % (n)
-        switch (U.set_sel) {
-            case S_AUTOSAVE: CYCLE(CFG.autosave, NUM_AUTOSAVE); break;
-            case S_SAVEMENU: CFG.save_on_menu ^= 1; break;
-            case S_CONFIRM:  CFG.confirm_overwrite ^= 1; break;
-            case S_QUICK:    CFG.quick_slot = (CFG.quick_slot - 1 + d + 8) % 8 + 1; break;
-            case S_CURRENCY: CYCLE(CFG.currency, NUM_CURRENCIES); break;
-            case S_THEME:    CYCLE(CFG.theme, NUM_THEMES); break;
-            case S_UPDOWN:   CYCLE(CFG.updown, NUM_UPDOWN); break;
-            case S_BOLD:     CFG.bold ^= 1; break;
-            case S_TABS:     CFG.tabs_bottom ^= 1; break;
-            case S_PANELS:   CFG.boxed ^= 1; break;
-            case S_SOUND:    CFG.sound ^= 1; if (CFG.sound) game_sfx(SFX_BUY); break;
-            case S_VOLUME:
-                CFG.volume += d;
-                if (CFG.volume < 1) CFG.volume = 1;
-                if (CFG.volume > 10) CFG.volume = 10;
-                if (CFG.sound) plat_tone(1000, 80, CFG.volume);
-                break;
-            case S_SPEED:    CYCLE(CFG.speed, 6); break;
-            case S_PAUSE:    CFG.autopause ^= 1; break;
-            case S_STOCKS:   CFG.stocks += d * 2; break;
-            case S_COINS:    CFG.coins += d; break;
-            case S_BROKERS:  CFG.brokers += d * 2; break;
-            default: break;
-        }
-#undef CYCLE
-        if (U.set_sel < S_SDCARD) { settings_apply(); return 1; }
+    if (k == K_UP) { set_move(-1); return 1; }
+    if (k == K_DOWN) { set_move(1); return 1; }
+    if (k == K_PGUP || k == K_PGDN) {
+        int d = k == K_PGUP ? -1 : 1;
+        do U.set_sel += d; while (U.set_sel > 0 && U.set_sel < NSI - 1 && SITEMS[U.set_sel].kind != V_HEAD);
+        if (U.set_sel < 0) U.set_sel = 0;
+        if (U.set_sel > NSI - 1) U.set_sel = NSI - 1;
+        if (SITEMS[U.set_sel].kind == V_HEAD) set_move(1);
+        return 1;
     }
+    if (k == K_ESC) { leave_settings(); return 1; }
+    const SItem *it = &SITEMS[U.set_sel];
+    int d = k == K_RIGHT ? 1 : k == K_LEFT ? -1 : 0;
+    if (k == K_ENTER && it->kind != V_ACT) d = 1;
+    if (d && it->kind != V_ACT) { change_item(it, d); return 1; }
     if (k == K_ENTER) {
-        if (U.set_sel == S_SDCARD) { U.set_sd = 1; U.set_sd_sel = 0; U.confirm_slot = -1; }
-        else if (U.set_sel == S_DEFAULTS) {
+        if (it->act == A_SDCARD) { U.set_sd = 1; U.set_sd_sel = 0; U.confirm_slot = -1; }
+        else if (it->act == A_DEFAULTS) {
             if (!U.set_confirm) { U.set_confirm = 1; return 1; }
-            settings_defaults(); settings_apply(); U.set_confirm = 0;
+            settings_defaults(); settings_apply(); features_changed(); U.set_confirm = 0;
             ui_msg(C_UP, "Defaults restored");
-        } else if (U.set_sel == S_BACK) leave_settings();
+        } else if (it->act == A_BACK) leave_settings();
         return 1;
     }
     return 0;
@@ -381,7 +441,7 @@ void scr_options(void) {
     float k = opt_strike(ai, U.op_row - OPT_ROWS / 2);
     int call = !U.op_put;
     float ask = opt_ask(ai, call, k, exp), th = opt_theo(ai, call, k, exp), dl = opt_delta(ai, call, k, exp);
-    double cost = (double)ask * U.op_qty * OPT_MULT + (G.freetrade ? 0 : 0.65 * U.op_qty);
+    double cost = (double)ask * U.op_qty * OPT_MULT + opt_fee((float)U.op_qty);
     fmt_price(b1, k); fmt_money(b2, cost); fmt_price(b3, call ? k + ask : k - ask);
     gfx_rows(13, 1, C_PANEL);
     gfx_textf(0, 13, call ? C_UP : C_DN, C_PANEL, " %s %s %s", a->tk, b1, call ? "CALL" : "PUT");

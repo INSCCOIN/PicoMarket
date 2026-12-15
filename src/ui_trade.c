@@ -19,7 +19,7 @@ static int field_visible(int f) {
     int ty = U.t.type;
     if (f == TF_PRICE) return ty != OT_MARKET;
     if (f == TF_TIF) return ty == OT_LIMIT;
-    if (f == TF_SL || f == TF_TP) return is_entry(U.t.side);
+    if (f == TF_SL || f == TF_TP) return is_entry(U.t.side) && CFG.f_advorders;
     return 1;
 }
 
@@ -138,8 +138,13 @@ int ticket_key(int k) {
     if (!d) return 1;
     commit_edit();
     switch (U.t_field) {
-        case TF_SIDE: U.t.side = (U.t.side + d + 4) % 4; default_price(); break;
-        case TF_TYPE: U.t.type = (U.t.type + d + NUM_OT) % NUM_OT; default_price(); break;
+        case TF_SIDE:
+            do U.t.side = (U.t.side + d + 4) % 4; while (U.t.side == SIDE_SHORT && !CFG.f_short);
+            default_price(); break;
+        case TF_TYPE: {
+            int nt = CFG.f_advorders ? NUM_OT : 2;     /* market and limit only */
+            U.t.type = (U.t.type + d + nt) % nt; default_price(); break;
+        }
         case TF_QTY: {
             t_preset = t_preset < 0 ? (d > 0 ? 0 : 4) : (t_preset + d + 5) % 5;
             U.t.qty = lot_round(a, max_qty() * PRESETS[t_preset]);
@@ -239,7 +244,7 @@ void ticket_draw(void) {
     else { avg = U.t.type == OT_STOP ? U.t.stop : a->price; gfx_textf(c0 + 1, row, C_FG, -1, "Becomes a market order when triggered"); }
     row++;
     double notional = (double)q * (avg > 0 ? avg : a->price);
-    double fee = notional * fee_rate(a);
+    double fee = player_fee(a, notional);
     fmt_money(b1, notional); fmt_money(b2, fee);
     gfx_textf(c0 + 1, row++, C_FG, -1, "Value %s  fee %s", b1, b2);
     fmt_money(b3, free_cash(0));

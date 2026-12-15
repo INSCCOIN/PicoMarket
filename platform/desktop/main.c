@@ -48,7 +48,7 @@ int plat_fs_info(char *buf, int len) {
 void *plat_fopen(const char *name, int write) {
     if (!plat_fs_ready()) return NULL;
     char p[512]; sd_path(p, name);
-    return fopen(p, write ? "wb" : "rb");
+    return fopen(p, write == 2 ? "ab" : write ? "wb" : "rb");
 }
 int plat_fwrite(void *f, const void *d, int n) { return (int)fwrite(d, 1, (size_t)n, f); }
 int plat_fread(void *f, void *d, int n) { return (int)fread(d, 1, (size_t)n, f); }
@@ -148,6 +148,7 @@ static void new_world(uint32_t seed, int nb) {
 
 static int selftest(void) {
     printf("PicoMarket self-test, Game struct = %zu bytes\n", sizeof(Game));
+    settings_defaults(); settings_apply();    /* whatever settings.config says */
     new_world(42, 24);
     printf("world: %d assets (%d stocks), %d brokers\n", G.nassets, G.nstocks, G.nbrokers);
     for (int i = 0; i < G.nassets; i++) {
@@ -407,6 +408,96 @@ static int selftest(void) {
     settings_defaults();
     CHECK(settings_load() && CFG.theme == TH_AMBER && CFG.currency == 1 && CFG.autosave == 2 && CFG.tabs_bottom && CFG.volume == 7,
           "settings.config read back");
+    /* every key of the new settings survives the file */
+    settings_defaults(); CFG.f_crypto = 0; CFG.fees = FEE_FLAT; CFG.volatility = VOL_CHAOTIC; CFG.theme = TH_FOREST;
+    CFG.accent = 4; CFG.short_nums = 1; CFG.price_dec = 3; CFG.date_fmt = DATE_HIDDEN; CFG.hdr_cash = 1; CFG.s_year = 1;
+    CFG.key_repeat = 3; CFG.csv_on = 1; CFG.csv_every = CSV_MONTH; CFG.start_cash = 5; CFG.f_splits = 0;
+    Settings want = CFG;
+    settings_save(); settings_defaults(); settings_load();
+    CHECK(!memcmp(&want, &CFG, sizeof CFG), "all %d settings read back exactly", (int)(sizeof CFG / sizeof(int)));
+    settings_defaults(); settings_apply();
+
+    /* feature switches */
+    new_world(7, 8);
+    int sti = 0; while (G.a[sti].crypto) sti++;
+    int ci2 = G.nstocks + 1;
+    Order fo = { 0 }; fo.asset = (uint8_t)ci2; fo.side = SIDE_BUY; fo.type = OT_MARKET; fo.qty = 1;
+    CFG.f_crypto = 0;
+    CHECK(!place_order(&fo, err, 64), "crypto off: buying a coin is refused (%s)", err);
+    CFG.f_crypto = 1;
+    fo.asset = (uint8_t)sti; fo.side = SIDE_SHORT; CFG.f_short = 0;
+    CHECK(!place_order(&fo, err, 64), "shorting off: refused (%s)", err);
+    CFG.f_short = 1;
+    fo.side = SIDE_BUY; fo.type = OT_STOP; fo.stop = G.a[sti].price * 2; CFG.f_advorders = 0;
+    CHECK(!place_order(&fo, err, 64), "advanced orders off: stop refused (%s)", err);
+    CFG.f_advorders = 1;
+    CFG.f_options = 0;
+    CHECK(!opt_buy(sti, 1, opt_strike(sti, 0), opt_expiry(0), 1, err, 64), "options off: refused (%s)", err);
+    CFG.f_options = 1;
+    /* fees */
+    fo.type = OT_MARKET; fo.qty = 10;
+    double f0 = G.acc[0].fees; CFG.fees = FEE_NONE; place_order(&fo, err, 64);
+    CHECK(G.acc[0].fees == f0, "no fees: none charged");
+    f0 = G.acc[0].fees; CFG.fees = FEE_FLAT; place_order(&fo, err, 64);
+    CHECK(fabs(G.acc[0].fees - f0 - 5) < 1e-6, "flat fee: 5 charged (%.2f)", G.acc[0].fees - f0);
+    CFG.fees = FEE_PCT;
+    /* no news, no corporate events */
+    CFG.f_news = CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_earnings = 0;
+    int nb0 = G.n_bankrupt, ni0 = G.n_ipo;
+    for (int i = 0; i < 600 * HOURS_PER_DAY; i++) sim_tick();
+    int newsy = 0;
+    for (int k = 0; k < G.news_n; k++) {
+        const char *t = G.news[k].text;
+        if (strstr(t, "EPS") || strstr(t, "bankrupt") || strstr(t, "IPO") || strstr(t, "acquired") || strstr(t, "Analysts")) newsy++;
+    }
+    CHECK(!newsy && G.n_bankrupt == nb0 && G.n_ipo == ni0, "news, earnings, IPOs, bankruptcies and takeovers off: none in 600 days");
+    CFG.f_news = CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_earnings = 1;
+    /* splits off: prices may pass the cap; they print short */
+    CFG.f_splits = 0;
+    char pb[16]; fmt_price(pb, 1234567.0f);
+    CHECK(!strcmp(pb, "1.23M"), "huge prices print short: %s", pb);
+    CFG.f_splits = 1;
+    CFG.short_nums = 1; char mb[24]; fmt_money(mb, 1234567.0);
+    CHECK(!strcmp(mb, "$1.23M"), "short money format: %s", mb);
+    CFG.short_nums = 0; fmt_money(mb, 12345.678);
+    CHECK(!strcmp(mb, "$12,345.68"), "full money format: %s", mb);
+    CFG.money_dec = 0; fmt_money(mb, 12345.678);
+    CHECK(!strcmp(mb, "$12,346"), "no decimals: %s", mb);
+    settings_defaults(); settings_apply();
+    /* volatility setting */
+    {
+        double sd[3];
+        for (int v = 0; v < 3; v++) {
+            CFG.volatility = v; new_world(11, 0); CFG.f_news = 0;
+            double s2 = 0; int nn = 0;
+            for (int d = 0; d < 120; d++) {
+                float p0 = G.a[0].price; for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick();
+                double r = log(G.a[0].price / p0); s2 += r * r; nn++;
+            }
+            sd[v] = sqrt(s2 / nn);
+        }
+        CHECK(sd[0] < sd[1] && sd[1] < sd[2], "volatility calm < normal < chaotic (%.4f %.4f %.4f)", sd[0], sd[1], sd[2]);
+        settings_defaults(); settings_apply();
+    }
+    /* trade journal */
+    plat_fremove("trades.csv"); plat_fremove("networth.csv");
+    CFG.csv_on = 1; CFG.csv_every = CSV_WEEK;
+    new_world(5, 4);
+    Order jo = { 0 }; jo.asset = 0; jo.side = SIDE_BUY; jo.type = OT_MARKET; jo.qty = 10;
+    place_order(&jo, err, 64); jo.side = SIDE_SELL; place_order(&jo, err, 64);
+    opt_buy(0, 1, opt_strike(0, 0), opt_expiry(0), 1, err, 64);
+    for (int i = 0; i < 10 * HOURS_PER_DAY; i++) sim_tick();
+    journal_flush();
+    {
+        char line[256]; int rows = 0, opts = 0, worth = 0;
+        FILE *jf = fopen("sdcard/PicoMarket/trades.csv", "r");
+        if (jf) { while (fgets(line, sizeof line, jf)) { rows++; if (strstr(line, ",option,")) opts++; } fclose(jf); }
+        jf = fopen("sdcard/PicoMarket/networth.csv", "r");
+        if (jf) { while (fgets(line, sizeof line, jf)) worth++; fclose(jf); }
+        CHECK(rows >= 4 && opts == 1 && worth == 11, "journal: %d trade rows (%d option), %d net-worth rows", rows - 1, opts, worth - 1);
+    }
+    CFG.csv_on = 0;
+    settings_defaults(); settings_apply();
     settings_defaults(); settings_save(); settings_apply();
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);

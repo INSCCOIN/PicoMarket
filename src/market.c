@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "game.h"
+#include "settings.h"
 
 #define MAX_SLIP 0.06f          /* market orders stop 6% through the touch */
 #define SHORT_LOCK 1.5f         /* short positions lock 150% of their value */
@@ -37,6 +38,14 @@ float lvl_step(const Asset *a) {
 
 float fee_rate(const Asset *a) { return a->crypto ? 0.0015f : 0.0005f; }
 
+/* what the player pays: depends on the fee setting */
+double player_fee(const Asset *a, double notional) {
+    if (G.freetrade || CFG.fees == FEE_NONE || notional <= 0) return 0;
+    if (CFG.fees == FEE_FLAT) return 5.0;
+    double f = notional * fee_rate(a);
+    return (f < 1.0 && !a->crypto) ? 1.0 : f;
+}
+
 float lot_round(const Asset *a, float q) {
     if (!a->crypto) return floorf(q + 1e-4f);
     if (q >= 100) return floorf(q);
@@ -60,12 +69,16 @@ double equity_of(int who) {
 double free_cash(int who) { return G.acc[who].cash - SHORT_LOCK * short_value(who); }
 
 /* ---------- logs ---------- */
+static double last_fee;   /* player fees since the last log entry */
+
 void log_player(int ai, int side, int kind, float qty, float price, float pnl) {
     LogEntry *e = &G.mylog[G.mylog_head];
     memset(e, 0, sizeof *e);
     e->day = G.day; e->hour = G.hour; e->asset = ai; e->side = side; e->kind = kind;
     e->qty = qty; e->price = price; e->pnl = pnl;
     e->cash_after = G.acc[0].cash;
+    if (kind < 5) journal_trade(ai, side, kind, qty, price, (float)last_fee, pnl);
+    last_fee = 0;
     e->pos_after = ai < G.nassets ? G.acc[0].pos[ai] : 0;
     G.mylog_head = (G.mylog_head + 1) % MAX_MYLOG;
     if (G.mylog_n < MAX_MYLOG) G.mylog_n++;
@@ -102,12 +115,13 @@ static float settle_acct(int who, int ai, float dq, float price) {
     if (a->short_int < 0) a->short_int = 0;
     c->pos[ai] = nw;
     double notional = (double)fabsf(dq) * price;
-    double fee = (who == OWNER_PLAYER && G.freetrade) ? 0 : notional * fee_rate(a);
-    if (fee > 0 && fee < 1.0 && !a->crypto) fee = 1.0;
+    double fee;
+    if (who == OWNER_PLAYER) fee = player_fee(a, notional);
+    else { fee = notional * fee_rate(a); if (fee > 0 && fee < 1.0 && !a->crypto) fee = 1.0; }
     c->cash -= (double)dq * price + fee;
     c->fees += fee;
     c->trades++;
-    if (who == OWNER_PLAYER) game_sfx(dq > 0 ? SFX_BUY : SFX_SELL);
+    if (who == OWNER_PLAYER) last_fee += fee;
     return pnl;
 }
 
@@ -355,6 +369,7 @@ static void place_bracket(const Order *parent, float q) {
 static void on_order_fill(Order *o, float q, float px) {
     if (o->owner == OWNER_PLAYER) {
         fill_msg(o->asset, o->side, q, px);
+        game_sfx(o->type == OT_LIMIT ? SFX_FILL : SFX_ALERT);
     }
     if (o->oco) { cancel_order(o->oco); o->oco = 0; }
     place_bracket(o, q);
@@ -370,6 +385,15 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
     if (a->halted) { snprintf(err, errlen, "%s is halted: orders rejected", a->tk); return 0; }
     o.qty = lot_round(a, o.qty);
     if (o.qty <= 0) { snprintf(err, errlen, "Quantity must be positive"); return 0; }
+    if (o.owner == OWNER_PLAYER) {
+        bool opening = o.side == SIDE_BUY || o.side == SIDE_SHORT;
+        if (a->crypto && !CFG.f_crypto && opening) { snprintf(err, errlen, "Crypto is turned off in Settings"); return 0; }
+        if (o.side == SIDE_SHORT && !CFG.f_short) { snprintf(err, errlen, "Short selling is turned off in Settings"); return 0; }
+        if (!CFG.f_advorders && (o.type == OT_STOP || o.type == OT_TRAIL || o.type == OT_TWAP)) {
+            snprintf(err, errlen, "Stop/trailing/TWAP orders are off in Settings"); return 0;
+        }
+        if (!CFG.f_advorders) o.sl = o.tp = 0;
+    }
     bool buy = (o.side == SIDE_BUY || o.side == SIDE_COVER);
     float lim = position_limit(o.owner, o.asset, o.side);
     if (o.side == SIDE_SELL || o.side == SIDE_COVER) {
@@ -414,6 +438,7 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
         o.qty = f;
         if (o.owner == OWNER_PLAYER) {
             fill_msg(o.asset, o.side, f, avg);
+            game_sfx(buy ? SFX_BUY : SFX_SELL);
             snprintf(err, errlen, "%s", EV.msg);
             if (f < lot_round(a, in->qty) * 0.999f) strncat(err, " (partial)", errlen - strlen(err) - 1);
         }

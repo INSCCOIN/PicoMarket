@@ -12,7 +12,9 @@ static int is_trade_key(int k, int *side) {
     switch (k) {
         case 'b': case 'B': *side = SIDE_BUY; return 1;
         case 's': case 'S': *side = SIDE_SELL; return 1;
-        case 'h': case 'H': *side = SIDE_SHORT; return 1;
+        case 'h': case 'H':
+            if (!CFG.f_short) { ui_msg(C_DIM, "Short selling is off in Settings"); return 0; }
+            *side = SIDE_SHORT; return 1;
         case 'c': case 'C': *side = SIDE_COVER; return 1;
     }
     return 0;
@@ -128,7 +130,11 @@ int key_market(int k) {
     int side;
     if (nav(k, &U.msel, n)) return 1;
     if (k == K_ENTER || k == K_RIGHT) { if (n) ui_goto_asset(list[U.msel]); return 1; }
-    if (k == 't' || k == 'T') { U.filter = (U.filter + 1) % NUM_F; U.msel = U.mscroll = 0; return 1; }
+    if (k == 't' || k == 'T') {
+        U.filter = (U.filter + 1) % NUM_F;
+        if (U.filter == F_CRYPTO && !CFG.f_crypto) U.filter++;
+        U.msel = U.mscroll = 0; return 1;
+    }
     if (k == 'o' || k == 'O') { U.sort = (U.sort + 1) % NUM_SORT; return 1; }
     if ((k == 'w' || k == 'W') && n) {
         int ai = list[U.msel], found = -1;
@@ -222,7 +228,8 @@ void scr_asset(void) {
         float y = a->payout > 0 && a->last_eps > 0 ? a->last_eps * 4 * a->payout / a->price : 0;
         int nd = EARN_PERIOD - ((G.day + a->earn_off) % EARN_PERIOD);
         if (nd == EARN_PERIOD) nd = 0;
-        gfx_textf(0, 19, C_FG, -1, "Yield %.1f%%  Earn %dd", y * 100, nd);
+        if (CFG.f_earnings) gfx_textf(0, 19, C_FG, -1, "Yield %.1f%%  Earn %dd", y * 100, nd);
+        else gfx_textf(0, 19, C_FG, -1, "Yield %.1f%%", y * 100);
         gfx_textf(0, 20, C_DIM, -1, "Beta %.2f  Vol %.0f%%", a->beta, a->vol * 100);
     } else {
         double cap = (double)a->price * a->supply * 1e6;
@@ -257,10 +264,11 @@ void scr_asset(void) {
 
 int key_asset(int k) {
     int side;
-    if (k == K_LEFT || k == ',' || k == '<') { do U.cur = (U.cur + G.nassets - 1) % G.nassets; while (G.a[U.cur].delisted); return 1; }
-    if (k == K_RIGHT || k == '>') { do U.cur = (U.cur + 1) % G.nassets; while (G.a[U.cur].delisted); return 1; }
+    if (k == K_LEFT || k == ',' || k == '<') { do U.cur = (U.cur + G.nassets - 1) % G.nassets; while (G.a[U.cur].delisted || (G.a[U.cur].crypto && !CFG.f_crypto)); return 1; }
+    if (k == K_RIGHT || k == '>') { do U.cur = (U.cur + 1) % G.nassets; while (G.a[U.cur].delisted || (G.a[U.cur].crypto && !CFG.f_crypto)); return 1; }
     if (k == 'g' || k == 'G') { U.screen = SCR_CHART; U.ch_cursor = 0; return 1; }
     if (k == 'o' || k == 'O') {
+        if (!CFG.f_options) { ui_msg(C_DIM, "Options are off in Settings"); return 1; }
         if (G.a[U.cur].crypto) { ui_msg(C_DIM, "Options trade on stocks only"); return 1; }
         U.screen = SCR_OPTIONS; U.op_row = 3; U.op_qty = 1; U.op_typed = 0; return 1;
     }
@@ -394,6 +402,7 @@ void scr_news(void) {
     for (int k = 0; k < G.news_n; k++) {
         int i = (G.news_head - 1 - k + MAX_NEWS * 2) % MAX_NEWS;
         if (U.nfilter && G.news[i].asset != U.cur) continue;
+        if (!CFG.f_crypto && ((G.news[i].asset < G.nassets && G.a[G.news[i].asset].crypto) || !strncmp(G.news[i].text, "Crypto:", 7))) continue;
         idx[n++] = i;
     }
     gfx_textf(0, 2, C_HI, -1, U.nfilter ? "NEWS: %s" : "NEWS: all", G.a[U.cur].tk);
@@ -643,13 +652,16 @@ void scr_macro(void) {
     gfx_textf(0, 4, C_FG, -1, "GDP %+.1f%%  Infl %.1f%%  Rate %.2f%%  Unemp %.1f%%",
               m->gdp * 100, m->infl * 100, m->rate * 100, m->unemp * 100);
     gfx_text(0, 5, "Mood", C_DIM, -1); bar(6, 5, 18, m->sentiment, m->sentiment >= 0 ? C_UP : C_DN);
-    gfx_text(26, 5, "Crypto", C_DIM, -1); bar(33, 5, 18, m->c_sent, m->c_sent >= 0 ? C_CYAN : C_MAG);
-    gfx_textf(26, 6, C_DIM, -1, "%s cycle, %d days", m->c_bull ? "bull" : "bear", m->c_left);
+    if (CFG.f_crypto) {
+        gfx_text(26, 5, "Crypto", C_DIM, -1); bar(33, 5, 18, m->c_sent, m->c_sent >= 0 ? C_CYAN : C_MAG);
+        gfx_textf(26, 6, C_DIM, -1, "%s cycle, %d days", m->c_bull ? "bull" : "bear", m->c_left);
+    }
 
     gfx_rows(7, 1, C_PANEL);
     gfx_text(0, 7, " SECTOR       20D%   DAY%   CYCLICAL", C_DIM, C_PANEL);
     int row = 8;
     for (int s = 0; s <= NUM_STOCK_SECTORS && row < 19; s++) {
+        if (s == NUM_STOCK_SECTORS && !CFG.f_crypto) break;
         float r20 = 0, rd = 0, cy = 0; int n = 0;
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
@@ -666,6 +678,34 @@ void scr_macro(void) {
         if (s < NUM_STOCK_SECTORS) bar(28, row, 12, cy, cy >= 0 ? C_ORANGE : C_CYAN);
         else gfx_textf(28, row, C_DIM, -1, "%s cycle", G.m.c_bull ? "bull" : "bear");
         row++;
+    }
+    /* earnings calendar: the next stocks to report */
+    gfx_rows(7, 1, C_PANEL);
+    gfx_text(0, 7, " SECTOR       20D%   DAY%   CYCLICAL", C_DIM, C_PANEL);
+    gfx_text(41, 7, "EARNINGS", C_DIM, C_PANEL);
+    if (!CFG.f_earnings) gfx_text(41, 8, "off", C_DIM, -1);
+    else {
+        int used[MAX_STOCKS] = { 0 };
+        for (int r = 8; r < 19; r++) {
+            int best = -1, bd = 1 << 30;
+            for (int i = 0; i < G.nstocks; i++) {
+                const Asset *a = &G.a[i];
+                if (used[i] || a->delisted) continue;
+                int nd = (EARN_PERIOD - (G.day + a->earn_off) % EARN_PERIOD) % EARN_PERIOD;
+                if (nd < bd) { bd = nd; best = i; }
+            }
+            if (best < 0) break;
+            used[best] = 1;
+            int mine = G.acc[0].pos[best] != 0;
+            gfx_textf(41, r, mine ? C_HI : C_FG, -1, "%-5s", G.a[best].tk);
+            if (bd == 0) gfx_text(47, r, "today", C_ORANGE, -1);
+            else gfx_textf(47, r, bd == 1 ? C_ORANGE : C_DIM, -1, "%3dd", bd);
+        }
+    }
+    if (!CFG.f_crypto) {
+        gfx_text(0, 19, "Stock index", C_DIM, -1);
+        draw_series(0, ROWY(20), 53 * CW, 4 * CH - 2, G.idx_hist, NULL, 199, C_HI);
+        return;
     }
     gfx_text(0, 19, "Stock index", C_DIM, -1);
     gfx_text(27, 19, "Crypto index", C_DIM, -1);
@@ -847,6 +887,23 @@ static const char *HELP[][18] = {
     "can play but not save. Settings (themes,",
     "currency, sounds, autosave) are on the main",
     "menu." },
+    { "SETTINGS & THE TRADE JOURNAL",
+    "Main menu > Settings. Features can be turned",
+    "off at any time, even mid-game: options,",
+    "crypto, shorting, stop/trailing/TWAP orders,",
+    "IPOs, bankruptcies, takeovers, surprise news,",
+    "earnings, the broker tab and stock splits.",
+    "Rules: fees (percent, none or flat 5) and",
+    "volatility (calm, normal, chaotic).",
+    "Look: 12 themes, accent colour, big numbers",
+    "as 1.23M, decimals, date style and what the",
+    "header bar shows.",
+    "TRADE JOURNAL: switch it on to write",
+    "trades.csv and networth.csv to the card for a",
+    "spreadsheet on a PC. Pick what is recorded",
+    "and how often it is written: every day, week,",
+    "month or only when you save.",
+    "The Economy tab (8) lists the next earnings." },
 };
 #define NHELP (int)(sizeof HELP / sizeof HELP[0])
 
@@ -915,6 +972,7 @@ int key_menu(int k) {
         case 1:
             snprintf(U.ng_seed, sizeof U.ng_seed, "%lu", (unsigned long)(hash32(plat_ms() ^ 0xA5A5) % 1000000));
             U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
+            U.ng_cash_i = CFG.start_cash; U.ng.cash = START_CASH[CFG.start_cash];
             U.ng_sel = 0; U.screen = SCR_NEWGAME; break;
         case 2: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
         case 3: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
@@ -924,8 +982,8 @@ int key_menu(int k) {
 }
 
 /* ================= new game ================= */
-static const double CASHES[] = { 10000, 50000, 100000, 1000000, 10000000 };
-#define NCASH 5
+#define CASHES START_CASH
+#define NCASH NUM_START_CASH
 
 void scr_newgame(void) {
     gfx_rows(0, 1, C_BAR);

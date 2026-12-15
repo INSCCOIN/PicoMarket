@@ -331,8 +331,20 @@ const char *slot_file(int slot);
 int  delete_save(int slot);
 
 /* ---- sound (ui.c) ---- */
-enum { SFX_BUY, SFX_SELL, SFX_OPT_BUY, SFX_OPT_SELL, SFX_ERROR };
+enum { SFX_BUY, SFX_SELL, SFX_OPT_BUY, SFX_OPT_SELL, SFX_ERROR, SFX_FILL, SFX_ALERT, SFX_NEWS,
+       SFX_BELL, SFX_BANKRUPT, SFX_WEEK, SFX_MONTH, SFX_YEAR };
 void game_sfx(int kind);
+void features_changed(void);         /* settings changed: leave hidden screens */
+
+/* ---- journal.c: trades.csv / networth.csv on the SD card ---- */
+void journal_trade(int ai, int side, int kind, float qty, float price, float fee, float pnl);
+void journal_option(const char *what, int ai, int call, float strike, int expiry, float qty, float price, float fee, float pnl);
+void journal_event(int ai, const char *what, float amount);
+void journal_day(void);              /* after each close */
+void journal_flush(void);            /* write what is waiting to the card */
+
+double player_fee(const Asset *a, double notional);
+double opt_fee(float qty);
 
 /* ---- util ---- */
 void fmt_money(char *buf, double v);          /* $1,234.56 / $12.3M */

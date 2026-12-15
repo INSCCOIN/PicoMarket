@@ -60,13 +60,14 @@ static float sort_key(int i) {
 int visible_assets(int *out) {
     int n = 0;
     if (U.filter == F_WATCH) {
-        for (int k = 0; k < G.nwatch; k++) out[n++] = G.watch[k];
+        for (int k = 0; k < G.nwatch; k++) if (CFG.f_crypto || !G.a[G.watch[k]].crypto) out[n++] = G.watch[k];
     } else {
         for (int i = 0; i < G.nassets; i++) {
             const Asset *a = &G.a[i];
             if (a->delisted) continue;
             if (U.filter == F_STOCKS && a->crypto) continue;
             if (U.filter == F_CRYPTO && !a->crypto) continue;
+            if (a->crypto && !CFG.f_crypto) continue;
             out[n++] = i;
         }
     }
@@ -173,28 +174,49 @@ void draw_series(int x, int y, int w, int h, const float *ring, const double *dr
 }
 
 /* ---------- header / footer ---------- */
+static void no_cents(char *e) {
+    char *dot = strrchr(e, '.');
+    if (dot && dot[1] >= '0' && dot[1] <= '9' && strlen(e) > 8) *dot = 0;
+}
+
 void draw_header(void) {
     gfx_rows(0, 1, C_BAR);
-    char d[32]; fmt_date(d, G.day, G.hour);
-    gfx_text(0, 0, "PicoMarket", C_HI, C_BAR);
-    gfx_text(11, 0, d, C_FG, C_BAR);
-    const char *sp = U.running ? SPEED_TXT[U.speed] : "PAUSE";
-    gfx_text(32, 0, sp, U.running ? C_UP : C_ORANGE, C_BAR);
+    /* the items the settings ask for, left to right */
+    enum { NI = 6 };
+    char txt[NI][28]; int col[NI]; int n = 0, used = 0;
     double eq = equity_of(0);
-    char e[24]; fmt_money(e, eq);
-    char *dot = strrchr(e, '.');
-    if (dot && dot[1] >= '0' && dot[1] <= '9' && strlen(e) > 8) *dot = 0;   /* no cents in the header */
-    float r = (float)(eq / G.start_cash - 1);
+    if (CFG.hdr_date && CFG.date_fmt != DATE_HIDDEN) { fmt_date(txt[n], G.day, G.hour); col[n++] = C_FG; }
+    if (CFG.hdr_speed) { strcpy(txt[n], U.running ? SPEED_TXT[U.speed] : "PAUSE"); col[n++] = U.running ? C_UP : C_ORANGE; }
+    if (CFG.hdr_cash) { char m[24]; fmt_money(m, G.acc[0].cash); no_cents(m); snprintf(txt[n], 28, "C:%s", m); col[n++] = C_LIGHT; }
+    if (CFG.hdr_equity) { fmt_money(txt[n], eq); no_cents(txt[n]); col[n++] = C_FG; }
+    if (CFG.hdr_daypl) {
+        double d = eq - G.acc[0].eq_prev; char m[24]; fmt_money(m, d < 0 ? -d : d); no_cents(m);
+        snprintf(txt[n], 28, "%s%s", d < 0 ? "-" : "+", m); col[n++] = pct_color((float)d);
+    }
+    if (CFG.hdr_return) { fmt_pct(txt[n], (float)(eq / G.start_cash - 1)); col[n++] = pct_color((float)(eq / G.start_cash - 1)); }
     int bat = plat_battery();
-    int ecol = 38;
-    gfx_text(ecol, 0, e, C_FG, C_BAR);
+    int right = bat >= 0 ? 48 : 53;
+    for (int i = 0; i < n; i++) used += (int)strlen(txt[i]) + 1;
+    int c = 0;
+    if (used + 11 <= right) { gfx_text(0, 0, "PicoMarket", C_HI, C_BAR); c = 11; }
+    else if (used + 3 <= right) { gfx_text(0, 0, "PM", C_HI, C_BAR); c = 3; }
+    /* spread what is left so the bar does not look crowded */
+    int gap = n > 1 ? (right - c - used + n) / n : 1;
+    if (gap < 1) gap = 1;
+    if (gap > 3) gap = 3;
+    for (int i = 0; i < n; i++) {
+        int w = (int)strlen(txt[i]);
+        if (c + w > right) break;
+        gfx_text(c, 0, txt[i], col[i], C_BAR);
+        c += w + gap;
+    }
     if (bat >= 0) gfx_textf(49, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
-    else { char p[12]; fmt_pct(p, r); gfx_text(53 - (int)strlen(p), 0, p, pct_color(r), C_BAR); }
 
     static const char *tabs[NUM_SCR] = { "Mkt", "Ast", "Port", "News", "Log", "Ord", "Brk", "Eco", "Save", "Help" };
     gfx_rows(1, 1, C_PANEL);
-    int c = 0;
+    c = 0;
     for (int i = 0; i < NUM_SCR; i++) {
+        if (i == SCR_BROKERS && !CFG.f_leaders) continue;
         int on = U.screen == i || (i == SCR_ASSET && (U.screen == SCR_CHART || U.screen == SCR_OPTIONS));
         char t[10]; snprintf(t, sizeof t, "%d%s", (i + 1) % 10, tabs[i]);
         gfx_text(c, 1, t, on ? C_BG : C_DIM, on ? C_HI : C_PANEL);
@@ -249,7 +271,7 @@ void ui_init(void) {
     U.confirm_slot = -1;
     U.range = 1;
     U.candles = 1;
-    U.ng.cash = 100000; U.ng_cash_i = 2;
+    U.ng_cash_i = CFG.start_cash; U.ng.cash = START_CASH[CFG.start_cash];
     U.ng.nstocks = CFG.stocks; U.ng.ncoins = CFG.coins; U.ng.nbrokers = CFG.brokers;
     U.dirty = 1;
     U.last_day_autosave = -1;
@@ -288,6 +310,7 @@ static void draw(void) {
 /* writing a save takes a moment on the SD card: say so first */
 int ui_save(int slot) {
     if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 0; }
+    journal_flush();
     ui_msg(C_HI, "Saving %s to the SD card...", slot_file(slot));
     draw();
     int ok = save_game(slot) > 0;
@@ -298,20 +321,48 @@ int ui_save(int slot) {
 
 /* ---------- sound ---------- */
 void game_sfx(int kind) {
-    static uint32_t last;
+    static uint32_t last, last_quiet;
     static int last_kind = -1;
     if (!CFG.sound) return;
+    static const int *const ON[] = { &CFG.s_trade, &CFG.s_trade, &CFG.s_trade, &CFG.s_trade, &CFG.s_trade,
+        &CFG.s_fill, &CFG.s_alert, &CFG.s_news, &CFG.s_bell, &CFG.s_bankrupt, &CFG.s_week, &CFG.s_month, &CFG.s_year };
+    if (kind < 0 || kind > SFX_YEAR || !*ON[kind]) return;
     uint32_t now = plat_ms();
     if (kind == last_kind && now - last < 150) return;   /* one sound per order, not per fill */
+    /* the bell and the calendar ticks are quiet and at most one a second, even at MAX speed */
+    if (kind >= SFX_BELL && kind != SFX_BANKRUPT) {
+        if (now - last_quiet < 1000) return;
+        last_quiet = now;
+    }
     last = now; last_kind = kind;
-    int v = CFG.volume;
+    int v = CFG.volume, q = v > 3 ? v / 3 : 1;
     switch (kind) {
         case SFX_BUY:      plat_tone(880, 45, v);  plat_tone(1320, 70, v); break;
         case SFX_SELL:     plat_tone(1320, 45, v); plat_tone(880, 70, v); break;
         case SFX_OPT_BUY:  plat_tone(660, 35, v);  plat_tone(990, 35, v); plat_tone(1480, 60, v); break;
         case SFX_OPT_SELL: plat_tone(1480, 35, v); plat_tone(990, 35, v); plat_tone(660, 60, v); break;
         case SFX_ERROR:    plat_tone(220, 140, v); break;
+        case SFX_FILL:     plat_tone(1760, 30, v); plat_tone(0, 30, v); plat_tone(1760, 30, v); break;
+        case SFX_ALERT:    plat_tone(1200, 90, v); plat_tone(0, 40, v); plat_tone(1600, 90, v); plat_tone(0, 40, v); plat_tone(1200, 90, v); break;
+        case SFX_NEWS:     plat_tone(1050, 40, v); plat_tone(1400, 40, v); break;
+        case SFX_BANKRUPT: plat_tone(440, 160, v); plat_tone(330, 160, v); plat_tone(220, 320, v); break;
+        case SFX_BELL:     plat_tone(1568, 60, q); plat_tone(1175, 90, q); break;
+        case SFX_WEEK:     plat_tone(2093, 18, q); break;
+        case SFX_MONTH:    plat_tone(1568, 18, q); plat_tone(0, 40, q); plat_tone(2093, 18, q); break;
+        case SFX_YEAR:     plat_tone(1047, 30, q); plat_tone(1319, 30, q); plat_tone(1568, 30, q); plat_tone(2093, 60, q); break;
     }
+}
+
+/* a setting changed: step off anything that is now hidden */
+void features_changed(void) {
+    if (!CFG.f_crypto && U.filter == F_CRYPTO) U.filter = F_ALL;
+    if (!CFG.f_leaders && U.screen == SCR_BROKERS) U.screen = SCR_MARKET;
+    if (!CFG.f_options && U.screen == SCR_OPTIONS) U.screen = SCR_ASSET;
+    if (!CFG.f_crypto && U.have_game && U.cur < G.nassets && G.a[U.cur].crypto) {
+        for (int i = 0; i < G.nassets; i++) if (!G.a[i].crypto && !G.a[i].delisted) { U.cur = i; break; }
+        if (U.screen == SCR_CHART) U.screen = SCR_ASSET;
+    }
+    U.msel = U.mscroll = 0;
 }
 
 static int global_key(int k) {
@@ -331,7 +382,11 @@ static int global_key(int k) {
         return 1;
     }
     if (k == K_F1) { U.screen = SCR_HELP; return 1; }
-    if (k >= '0' && k <= '9') { U.screen = k == '0' ? SCR_HELP : k - '1'; return 1; }
+    if (k >= '0' && k <= '9') {
+        int sc = k == '0' ? SCR_HELP : k - '1';
+        if (sc == SCR_BROKERS && !CFG.f_leaders) { ui_msg(C_DIM, "The broker leaderboard is off in Settings"); return 1; }
+        U.screen = sc; return 1;
+    }
     if (k == K_ESC) { U.screen = SCR_MARKET; return 1; }
     if (k == 'm' || k == 'M') {
         U.running = 0;

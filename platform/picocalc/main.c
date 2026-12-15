@@ -137,6 +137,9 @@ static void kbd_init(void) {
 }
 
 /* split each transaction in two so the game never stalls waiting */
+static uint8_t held_key;
+static uint32_t held_next;
+
 static void kbd_service(void) {
     uint32_t now = plat_ms();
     if (!pending_reg) {
@@ -158,8 +161,11 @@ static void kbd_service(void) {
     uint8_t state = b[0], key = b[1];
     if (!state && !key) { next_poll = now + 15; return; }   /* FIFO empty */
     if (key == 0xA5) { ctrl_held = state != 3; return; }    /* Ctrl */
-    if (state == 1 || state == 2) {                          /* pressed / held (repeat) */
-        if (state == 2 && !(key >= 0xB4 && key <= 0xB7)) return;  /* only arrows repeat */
+    int arrow = key >= 0xB4 && key <= 0xB7;
+    if (arrow && state == 3 && key == held_key) held_key = 0;   /* released */
+    if (state == 2) return;                    /* we make our own repeats below */
+    if (state == 1) {                          /* pressed */
+        if (arrow) { held_key = key; held_next = now + 350; } else held_key = 0;
         int k = key;
         if (k == 0x0D) k = K_ENTER;
         if (ctrl_held && k >= 'a' && k <= 'z') k = k - 'a' + 1;
@@ -170,6 +176,12 @@ static void kbd_service(void) {
 
 int plat_key(void) {
     kbd_service();
+    /* arrow keys repeat while held, at the speed chosen in the settings */
+    if (held_key && KEY_REPEAT_MS > 0 && (int32_t)(plat_ms() - held_next) >= 0) {
+        held_next = plat_ms() + KEY_REPEAT_MS;
+        int nt = (kq_t + 1) & 31;
+        if (kq_h == kq_t) {   /* only when the game has caught up */ kq[kq_t] = held_key; kq_t = nt; }
+    }
     if (kq_h == kq_t) return -1;
     int k = kq[kq_h]; kq_h = (kq_h + 1) & 31;
     return k;
@@ -223,7 +235,7 @@ void *plat_fopen(const char *name, int write) {
     int i = !file_used[0] ? 0 : !file_used[1] ? 1 : -1;
     if (i < 0) return NULL;
     char path[48]; snprintf(path, sizeof path, "PicoMarket/%s", name);
-    FRESULT r = f_open(&files[i], path, write ? (FA_WRITE | FA_CREATE_ALWAYS) : FA_READ);
+    FRESULT r = f_open(&files[i], path, write == 2 ? (FA_WRITE | FA_OPEN_APPEND) : write ? (FA_WRITE | FA_CREATE_ALWAYS) : FA_READ);
     if (r != FR_OK) {
         if (r == FR_NOT_READY || r == FR_DISK_ERR) plat_fs_rescan();
         return NULL;
