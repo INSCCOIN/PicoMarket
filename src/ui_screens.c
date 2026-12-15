@@ -549,7 +549,9 @@ void scr_port(void) {
         gfx_textf(0, 6, ml < 0.45f ? C_DN : C_DIM, -1, "Margin level %.0f%% (call below 30%%)", ml * 100);
     } else {
         float dd = (float)(eq / G.peak_eq - 1);
-        gfx_textf(0, 6, C_DIM, -1, "Drawdown from peak %.1f%%", dd * 100);
+        float rr = (float)(eq / G.start_cash / price_level() - 1);   /* what the money buys vs day one */
+        gfx_textf(0, 6, C_DIM, -1, "Drawdown %.1f%%", dd * 100);
+        gfx_textf(15, 6, pct_color(rr), -1, "Real %+.1f%%", rr * 100);
     }
     fmt_money(b, me->fees); KV(27, 6, "Fees", b, C_DIM);
 #undef KV

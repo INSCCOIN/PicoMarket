@@ -52,7 +52,7 @@ static const Fld F_GAME[] = {
     F(Game, d_hist_n, T_I16), F(Game, d_hist_pos, T_I16),
     F(Game, rv_open, T_I32), F(Game, rv_pnl, T_F32), F(Game, rv_cost, T_F32), F(Game, rv_n, T_U32), F(Game, rv_wins, T_U32),
     F(Game, rv_won, T_F64), F(Game, rv_lost, T_F64), F(Game, rv_hours, T_F64),
-    F(Game, fines, T_F64), F(Game, tax_paid, T_F64), F(Game, tax_carry, T_F64), F(Game, tax_st_year, T_F64), F(Game, tax_lt_year, T_F64), F(Game, tax_year_paid, T_F64), F(Game, n_probes, T_U16), F(Game, n_fines, T_U16),
+    F(Game, fines, T_F64), F(Game, tax_paid, T_F64), F(Game, tax_carry, T_F64), F(Game, tax_st_year, T_F64), F(Game, tax_lt_year, T_F64), F(Game, tax_year_paid, T_F64), F(Game, n_probes, T_U16), F(Game, n_fines, T_U16), F(Game, cpi, T_F64),
     END
 };
 
@@ -60,7 +60,7 @@ static const Fld F_MACRO[] = {
     F(Macro, phase, T_U8), F(Macro, phase_left, T_I16), F(Macro, gdp, T_F32), F(Macro, infl, T_F32),
     F(Macro, rate, T_F32), F(Macro, unemp, T_F32), F(Macro, sentiment, T_F32), F(Macro, c_sent, T_F32),
     F(Macro, c_bull, T_U8), F(Macro, c_left, T_I16),
-    F(Macro, y2, T_F32), F(Macro, y10, T_F32), F(Macro, hy, T_F32), F(Macro, hm, T_F32), F(Macro, hc, T_F32), F(Macro, inverted, T_U8),
+    F(Macro, y2, T_F32), F(Macro, y10, T_F32), F(Macro, hy, T_F32), F(Macro, hm, T_F32), F(Macro, hc, T_F32), F(Macro, inverted, T_U8), F(Macro, flash, T_U8), F(Macro, exp_d, T_F32),
     END
 };
 
@@ -83,7 +83,7 @@ static const Fld F_ASSET[] = {
     F(Asset, split_factor, T_F64),
     F(Asset, bond, T_U8), F(Asset, h, T_F32), F(Asset, mom, T_F32), F(Asset, drift_gap, T_F32),
     F(Asset, hype, T_F32), F(Asset, hype_left, T_I16), F(Asset, hype_up, T_U8),
-    F(Asset, unlock_day, T_I16), F(Asset, unlock_pct, T_U8), F(Asset, supply_day, T_I16), F(Asset, peg, T_F32), F(Asset, etf_sec, T_U8), F(Asset, etf_ref, T_F32),
+    F(Asset, unlock_day, T_I16), F(Asset, unlock_pct, T_U8), F(Asset, supply_day, T_I16), F(Asset, peg, T_F32), F(Asset, etf_sec, T_U8), F(Asset, etf_ref, T_F32), F(Asset, pead, T_I16),
     F(Asset, h_c, T_I32), F(Asset, h_o, T_I16), F(Asset, h_h, T_I16), F(Asset, h_l, T_I16), F(Asset, h_v, T_U16),
     END
 };

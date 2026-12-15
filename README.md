@@ -109,6 +109,30 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   shaded) and a calendar. The calendar lists the next 63 trading days of
   rate decisions, jobs reports, earnings, dividends, bond interest, coin
   unlocks, halvings, burns and option expiries.
+- **A livelier market.**
+  - **Crashes and recoveries.** Recessions and credit stress still hurt,
+    but less than before, and markets tend to recover as the cycle turns.
+  - **Sector rotation.** Different sectors lead in each phase of the cycle:
+    growth early, defensives late and in contractions.
+  - **After earnings.** A beat or a miss keeps drifting the same way for a
+    few weeks. Companies raise or cut their outlook, and cash-rich ones buy
+    back shares.
+  - **Rate meetings.** A few days before each decision, the news says what
+    markets expect. Sometimes the bank surprises them, and stocks gap,
+    growth stocks most.
+  - **Contagion.** A bankruptcy knocks the rest of its sector and widens
+    credit spreads. A stablecoin losing its peg drags all of crypto down.
+  - **Index changes.** New listings join MKT a week after their IPO.
+    Companies in a debt crisis are dropped and rejoin after a rescue. Each
+    change moves the stock.
+  - **Flash crashes.** About once a year and a half, the stock market drops
+    4-9% in an hour, spreads widen and the book thins, and most of the drop
+    comes back the next hour.
+  - **Inflation.** Cash loses value as prices rise. The Portfolio screen
+    shows your real return (after inflation) next to the drawdown.
+  - **AI funds with lasting skill.** Each fund has a skill level. Skilled
+    funds read value and earnings drift and cut losers sooner. Each quarter,
+    money flows into the best performers and out of the worst.
 - **News that explains itself.** After a rate decision, a news item says
   how growth stocks, steady stocks and 10-year bonds reacted. After any
   day the market moves 1.5% or more, it says why (yields, recession
@@ -417,6 +441,10 @@ The self-test checks:
 - your own scenarios: share codes round trip and reject typos, files save,
   load, list and delete, starting conditions apply, and records are kept
   in each file
+- the market model: earnings drift and its fading, index removal,
+  contagion after a bankruptcy, flash-crash spreads, depth, drop and
+  rebound, rate-decision surprises, and the price level after a year of
+  inflation (and in the save)
 
 ## Layout
 

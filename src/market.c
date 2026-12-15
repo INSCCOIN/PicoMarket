@@ -23,15 +23,17 @@ float tick_round(const Asset *a, float p) {
     return r > 0 ? r : t;
 }
 
-float ask_of(const Asset *a) { return a->stable ? 1.0001f : a->mid * (1 + a->spread * 0.5f); }
-float bid_of(const Asset *a) { return a->stable ? 0.9999f : a->mid * (1 - a->spread * 0.5f); }
+/* in a flash crash spreads widen and the book thins out */
+static float wide(void) { return G.m.flash ? 5.0f : 1.0f; }
+float ask_of(const Asset *a) { return a->stable ? 1.0001f : a->mid * (1 + a->spread * 0.5f * wide()); }
+float bid_of(const Asset *a) { return a->stable ? 0.9999f : a->mid * (1 - a->spread * 0.5f * wide()); }
 
 /* units per book level and price step between levels (fraction) */
-float lvl_size(const Asset *a) { return a->adv / HOURS_PER_DAY * 0.04f + 1e-6f; }
+float lvl_size(const Asset *a) { return a->adv / HOURS_PER_DAY * 0.04f / (wide() * wide() * 0.4f + 0.6f) + 1e-6f; }
 float lvl_step(const Asset *a) {
     float sd = a->vol / sqrtf((float)DAYS_PER_YEAR);
     /* consuming ~1/4 of a day's volume moves the price about one daily sigma */
-    float levels = (a->adv * 0.25f) / lvl_size(a);
+    float levels = (a->adv * 0.25f) / (a->adv / HOURS_PER_DAY * 0.04f + 1e-6f);   /* normal depth: thin books step the same */
     float s = sd / levels;
     return s < 1e-6f ? 1e-6f : s;
 }

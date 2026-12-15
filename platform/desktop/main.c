@@ -925,6 +925,7 @@ static int selftest(void) {
         /* a real trade, taxed on each sale */
         CFG.tax_when = 0; G.tax_carry = 0; G.acc[0].cash = 1e6;
         int ai = 0; while (G.a[ai].delisted) ai++;
+        int tk0 = CFG.f_takeover, bk0 = CFG.f_bankrupt, tp0 = CFG.f_tips; CFG.f_takeover = CFG.f_bankrupt = CFG.f_tips = 0; memset(G.tips, 0, sizeof G.tips);   /* keep the stock listed */
         char e[64]; Order o = {0}; o.owner = 0; o.asset = ai; o.side = SIDE_BUY; o.type = OT_MARKET; o.qty = 1000;
         place_order(&o, e, 64);
         for (int k = 0; k < 20; k++) sim_tick();
@@ -933,6 +934,7 @@ static int selftest(void) {
         float pnl = G.rv_recent[0].pnl;
         CHECK(G.rv_n == n0 + 1 && (pnl > 0 ? fabs(G.tax_paid - tp - pnl * 0.2) < 0.05 : fabs(G.tax_carry + pnl) < 0.05),
               "selling %s: P&L %.2f, tax %.2f", G.a[ai].tk, pnl, G.tax_paid - tp);
+        CFG.f_takeover = tk0; CFG.f_bankrupt = bk0; CFG.f_tips = tp0;
         uint32_t h = state_hash();
         CHECK(save_game(6) > 0 && load_game(6) == 1 && state_hash() == h, "tax state survives save/load");
         delete_save(6);
@@ -1062,6 +1064,52 @@ static int selftest(void) {
         share_decode(code, &d); scn_apply(&d, SK_CUSTOM, 0);
         CHECK(a1.goal == G.scn.goal && a1.target == G.scn.target && a1.days == G.scn.days && a1.restr == G.scn.restr,
               "a coded challenge's share code gives the same challenge");
+    }
+    {   /* the market model: drift after earnings, index changes, contagion, flash crashes, surprises, inflation */
+        new_world(77, 16);
+        int ai = 1; Asset *a = &G.a[ai];
+        CHECK(fabs(price_level() - 1) < 1e-9, "the price level starts at 1");
+        force_earnings(ai);
+        CHECK(a->pead != 0 && (a->pead > 0) == (a->news_sig > 0), "earnings leave a drift in the same direction (%+d bp)", a->pead);
+        a->pead = 2000; a->drift_gap = 0; float p0 = a->mid;
+        int sh = 0; for (int h = 0; h < 140; h++) { float f = a->fair; sim_tick(); a->fair = f; sh++; }
+        (void)p0; (void)sh;
+        CHECK(a->pead < 2000, "the drift fades day by day (%d bp left)", a->pead);
+        int m = -1; for (int i = etf0(); i < G.nassets; i++) if (G.a[i].etf_sec == 255) m = i;
+        Asset *mk = &G.a[m];
+        CHECK(etf_holds(mk, &G.a[2]), "MKT holds a listed stock");
+        force_crisis(2);
+        CHECK(!etf_holds(mk, &G.a[2]) && !in_index(&G.a[2]), "a stock in a debt crisis leaves the index");
+        int seen = 0; for (int k = 0; k < G.news_n; k++) if (strstr(G.news[k].text, "dropped from the MKT index")) seen = 1;
+        CHECK(seen, "and the news says index funds must sell");
+        /* contagion: a bankruptcy marks down the rest of its sector */
+        int sec = G.a[3].sector; double before = 0, after = 0; int n = 0;
+        for (int i = 0; i < G.nstocks; i++) if (i != 3 && G.a[i].sector == sec && !G.a[i].delisted) { before += log(G.a[i].mid); n++; }
+        force_bankrupt(3);
+        for (int i = 0; i < G.nstocks; i++) if (i != 3 && G.a[i].sector == sec && !G.a[i].delisted) after += log(G.a[i].mid);
+        CHECK(n == 0 || after < before, "a bankruptcy drags its sector down (%d stocks, %+.1f%%)", n, n ? (exp((after - before) / n) - 1) * 100 : 0);
+        /* flash crash: thin book, wide spread */
+        float sp0 = ask_of(&G.a[5]) / bid_of(&G.a[5]) - 1, l0 = lvl_size(&G.a[5]);
+        G.m.flash = 1;
+        float sp1 = ask_of(&G.a[5]) / bid_of(&G.a[5]) - 1, l1 = lvl_size(&G.a[5]);
+        G.m.flash = 0;
+        CHECK(sp1 > sp0 * 4 && l1 < l0 * 0.2f, "a flash crash widens spreads (x%.1f) and thins the book (x%.2f)", sp1 / sp0, l1 / l0);
+        double i0 = index_value(0);
+        G.m.flash = 3; G.hour = 1; sim_tick(); double i1 = index_value(0);   /* counts down to 2: the crash hour */
+        sim_tick(); sim_tick(); double i2 = index_value(0);
+        CHECK(i1 < i0 * 0.97 && i2 > i1, "it knocks stocks down (%+.1f%%), and most of it comes back (%+.1f%%)", (i1 / i0 - 1) * 100, (i2 / i0 - 1) * 100);
+        /* a rate surprise: expected hold, the bank hikes */
+        while (G.day % 42 != 19) { for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick(); }
+        G.m.exp_d = -0.0025f;                 /* markets expect a cut */
+        double s0 = index_value(0); float r0 = G.m.rate;
+        for (int h = 0; h < 2 * HOURS_PER_DAY; h++) { sim_tick(); if (G.day % 42 == 20 && G.hour == HOURS_PER_DAY - 1) G.m.exp_d = -0.0025f; }
+        int surpr = 0; for (int k = 0; k < G.news_n; k++) if (strstr(G.news[k].text, "A surprise: markets had expected a 0.25% cut")) surpr = 1;
+        CHECK(surpr && G.m.rate >= r0 - 0.0026f, "a meeting that disappoints a cut is flagged as a surprise (index %+.1f%%)", (index_value(0) / s0 - 1) * 100);
+        for (int d = 0; d < 252; d++) for (int h = 0; h < HOURS_PER_DAY; h++) sim_tick();
+        CHECK(price_level() > 1.005 && price_level() < 1.15, "a year of inflation raises the price level to %.3f", price_level());
+        double cpi = G.cpi;
+        CHECK(save_game(7) && load_game(7) > 0 && G.cpi == cpi, "the price level survives a save");
+        delete_save(7);
     }
     settings_defaults(); settings_save(); settings_apply();
 

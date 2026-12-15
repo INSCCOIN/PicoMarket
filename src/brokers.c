@@ -28,6 +28,12 @@ static bool in_universe(const Account *b, const Asset *a) {
     return true;
 }
 
+/* each fund has a lasting skill, 0..1: better estimates and the discipline to cut losers.
+ * It comes from the fund's seed, so a fund that does well tends to keep doing well. */
+static float skill_of(const Account *b) {
+    return (hash32((uint32_t)(b->bias_seed * 1000) ^ 0x5C111u) & 0xFFFF) / 65535.0f;
+}
+
 static float noise_for(const Account *b, int i) {
     uint32_t h = hash32((uint32_t)(b->bias_seed * 1000) ^ (uint32_t)(i * 7919) ^ (uint32_t)((G.day / 20) * 104729));
     return (h & 0xFFFF) / 32768.0f - 1.0f;
@@ -35,7 +41,23 @@ static float noise_for(const Account *b, int i) {
 
 static const float PHASE_DIR[NUM_PHASES] = { 0.5f, -0.3f, -1.0f, 0.4f, 1.0f };
 
+static float base_signal(const Account *b, int i);
+
+/* skilled funds also lean on what they understand best: value, and the drift after earnings */
 static float signal(const Account *b, int i) {
+    float s = base_signal(b, i);
+    const Asset *a = &G.a[i];
+    if (b->strat == ST_INDEX || b->strat == ST_WHALE || b->strat == ST_INCOME || a->bond) return s;
+    float sk = skill_of(b);
+    if (sk > 0.3f) {
+        float v = clampf(logf(a->fair / a->price) * 3.0f, -1, 1);
+        s += (sk - 0.3f) * 0.5f * v;
+        if (!a->crypto && a->pead) s += (sk - 0.3f) * clampf(a->pead / 300.0f, -1, 1);
+    }
+    return clampf(s, -1, 1);
+}
+
+static float base_signal(const Account *b, int i) {
     const Asset *a = &G.a[i];
     if (a->bond) {
         if (b->strat == ST_INCOME) return clampf((bond_yield(a) - 0.03f) * 30.0f, 0, 1);
@@ -47,7 +69,7 @@ static float signal(const Account *b, int i) {
     }
     switch (b->strat) {
         case ST_VALUE: {
-            float est = a->fair * expf(0.15f * noise_for(b, i));
+            float est = a->fair * expf(0.15f * (1.6f - 1.4f * skill_of(b)) * noise_for(b, i));
             return clampf(logf(est / a->price) * 3.0f, -1, 1);
         }
         case ST_MOMENTUM: return clampf(zret(a, 20) * 0.5f, -1, 1);
@@ -124,6 +146,12 @@ void brokers_tick(void) {
             float s = signal(b, i);
             if (s < 0 && !b->can_short) s = 0;
             float tv;
+            /* skilled funds cut a position that has gone badly against them */
+            float sk = skill_of(b);
+            if (b->pos[i] != 0 && b->avg[i] > 0 && sk > 0.4f && b->strat != ST_INDEX) {
+                float loss = (a->price / b->avg[i] - 1) * (b->pos[i] > 0 ? 1 : -1);
+                if (loss < -(0.10f + 0.20f * (1 - sk))) { trade_toward(w, i, 0); continue; }
+            }
             if (b->strat == ST_INDEX) {
                 int n = 0; for (int k = 0; k < G.nassets; k++) if (in_universe(b, &G.a[k])) n++;
                 tv = (float)(eq * 0.95 / (n ? n : 1));
@@ -152,7 +180,33 @@ void broker_liquidate(int w) {
     }
 }
 
+/* every quarter money follows performance: savers move cash from the laggards to the leaders */
+static void fund_flows(void) {
+    float r[MAX_ACCTS], tmp[MAX_ACCTS]; int n = 0;
+    for (int w = 1; w <= G.nbrokers; w++) {
+        const Account *b = &G.acc[w];
+        r[w] = b->active && b->start > 0 ? (float)(equity_of(w) / b->start - 1) : 0;
+        if (b->active && b->strat != ST_INDEX) tmp[n++] = r[w];
+    }
+    if (n < 4) return;
+    for (int i = 1; i < n; i++) for (int j = i; j > 0 && tmp[j - 1] > tmp[j]; j--) { float t = tmp[j]; tmp[j] = tmp[j - 1]; tmp[j - 1] = t; }
+    float lo = tmp[n / 4], hi = tmp[(3 * n) / 4];
+    for (int w = 1; w <= G.nbrokers; w++) {
+        Account *b = &G.acc[w];
+        if (!b->active || b->strat == ST_INDEX) continue;
+        double eq = equity_of(w);
+        if (eq <= 0) continue;
+        double flow = r[w] >= hi ? eq * 0.05 : r[w] <= lo ? -eq * 0.04 : 0;
+        if (flow < 0 && free_cash(w) < -flow) flow = -(free_cash(w) > 0 ? free_cash(w) : 0);
+        if (flow == 0) continue;
+        b->cash += flow;
+        b->start *= (eq + flow) / eq;              /* new money is not a return */
+        b->eq_prev += flow;
+    }
+}
+
 void brokers_daily(void) {
+    if (G.day > 0 && G.day % EARN_PERIOD == 0) fund_flows();
     for (int w = 1; w <= G.nbrokers; w++) {
         Account *b = &G.acc[w];
         if (!b->active) continue;
@@ -165,7 +219,7 @@ void brokers_daily(void) {
                     int best = -1; float bg = 0.05f;
                     for (int i = 0; i < G.nassets; i++) {
                         if (!in_universe(b, &G.a[i])) continue;
-                        float g = logf(G.a[i].fair / G.a[i].price) + 0.05f * noise_for(b, i);
+                        float g = logf(G.a[i].fair / G.a[i].price) + 0.05f * (1.6f - 1.4f * skill_of(b)) * noise_for(b, i);
                         if (g > bg) { bg = g; best = i; }
                     }
                     if (best >= 0) {

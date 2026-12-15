@@ -309,6 +309,7 @@ void world_new(const NewGameOpts *o) {
     if (!G.rng) G.rng = 1;
     for (int i = 0; i < 8; i++) rnd_u32();
     G.next_oid = 1000;
+    G.cpi = 1;
 
     /* macro */
     G.m.phase = PH_EXPANSION;

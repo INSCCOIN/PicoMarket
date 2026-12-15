@@ -104,7 +104,7 @@ typedef struct {
     uint8_t unlock_pct; /* crypto: % of supply unlocking on unlock_day */
     uint8_t hype_up;    /* crypto: own hype cycle heading up (1) or down */
     int16_t relist_in;  /* days until the IPO that fills this slot */
-    int16_t pad_d;
+    int16_t pead;       /* post-earnings drift still to come, log return x 10000 */
     double  split_factor; /* product of all splits so far (10 = one 10-for-1) */
 
     /* price dynamics */
@@ -214,6 +214,8 @@ typedef struct {
     float hy;             /* high-yield credit spread over government */
     float hm, hc;         /* market variance multipliers (streaks): stocks, crypto */
     uint8_t inverted;     /* yield curve inverted (10Y below 2Y) */
+    uint8_t flash;        /* hours left of a flash crash: thin books, wide spreads */
+    float exp_d;          /* the rate move markets expect at the next meeting */
     float c_sent;         /* crypto cycle -1..1 */
     uint8_t c_bull;       /* crypto regime */
     int16_t c_left;
@@ -365,6 +367,7 @@ typedef struct {
     double   tax_paid, tax_carry;            /* all tax paid; losses waiting to offset gains */
     double   tax_st_year, tax_lt_year, tax_year_paid;   /* this year's net gains, and tax paid */
     uint16_t n_probes, n_fines;
+    double   cpi;                            /* price level since the start (1 = day one; 0 in old saves) */
     Scn      scn;
     uint32_t checksum;
 } Game;
@@ -433,7 +436,8 @@ int    scn_progress(char *b, int len);       /* -1 behind, 0 neutral, 1 on track
 void   scn_restr_text(char *b, int len);
 int    scn_rank(void);                       /* player's place in the league by return */
 double scn_index_ret(void);
-double scn_invested(void);                   /* share of net worth invested, for R_INVEST */
+double scn_invested(void);
+static inline double price_level(void) { return G.cpi > 0 ? G.cpi : 1; }                   /* share of net worth invested, for R_INVEST */
 /* ---- custom.c: the player's own scenarios and challenges ---- */
 double cash_of(int ci);                      /* 100, 200, 500, 1000 ... 1,000,000,000 */
 int    cash_ci(double cash);
@@ -519,6 +523,7 @@ float  bond_duration(const Asset *a);
 float  rate_shock(int ai, float dy);  /* fractional value change if yields rise by dy */
 void   etf_update(void);             /* revalue the index funds from their holdings */
 int    etf_holds(const Asset *e, const Asset *s);   /* does ETF e hold stock s */
+int    in_index(const Asset *s);     /* a stock the index funds hold */
 void admin_news(int asset, int sector, int scope, float pct, const char *headline);
 void force_earnings(int ai);
 void force_pump(int ai, float pct);

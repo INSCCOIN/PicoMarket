@@ -1,5 +1,6 @@
 /* Simulation clock: hourly price formation, news, earnings, macro cycle. */
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <math.h>
@@ -28,10 +29,15 @@ void add_news(int asset, int tone, const char *fmt, ...) {
 }
 
 static void move_yields(float d2, float d10, float dhy);
+static void index_change(int ai, int join);
 
 /* ---------- index funds ---------- */
+/* in the index: listed for a week, and not in a debt crisis */
+int in_index(const Asset *s) {
+    return is_stock(s) && !s->delisted && !s->distress && !(s->listed_day >= 0 && G.day - s->listed_day < 5);
+}
 int etf_holds(const Asset *e, const Asset *s) {
-    return e->etf && is_stock(s) && !s->delisted && (e->etf_sec == 255 || e->etf_sec == s->sector);
+    return e->etf && in_index(s) && (e->etf_sec == 255 || e->etf_sec == s->sector);
 }
 
 /* what a parallel rise in yields does to an asset's value */
@@ -88,7 +94,7 @@ void etf_update(void) {
     for (int k = 0; k < G.netfs; k++) now[k] = ref[k] = 0;
     for (int i = 0; i < G.nstocks; i++) {
         Asset *s = &G.a[i];
-        if (s->delisted || !(s->etf_ref > 0)) { s->etf_ref = s->price; continue; }
+        if (!in_index(s) || !(s->etf_ref > 0)) { s->etf_ref = s->price; continue; }
         double c = (double)s->price * s->shares, r = (double)s->etf_ref * s->shares;
         now[0] += c; ref[0] += r;
         for (int k = 1; k < G.netfs; k++) if (G.a[etf0() + k].etf_sec == s->sector) { now[k] += c; ref[k] += r; }
@@ -146,12 +152,12 @@ void recompute_fair(Asset *a) {
     }
     /* enterprise value from operating profit, minus debt, with a sales floor */
     /* long rates discount the future: growth companies feel them most; credit stress hurts too */
-    float rate_k = 60.0f + 900.0f * (a->growth > 0 ? a->growth : 0);
-    float mult = 12.0f + a->growth * 50.0f - (G.m.y10 - 0.04f) * rate_k - (G.m.hy - 0.04f) * 30.0f + G.m.sentiment * 2.0f;
+    float rate_k = 50.0f + 600.0f * (a->growth > 0 ? a->growth : 0);
+    float mult = 12.0f + a->growth * 50.0f - (G.m.y10 - 0.04f) * rate_k - (G.m.hy - 0.04f) * 20.0f + G.m.sentiment * 2.0f;
     mult = clampf(mult, 4.0f, 45.0f);
     float ebit = a->revenue * a->margin;
     float ev = ebit > 0 ? ebit * mult : a->revenue * 0.3f;
-    float eqv = ev - a->debt * 0.8f * (1 + (G.m.hy > 0.04f ? (G.m.hy - 0.04f) * 8 : 0));
+    float eqv = ev - a->debt * 0.8f * (1 + (G.m.hy > 0.04f ? (G.m.hy - 0.04f) * 5 : 0));
     float floor_v = a->revenue * 0.25f;
     float f = (eqv > floor_v ? eqv : floor_v) / a->shares;
     a->fair = f > 0.05f ? f : 0.05f;
@@ -327,11 +333,37 @@ void force_earnings(int ai) {
     float lg = 0.5f * logf(a->fair / old) + clampf(surprise * 0.5f, -0.12f, 0.12f) * clampf(a->vol / 0.32f, 0.4f, 1.4f);
     gap(a, lg);
     a->last_news = G.day; a->news_sig = lg;
+    /* the market under-reacts: about 40% more follows over the next weeks */
+    a->pead = (int16_t)lrintf(clampf(0.4f * lg, -0.3f, 0.3f) * 10000);
     char as[16], es[16]; fmt_price(as, actual); fmt_price(es, est);
     add_news(ai, surprise >= 0 ? 1 : -1, "%s EPS %s vs %s est: %s %+.0f%%", a->tk, as, es,
              surprise >= 0.02f ? "beat" : surprise <= -0.02f ? "miss" : "inline", surprise * 100);
     a->last_eps = actual;
     a->est_eps = quarter_eps(a) * (1 + a->growth / 4) * (1 + rnd_gauss() * 0.03f);
+    /* guidance: management's view of next quarter; it carries real information */
+    float guide = clampf(rnd_gauss() * 0.03f + (a->growth - a->base_growth) * 0.5f, -0.12f, 0.12f);
+    if (fabsf(guide) >= 0.04f) {
+        a->growth += guide * 0.3f;
+        a->est_eps *= 1 + guide;
+        float glg = guide * 1.2f * clampf(a->vol / 0.32f, 0.5f, 1.4f);
+        gap(a, glg);
+        a->news_sig += glg;
+        a->pead = (int16_t)clampf(a->pead + 0.4f * glg * 10000, -3000, 3000);
+        add_news(ai, guide > 0 ? 1 : -1, "%s %s its outlook for next quarter", a->tk, guide > 0 ? "raises" : "cuts");
+    }
+    /* buybacks: cash-rich, profitable companies retire shares */
+    if (actual > 0 && a->margin > 0.08f && a->debt < a->revenue * 0.5f && rnd_f() < 0.12f && !G.frozen) {
+        float b = rnd_range(0.005f, 0.02f);
+        double before = index_value(0);
+        float old2 = a->fair;
+        a->shares *= 1 - b;
+        recompute_fair(a);
+        gap(a, 0.5f * logf(a->fair / old2) + 0.005f);
+        double after = index_value(0);
+        if (before > 0 && after > 0) G.idx_base *= (float)(after / before);
+        char cap[24]; fmt_money(cap, (double)b * a->shares * a->price * 1e6);
+        add_news(ai, 1, "%s announces a %s buyback (%.1f%% of shares)", a->tk, cap, b * 100);
+    }
     if (a->payout > 0 && actual > 0) {
         a->div_amt = actual * a->payout;
         a->div_day = G.day + 10;
@@ -382,7 +414,8 @@ static void pay_dividend(int ai) {
 /* ---------- macro ---------- */
 static const float PH_GDP[NUM_PHASES]  = { 0.032f, 0.015f, -0.02f, -0.008f, 0.025f };
 static const float PH_INF[NUM_PHASES]  = { 0.030f, 0.042f, 0.022f, 0.012f, 0.020f };
-static const float PH_SENT[NUM_PHASES] = { 0.4f, 0.2f, -0.5f, -0.4f, 0.3f };
+/* markets look ahead: gloom peaks mid-recession and lifts at the trough */
+static const float PH_SENT[NUM_PHASES] = { 0.4f, 0.2f, -0.35f, 0.0f, 0.35f };
 
 static void macro_daily(void) {
     Macro *m = &G.m;
@@ -401,14 +434,39 @@ static void macro_daily(void) {
     /* scheduled releases */
     if (G.day % 21 == 7)
         add_news(255, m->gdp > 0.015f ? 1 : -1, "Jobs report: unemployment %.1f%%, GDP %+.1f%%", m->unemp * 100, m->gdp * 100);
+    /* a week before each meeting, markets settle on what they expect */
+    if (G.day % 42 == 15) {
+        float taylor = 0.01f + m->infl + 0.5f * (m->infl - 0.02f) + 0.5f * (m->gdp - 0.02f);
+        float e = clampf(roundf((taylor - m->rate) / 0.0025f) * 0.0025f, -0.005f, 0.005f);
+        if (m->rate + e < 0.0025f) e = 0.0025f - m->rate;
+        m->exp_d = e;
+        if (fabsf(e) < 0.001f) add_news(255, 0, "Markets expect the central bank to hold rates next week");
+        else add_news(255, e < 0 ? 1 : -1, "Markets expect a %.2f%% rate %s next week", fabsf(e) * 100, e > 0 ? "hike" : "cut");
+    }
     if (G.day % 42 == 20) {
         float taylor = 0.01f + m->infl + 0.5f * (m->infl - 0.02f) + 0.5f * (m->gdp - 0.02f);
         float d = clampf(roundf((taylor - m->rate) / 0.0025f) * 0.0025f, -0.005f, 0.005f);
+        if (rnd_f() < 0.25f) d += rnd_f() < 0.5f ? 0.0025f : -0.0025f;   /* sometimes the bank surprises */
+        d = clampf(d, -0.0075f, 0.0075f);
         if (m->rate + d < 0.0025f) d = 0.0025f - m->rate;
+        float surprise = d - m->exp_d;                            /* what was expected is already in prices */
+        m->exp_d = 0;
         m->rate += d;
-        move_yields(0.5f * d, 0.15f * d, 0);                     /* the 2-year moves with the bank */
+        move_yields(0.3f * d + 0.6f * surprise, 0.1f * d + 0.25f * surprise, 0);   /* the 2-year moves with the bank */
         if (fabsf(d) < 0.001f) add_news(255, 0, "Central bank holds rates at %.2f%%", m->rate * 100);
         else add_news(255, d < 0 ? 1 : -1, "Central bank %s rates %.2f%% to %.2f%%", d > 0 ? "hikes" : "cuts", fabsf(d) * 100, m->rate * 100);
+        if (fabsf(surprise) >= 0.001f) {
+            float e = d - surprise;
+            char ex[24];
+            if (fabsf(e) < 0.001f) snprintf(ex, sizeof ex, "no change");
+            else snprintf(ex, sizeof ex, "a %.2f%% %s", fabsf(e) * 100, e > 0 ? "hike" : "cut");
+            add_news(255, surprise < 0 ? 1 : -1, "A surprise: markets had expected %s", ex);
+            for (int i = 0; i < G.nstocks; i++) {
+                Asset *a = &G.a[i];
+                if (!a->delisted) gap(a, -surprise * 5.0f * (1 + 3.0f * (a->growth > 0 ? a->growth : 0)));
+            }
+            G.m.hm = clampf(G.m.hm * 1.3f, 0.25f, 10.0f);
+        }
         /* rates reprice every stock: growth companies most */
         float gsum = 0, ssum = 0; int gn = 0, sn = 0;
         for (int i = 0; i < G.nstocks; i++) {
@@ -440,7 +498,7 @@ static void macro_daily(void) {
  * so the curve inverts (10-year below 2-year) before recessions. */
 static const float PH_Y2[NUM_PHASES] = { 0.004f, -0.002f, -0.010f, -0.004f, 0.004f };
 static const float PH_TP[NUM_PHASES] = { 0.011f, 0.000f, 0.014f, 0.016f, 0.012f };
-static const float PH_HY[NUM_PHASES] = { 0.035f, 0.040f, 0.075f, 0.065f, 0.045f };
+static const float PH_HY[NUM_PHASES] = { 0.035f, 0.040f, 0.062f, 0.055f, 0.042f };   /* a typical recession, not a crisis */
 static void rates_daily(void) {
     Macro *m = &G.m;
     float y2t = m->rate + PH_Y2[m->phase];
@@ -454,10 +512,13 @@ static void rates_daily(void) {
     m->inverted = (uint8_t)inv;
     if (m->hy > 0.07f && rnd_f() < 0.02f) add_news(255, -1, "Credit markets strained: junk spreads at %.1f%%", m->hy * 100);
     /* the anchor of each stock and coin wanders */
+    /* sector rotation: cyclicals lead out of the trough, defensives hold up late in the cycle */
+    static const float ROT[NUM_PHASES] = { 0.06f, -0.10f, -0.12f, 0.12f, 0.12f };
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         if (a->stable || is_fund(a)) continue;
         a->drift_gap += -0.015f * a->drift_gap + rnd_gauss() * (a->crypto ? 0.02f : 0.01f);
+        if (!a->crypto) a->drift_gap += 2.0f * a->cyc * ROT[m->phase] / DAYS_PER_YEAR;
     }
 }
 
@@ -477,6 +538,16 @@ static void crypto_daily(void) {
                     a->peg = bad ? -rnd_range(0.15f, 0.4f) : -rnd_range(0.02f, 0.08f);
                     a->unlock_pct = 1;
                     G.m.c_sent = clampf(G.m.c_sent + a->peg, -1, 1);
+                    if (bad) {                                  /* the whole crypto market shakes */
+                        for (int k = G.nstocks; k < G.nstocks + n_coins(); k++) {
+                            Asset *c = &G.a[k];
+                            if (c->stable || c->delisted) continue;
+                            gap(c, -rnd_range(0.04f, 0.10f));
+                            c->drift_gap -= 0.05f;
+                        }
+                        G.m.hc = clampf(G.m.hc * 1.8f, 0.25f, 10.0f);
+                        add_news(255, -1, "Crypto: panic spreads as the stablecoin wobbles");
+                    }
                     add_news(i, -1, bad ? "%s BREAKS its peg: trades at %.2f" : "%s slips off its peg to %.3f", a->tk, 1 + a->peg);
                 }
             } else a->peg *= a->peg < -0.12f ? 0.97f : 0.8f;
@@ -558,7 +629,9 @@ static void end_of_day(void) {
             a->growth += (a->base_growth - a->growth) * 0.01f + rnd_gauss() * 0.003f;
         }
         recompute_fair(a);
+        if (a->pead) { a->pead = (int16_t)(a->pead * 0.95f); if (abs(a->pead) < 5) a->pead = 0; }
     }
+    G.cpi = price_level() * exp(m->infl / DAYS_PER_YEAR);     /* what cash buys shrinks with inflation */
     /* earnings and dividends */
     for (int i = 0; i < G.nstocks; i++) {
         Asset *a = &G.a[i];
@@ -767,7 +840,14 @@ static void price_step(void) {
         float lr = a->beta * (a->crypto ? cshock : mshock) + hsd * z + pull + skew + 0.4f * a->mom;
         if (!a->crypto && a->sector < NUM_STOCK_SECTORS) lr += ssd * sqrtf(G.m.hm) * zs[a->sector];
         if (a->sector == SEC_ENERGY) lr += 0.3f * drv_oil_ret;   /* energy follows crude */
+        if (a->pead) lr += a->pead * (1.0f / 10000 / 140);        /* post-earnings drift, ~20 trading days */
+        float drop = 0;
+        if (G.m.flash == 2 && !a->crypto) {                       /* a flash crash: down hard, most of it back next hour */
+            drop = rnd_range(0.04f, 0.09f) * clampf(a->beta, 0.5f, 1.6f);
+            a->tmp_imp -= 0.7f * drop;
+        }
         a->mom = 0.97f * a->mom + 0.03f * (lr - pull);
+        lr -= drop;                                               /* not counted as momentum */
         a->mid *= expf(lr);
         if (a->mid < 1e-7f) a->mid = 1e-7f;
         a->price = tick_round(a, a->mid);
@@ -818,6 +898,14 @@ void sim_tick(void) {
         return;
     }
     drv_tick();
+    if (G.m.flash) G.m.flash--;
+    else if (G.nstocks && rnd_f() < 1.0f / (DAYS_PER_YEAR * HOURS_PER_DAY * 1.5f)) {
+        G.m.flash = 2;
+        G.m.hm *= 2;
+        add_news(255, -1, "Flash crash: stocks plunge in minutes as buyers vanish");
+        snprintf(EV.msg, sizeof EV.msg, "Flash crash! Spreads are wide and the book is thin");
+        EV.flags |= EV_PAUSE;
+    }
     price_step();
     float p = rnd_f();
     if (!CFG.f_news) { }
@@ -880,8 +968,23 @@ void force_bankrupt(int ai) {
     int mine = player_exposed(ai);
     add_news(ai, -1, "%s files for bankruptcy; shares cancelled", a->name);
     game_sfx(SFX_BANKRUPT);
+    int sec = a->sector;
     delist(ai, 0);
     G.n_bankrupt++;
+    /* contagion: lenders and rivals get marked down, and the sector turns jumpy for a while */
+    int hit = 0;
+    for (int i = 0; i < G.nstocks; i++) {
+        Asset *s = &G.a[i];
+        if (i == ai || s->delisted || s->sector != sec) continue;
+        float lev = s->debt / (s->revenue > 1e-3f ? s->revenue : 1e-3f);
+        gap(s, -rnd_range(0.01f, 0.03f) * (1 + clampf(lev, 0, 1)));
+        s->drift_gap -= 0.02f;
+        s->h = clampf(s->h * 1.6f, 0.25f, 10.0f);
+        hit++;
+    }
+    G.m.sentiment = clampf(G.m.sentiment - 0.03f, -1, 1);
+    G.m.hy = clampf(G.m.hy + 0.001f, 0.015f, 0.25f);
+    if (hit) add_news(255, -1, "Contagion fears hit %s stocks after the bankruptcy", sector_name(sec));
     if (mine) {
         snprintf(EV.msg, sizeof EV.msg, "%s went bankrupt: your position is worth 0", a->tk);
         EV.flags |= EV_PAUSE;
@@ -913,9 +1016,19 @@ static void ipo(int ai) {
     snprintf(EV.msg, sizeof EV.msg, "New listing: %s (%s) at %s%s", a->tk, sector_name(a->sector), CUR, ps);
 }
 
+/* joining or leaving the index: the index funds must buy or sell, so the price moves first */
+static void index_change(int ai, int join) {
+    Asset *a = &G.a[ai];
+    if (!G.netfs || a->delisted) return;
+    gap(a, join ? rnd_range(0.015f, 0.035f) : -rnd_range(0.015f, 0.035f));
+    a->last_news = (int16_t)G.day; a->news_sig = join ? 0.02f : -0.02f;
+    add_news(ai, join ? 1 : -1, join ? "%s joins the MKT index; index funds must buy" : "%s dropped from the MKT index; index funds sell", a->tk);
+}
+
 void corp_daily(void) {
     for (int i = 0; i < G.nstocks; i++) {
         Asset *a = &G.a[i];
+        if (!a->delisted && a->listed_day >= 0 && G.day - a->listed_day == 5) index_change(i, 1);
         if (a->delisted) {
             if (!CFG.f_ipo) continue;          /* the slot waits until IPOs are back on */
             if (--a->relist_in <= 0) ipo(i);
@@ -932,6 +1045,7 @@ void corp_daily(void) {
                 float old = a->fair; recompute_fair(a);
                 gap(a, 0.6f * logf(a->fair / old));
                 add_news(i, 0, "%s agrees rescue deal; shareholders heavily diluted", a->name);
+                index_change(i, 1);
             } else force_bankrupt(i);
             continue;
         }
@@ -953,6 +1067,7 @@ void corp_daily(void) {
             gap(a, 0.5f * logf(a->fair / old) - rnd_range(0.25f, 0.45f));
             a->last_news = (int16_t)G.day; a->news_sig = -0.4f;
             add_news(i, -1, "%s misses a debt payment; bankruptcy feared", a->name);
+            index_change(i, 0);
             if (player_exposed(i)) {
                 snprintf(EV.msg, sizeof EV.msg, "%s is in a debt crisis: it could go bankrupt", a->tk);
                 EV.flags |= EV_PAUSE;
@@ -1071,6 +1186,7 @@ void force_crisis(int ai) {
     gap(a, 0.5f * logf(a->fair / old) - rnd_range(0.25f, 0.45f));
     a->last_news = (int16_t)G.day; a->news_sig = -0.4f;
     add_news(ai, -1, "%s misses a debt payment; bankruptcy feared", a->name);
+    index_change(ai, 0);
 }
 
 void force_pump(int ai, float pct) {
