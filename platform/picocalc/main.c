@@ -1,0 +1,215 @@
+/* PicoCalc platform layer (Raspberry Pi Pico 2 / Pico 2 W, RP2350).
+ *   LCD:      320x320 ST7365P/ILI9488-compatible on SPI1, 18-bit colour
+ *   Keyboard: STM32 "south bridge" on I2C1, address 0x1F, FIFO register 0x09
+ *   Saves:    slots in the top of the Pico's own flash
+ * Pin assignments follow ClockworkPi's published PicoCalc schematic/examples. */
+#include <string.h>
+#include "pico/stdlib.h"
+#include "pico/flash.h"
+#include "hardware/spi.h"
+#include "hardware/i2c.h"
+#include "hardware/flash.h"
+#include "hardware/sync.h"
+#include "../../src/ui.h"
+
+/* ---------------- LCD ---------------- */
+#define LCD_SPI   spi1
+#define LCD_SCK   10
+#define LCD_MOSI  11
+#define LCD_MISO  12
+#define LCD_CS    13
+#define LCD_DC    14
+#define LCD_RST   15
+#ifndef LCD_SPI_HZ
+#define LCD_SPI_HZ 25000000
+#endif
+
+static void lcd_cmd(uint8_t c) {
+    gpio_put(LCD_DC, 0); gpio_put(LCD_CS, 0);
+    spi_write_blocking(LCD_SPI, &c, 1);
+    gpio_put(LCD_CS, 1);
+}
+static void lcd_data(const uint8_t *d, size_t n) {
+    gpio_put(LCD_DC, 1); gpio_put(LCD_CS, 0);
+    spi_write_blocking(LCD_SPI, d, n);
+    gpio_put(LCD_CS, 1);
+}
+static void lcd_cmdv(uint8_t c, const uint8_t *d, size_t n) { lcd_cmd(c); if (n) lcd_data(d, n); }
+
+static void lcd_init(void) {
+    spi_init(LCD_SPI, LCD_SPI_HZ);
+    gpio_set_function(LCD_SCK, GPIO_FUNC_SPI);
+    gpio_set_function(LCD_MOSI, GPIO_FUNC_SPI);
+    gpio_set_function(LCD_MISO, GPIO_FUNC_SPI);
+    gpio_init(LCD_CS); gpio_set_dir(LCD_CS, GPIO_OUT); gpio_put(LCD_CS, 1);
+    gpio_init(LCD_DC); gpio_set_dir(LCD_DC, GPIO_OUT);
+    gpio_init(LCD_RST); gpio_set_dir(LCD_RST, GPIO_OUT);
+    gpio_put(LCD_RST, 1); sleep_ms(10);
+    gpio_put(LCD_RST, 0); sleep_ms(10);
+    gpio_put(LCD_RST, 1); sleep_ms(200);
+
+    static const uint8_t pgamma[] = { 0x00,0x03,0x09,0x08,0x16,0x0A,0x3F,0x78,0x4C,0x09,0x0A,0x08,0x16,0x1A,0x0F };
+    static const uint8_t ngamma[] = { 0x00,0x16,0x19,0x03,0x0F,0x05,0x32,0x45,0x46,0x04,0x0E,0x0D,0x35,0x37,0x0F };
+    lcd_cmdv(0xE0, pgamma, sizeof pgamma);
+    lcd_cmdv(0xE1, ngamma, sizeof ngamma);
+    lcd_cmdv(0xC0, (const uint8_t[]){ 0x17, 0x15 }, 2);        /* power control 1 */
+    lcd_cmdv(0xC1, (const uint8_t[]){ 0x41 }, 1);              /* power control 2 */
+    lcd_cmdv(0xC5, (const uint8_t[]){ 0x00, 0x12, 0x80 }, 3);  /* VCOM */
+    lcd_cmdv(0x36, (const uint8_t[]){ 0x48 }, 1);              /* MADCTL: MX | BGR */
+    lcd_cmdv(0x3A, (const uint8_t[]){ 0x66 }, 1);              /* 18-bit pixels over SPI */
+    lcd_cmdv(0xB0, (const uint8_t[]){ 0x00 }, 1);
+    lcd_cmdv(0xB1, (const uint8_t[]){ 0xA0 }, 1);
+    lcd_cmd(0x21);                                              /* inversion on (panel is inverted) */
+    lcd_cmdv(0xB4, (const uint8_t[]){ 0x02 }, 1);
+    lcd_cmdv(0xB6, (const uint8_t[]){ 0x02, 0x02, 0x3B }, 3);
+    lcd_cmdv(0xB7, (const uint8_t[]){ 0xC6 }, 1);
+    lcd_cmdv(0xE9, (const uint8_t[]){ 0x00 }, 1);
+    lcd_cmdv(0xF7, (const uint8_t[]){ 0xA9, 0x51, 0x2C, 0x82 }, 4);
+    lcd_cmd(0x11); sleep_ms(120);                               /* sleep out */
+    lcd_cmd(0x29); sleep_ms(20);                                /* display on */
+}
+
+static uint8_t pal_rgb[16][3];
+static int win_next = -1;          /* next row the open RAM window expects */
+static uint8_t line_buf[SCR_W * 3];
+
+static void lcd_window(int y0) {
+    if (win_next >= 0) { gpio_put(LCD_CS, 1); }
+    uint8_t ca[4] = { 0, 0, (SCR_W - 1) >> 8, (SCR_W - 1) & 0xFF };
+    uint8_t ra[4] = { y0 >> 8, y0 & 0xFF, (SCR_H - 1) >> 8, (SCR_H - 1) & 0xFF };
+    lcd_cmdv(0x2A, ca, 4);
+    lcd_cmdv(0x2B, ra, 4);
+    lcd_cmd(0x2C);
+    gpio_put(LCD_DC, 1); gpio_put(LCD_CS, 0);   /* stay selected while rows stream */
+    win_next = y0;
+}
+
+void plat_lcd_row(int y, const uint8_t *row4) {
+    if (y != win_next) lcd_window(y);
+    uint8_t *p = line_buf;
+    for (int i = 0; i < SCR_W / 2; i++) {
+        const uint8_t *a = pal_rgb[row4[i] >> 4], *b = pal_rgb[row4[i] & 15];
+        *p++ = a[0]; *p++ = a[1]; *p++ = a[2];
+        *p++ = b[0]; *p++ = b[1]; *p++ = b[2];
+    }
+    spi_write_blocking(LCD_SPI, line_buf, sizeof line_buf);
+    win_next = y + 1;
+}
+
+void plat_lcd_done(void) {
+    if (win_next >= 0) gpio_put(LCD_CS, 1);
+    win_next = -1;
+}
+
+/* ---------------- keyboard & battery (I2C south bridge) ---------------- */
+#define KBD_I2C   i2c1
+#define KBD_SDA   6
+#define KBD_SCL   7
+#define KBD_ADDR  0x1F
+#define KBD_HZ    10000
+#define REG_FIFO  0x09
+#define REG_BAT   0x0B
+
+static int bat_pct = -1;
+static int kq[32], kq_h, kq_t;
+static uint8_t pending_reg;        /* register asked for, 0 = idle */
+static uint32_t pending_at, next_poll, next_bat;
+static int ctrl_held;
+
+static void kbd_init(void) {
+    i2c_init(KBD_I2C, KBD_HZ);
+    gpio_set_function(KBD_SDA, GPIO_FUNC_I2C);
+    gpio_set_function(KBD_SCL, GPIO_FUNC_I2C);
+    gpio_pull_up(KBD_SDA);
+    gpio_pull_up(KBD_SCL);
+}
+
+/* split each transaction in two so the game never stalls waiting */
+static void kbd_service(void) {
+    uint32_t now = plat_ms();
+    if (!pending_reg) {
+        if ((int32_t)(now - next_poll) < 0) return;
+        uint8_t reg = REG_FIFO;
+        if ((int32_t)(now - next_bat) >= 0) { reg = REG_BAT; next_bat = now + 30000; }
+        if (i2c_write_timeout_us(KBD_I2C, KBD_ADDR, &reg, 1, false, 20000) != 1) { next_poll = now + 100; return; }
+        pending_reg = reg; pending_at = now;
+        return;
+    }
+    if (now - pending_at < 6) return;
+    uint8_t b[2] = { 0, 0 };
+    int r = i2c_read_timeout_us(KBD_I2C, KBD_ADDR, b, 2, false, 20000);
+    uint8_t reg = pending_reg;
+    pending_reg = 0;
+    next_poll = now + 4;
+    if (r != 2) { next_poll = now + 100; return; }
+    if (reg == REG_BAT) { bat_pct = b[1] & 0x7F; return; }
+    uint8_t state = b[0], key = b[1];
+    if (!state && !key) { next_poll = now + 15; return; }   /* FIFO empty */
+    if (key == 0xA5) { ctrl_held = state != 3; return; }    /* Ctrl */
+    if (state == 1 || state == 2) {                          /* pressed / held (repeat) */
+        if (state == 2 && !(key >= 0xB4 && key <= 0xB7)) return;  /* only arrows repeat */
+        int k = key;
+        if (k == 0x0D) k = K_ENTER;
+        if (ctrl_held && k >= 'a' && k <= 'z') k = k - 'a' + 1;
+        int nt = (kq_t + 1) & 31;
+        if (nt != kq_h) { kq[kq_t] = k; kq_t = nt; }
+    }
+}
+
+int plat_key(void) {
+    kbd_service();
+    if (kq_h == kq_t) return -1;
+    int k = kq[kq_h]; kq_h = (kq_h + 1) & 31;
+    return k;
+}
+
+int plat_battery(void) { return bat_pct; }
+uint32_t plat_ms(void) { return to_ms_since_boot(get_absolute_time()); }
+void plat_idle(void) { sleep_ms(4); }
+
+/* ---------------- save slots in flash ---------------- */
+#define NSLOTS     4
+#define SLOT_BYTES (((sizeof(Game) + FLASH_SECTOR_SIZE - 1) / FLASH_SECTOR_SIZE) * FLASH_SECTOR_SIZE)
+#define SAVE_BASE  (PICO_FLASH_SIZE_BYTES - NSLOTS * SLOT_BYTES)
+
+int plat_store_slots(void) { return NSLOTS; }
+
+typedef struct { uint32_t off; const uint8_t *src; uint32_t len; } FlashJob;
+static uint8_t page[FLASH_PAGE_SIZE];
+
+static void flash_job(void *p) {
+    FlashJob *j = p;
+    flash_range_erase(j->off, SLOT_BYTES);
+    uint32_t full = j->len / FLASH_PAGE_SIZE * FLASH_PAGE_SIZE;
+    if (full) flash_range_program(j->off, j->src, full);
+    if (j->len > full) {
+        memset(page, 0xFF, sizeof page);
+        memcpy(page, j->src + full, j->len - full);
+        flash_range_program(j->off + full, page, FLASH_PAGE_SIZE);
+    }
+}
+
+int plat_store_write(int slot, const void *data, uint32_t len) {
+    if (slot < 0 || slot >= NSLOTS || len > SLOT_BYTES) return -1;
+    FlashJob j = { SAVE_BASE + slot * SLOT_BYTES, data, len };
+    return flash_safe_execute(flash_job, &j, 2000) == PICO_OK ? 1 : -1;
+}
+
+int plat_store_read(int slot, void *data, uint32_t len) {
+    if (slot < 0 || slot >= NSLOTS || len > SLOT_BYTES) return 0;
+    memcpy(data, (const void *)(XIP_BASE + SAVE_BASE + slot * SLOT_BYTES), len);
+    return 1;
+}
+
+/* ---------------- main ---------------- */
+int main(void) {
+    for (int i = 0; i < 16; i++) {
+        pal_rgb[i][0] = PALETTE[i] >> 16; pal_rgb[i][1] = PALETTE[i] >> 8; pal_rgb[i][2] = PALETTE[i];
+    }
+    lcd_init();
+    kbd_init();
+    ui_init();
+    gfx_clear(C_BG);
+    gfx_flush(1);
+    for (;;) ui_frame();
+}

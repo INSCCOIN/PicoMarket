@@ -1,0 +1,335 @@
+/* World generation: companies, coins, brokers, macro starting state. */
+#include <string.h>
+#include <stdio.h>
+#include <math.h>
+#include "game.h"
+
+Game G;
+SimEvents EV;
+
+static const char *SECTOR_NAMES[NUM_SECTORS] = {
+    "Tech", "Health", "Finance", "Energy", "Consumer", "Industrial",
+    "Utilities", "RealEstate", "Materials", "Telecom",
+    "Layer1", "DeFi", "Meme", "Payments", "Gaming", "Stable"
+};
+const char *sector_name(int s) { return (s >= 0 && s < NUM_SECTORS) ? SECTOR_NAMES[s] : "?"; }
+
+static const char *STRAT_NAMES[NUM_STRATS] = {
+    "value", "momentum", "meanrev", "news", "income", "macro", "hype", "whale", "index"
+};
+const char *strat_name(int s) { return (s >= 0 && s < NUM_STRATS) ? STRAT_NAMES[s] : "?"; }
+
+static const char *PHASE_NAMES[NUM_PHASES] = { "Expansion", "Peak", "Contraction", "Trough", "Recovery" };
+const char *phase_name(int p) { return (p >= 0 && p < NUM_PHASES) ? PHASE_NAMES[p] : "?"; }
+
+/* name parts: deliberately generic syllables so every world is fresh */
+static const char *PRE[] = {
+    "Alder", "Brio", "Cobalt", "Dyna", "Ember", "Fjord", "Garnet", "Helix", "Ion", "Juno",
+    "Kestrel", "Lumen", "Magna", "Nimbus", "Orbit", "Pylon", "Quill", "Rook", "Sable", "Tidal",
+    "Umber", "Vanta", "Willow", "Xeno", "Yarrow", "Zephyr", "Arc", "Basalt", "Cinder", "Delta",
+    "Echo", "Flint", "Granite", "Harbor", "Iris", "Jade", "Kiln", "Lattice", "Meridian", "Nova",
+    "Onyx", "Prism", "Quarry", "Ridge", "Summit", "Tern", "Upland", "Vector", "Wren", "Zenith"
+};
+#define NPRE (int)(sizeof PRE / sizeof PRE[0])
+
+static const char *SUF[NUM_STOCK_SECTORS][5] = {
+    { "Systems", "Micro", "Software", "Robotics", "Data" },
+    { "Bio", "Health", "Pharma", "Medical", "Genomics" },
+    { "Bancorp", "Capital", "Financial", "Trust", "Insurance" },
+    { "Energy", "Petroleum", "Solar", "Power", "Drilling" },
+    { "Brands", "Foods", "Retail", "Apparel", "Goods" },
+    { "Industries", "Motors", "Aero", "Machines", "Freight" },
+    { "Utilities", "Electric", "Water", "Gas", "Grid" },
+    { "Realty", "Properties", "Estates", "REIT", "Land" },
+    { "Mining", "Steel", "Chemicals", "Metals", "Timber" },
+    { "Telecom", "Networks", "Wireless", "Cable", "Fiber" },
+};
+static const char *COIN_PRE[] = {
+    "Byte", "Moon", "Pixel", "Lumi", "Astra", "Flux", "Doge", "Nebula", "Quanta", "Hyper",
+    "Pepe", "Shard", "Vault", "Glim", "Rocket", "Satori", "Tango", "Kumo", "Bonk", "Orbi"
+};
+#define NCPRE (int)(sizeof COIN_PRE / sizeof COIN_PRE[0])
+static const char *COIN_SUF[] = { "Coin", "Chain", "Token", "Cash", "Swap", "Net", "Protocol", "Inu" };
+
+static const char *FIRM_A[] = { "Copper", "Granite", "Blue", "North", "Silver", "Iron", "Red", "Black",
+                               "Oak", "Lark", "Stone", "Clear", "High", "Bright", "Wolf", "Cedar" };
+static const char *FIRM_B[] = { "line", "gate", "field", "water", "bridge", "peak", "rock", "hill",
+                               "wood", "haven", "point", "brook", "crest", "ford", "mark", "vale" };
+static const char *FIRM_C[] = { "Capital", "Partners", "Fund", "Asset Mgmt", "Advisors", "Group", "Holdings", "LP" };
+
+int find_asset(const char *tk) {
+    for (int i = 0; i < G.nassets; i++) {
+        const char *a = G.a[i].tk, *b = tk;
+        while (*a && *b && ((*a | 0x20) == (*b | 0x20))) { a++; b++; }
+        if (!*a && !*b) return i;
+    }
+    return -1;
+}
+
+static void make_ticker(char *out, const char *n1, const char *n2, int len) {
+    char t[8]; int k = 0;
+    for (int i = 0; n1[i] && k < len - 1 && i < 3; i++) t[k++] = n1[i] & ~0x20;
+    if (n2) t[k++] = n2[0] & ~0x20;
+    while (k < len) t[k++] = 'X';
+    t[len] = 0;
+    for (int tries = 0; tries < 40; tries++) {
+        if (find_asset(t) < 0) break;
+        t[len - 1] = 'A' + rnd_int(26);
+        if (tries > 10) t[len - 2] = 'A' + rnd_int(26);
+    }
+    strcpy(out, t);
+}
+
+/* sector personality: base margin, growth, vol, beta, cyclicality, payout */
+static const float SEC_P[NUM_STOCK_SECTORS][6] = {
+    { 0.20f, 0.14f, 0.38f, 1.25f,  0.5f, 0.10f },
+    { 0.15f, 0.09f, 0.34f, 0.85f, -0.4f, 0.25f },
+    { 0.22f, 0.05f, 0.26f, 1.15f,  0.7f, 0.40f },
+    { 0.12f, 0.03f, 0.33f, 1.05f,  0.8f, 0.50f },
+    { 0.09f, 0.05f, 0.24f, 0.90f,  0.3f, 0.40f },
+    { 0.11f, 0.05f, 0.27f, 1.10f,  0.8f, 0.35f },
+    { 0.13f, 0.02f, 0.17f, 0.50f, -0.8f, 0.70f },
+    { 0.28f, 0.03f, 0.23f, 0.85f,  0.4f, 0.85f },
+    { 0.10f, 0.03f, 0.31f, 1.15f,  0.9f, 0.35f },
+    { 0.14f, 0.02f, 0.20f, 0.70f, -0.5f, 0.60f },
+};
+
+static void init_history(Asset *a) {
+    /* back-fill 60 days of plausible history ending at today's price */
+    int n = 60;
+    float p = a->price;
+    float sd = a->vol / sqrtf((float)DAYS_PER_YEAR);
+    float closes[60];
+    for (int i = n - 1; i >= 0; i--) {
+        closes[i] = p;
+        p = p / expf(sd * rnd_gauss() * 0.9f);
+    }
+    for (int i = 0; i < n; i++) {
+        float c = closes[i];
+        float o = i ? closes[i - 1] : c * (1 + sd * 0.3f * rnd_gauss());
+        float h = fmaxf(o, c) * (1 + fabsf(rnd_gauss()) * sd * 0.4f);
+        float l = fminf(o, c) * (1 - fabsf(rnd_gauss()) * sd * 0.4f);
+        if (a->stable) { o = c = h = l = 1.0f; }
+        a->h_open[i] = o; a->h_hi[i] = h; a->h_lo[i] = l; a->h_close[i] = c;
+    }
+}
+
+static void make_stock(Asset *a, int sector) {
+    memset(a, 0, sizeof *a);
+    const char *p = PRE[rnd_int(NPRE)];
+    const char *s = SUF[sector][rnd_int(5)];
+    snprintf(a->name, sizeof a->name, "%s %s", p, s);
+    make_ticker(a->tk, p, s, 4);
+    a->sector = sector;
+    const float *sp = SEC_P[sector];
+    a->base_margin = sp[0] * rnd_range(0.6f, 1.4f);
+    a->margin = a->base_margin;
+    a->base_growth = sp[1] + rnd_range(-0.04f, 0.10f);
+    if (rnd_f() < 0.15f) a->base_growth += rnd_range(0.10f, 0.30f);  /* a few high-growers */
+    a->growth = a->base_growth;
+    a->vol = sp[2] * rnd_range(0.75f, 1.35f) + (a->growth > 0.2f ? 0.12f : 0);
+    a->beta = sp[3] * rnd_range(0.75f, 1.25f);
+    a->cyc = clampf(sp[4] + rnd_range(-0.3f, 0.3f), -1, 1);
+    a->payout = a->growth > 0.18f ? 0 : clampf(sp[5] * rnd_range(0.5f, 1.4f), 0, 0.95f);
+    a->revenue = expf(rnd_range(logf(300), logf(60000)));
+    a->debt = a->revenue * a->base_margin * rnd_range(0.0f, 4.0f);   /* 0-4x operating profit */
+    a->shares = expf(rnd_range(logf(40), logf(1500)));
+    a->earn_off = rnd_int(EARN_PERIOD);
+    a->div_day = -1;
+    a->last_news = -1;
+    recompute_fair(a);
+    a->price = a->mid = tick_round(a, a->fair * expf(rnd_gauss() * 0.15f));
+    a->last_eps = a->revenue * a->margin / 4 / a->shares;
+    a->est_eps = a->last_eps * (1 + a->growth / 4);
+    a->adv = a->shares * 1e6f * rnd_range(0.003f, 0.012f);
+    a->spread = clampf(0.0006f + 30.0f / (a->price * 1000.0f) + a->vol * 0.002f, 0.0004f, 0.01f);
+}
+
+static const int COIN_CATS[] = { SEC_C_L1, SEC_C_L1, SEC_C_DEFI, SEC_C_MEME, SEC_C_PAY, SEC_C_GAME, SEC_C_MEME, SEC_C_DEFI };
+
+static void make_coin(Asset *a, int cat) {
+    memset(a, 0, sizeof *a);
+    a->crypto = 1;
+    a->sector = cat;
+    a->div_day = -1;
+    a->last_news = -1;
+    if (cat == SEC_C_STABLE) {
+        strcpy(a->name, "PicoDollar");
+        strcpy(a->tk, "PUSD");
+        a->stable = 1;
+        a->price = a->mid = a->fair = 1.0f;
+        a->vol = 0.002f; a->beta = 0;
+        a->supply = 5000; a->adoption = 5000;
+        a->adv = 4e8f; a->spread = 0.0002f;
+        init_history(a);
+        return;
+    }
+    const char *p = COIN_PRE[rnd_int(NCPRE)];
+    const char *s = COIN_SUF[rnd_int(8)];
+    if (cat == SEC_C_MEME && rnd_f() < 0.6f) s = "Inu";
+    snprintf(a->name, sizeof a->name, "%s%s", p, s);
+    make_ticker(a->tk, p, s, 3 + (rnd_f() < 0.3f));
+    float scale;
+    switch (cat) {
+        case SEC_C_L1:   a->vol = rnd_range(0.55f, 0.85f); a->beta = rnd_range(0.9f, 1.2f); scale = rnd_range(20000, 600000); a->growth = rnd_range(0.15f, 0.4f); break;
+        case SEC_C_DEFI: a->vol = rnd_range(0.8f, 1.1f);   a->beta = rnd_range(1.1f, 1.5f); scale = rnd_range(1000, 20000);   a->growth = rnd_range(0.2f, 0.6f); break;
+        case SEC_C_MEME: a->vol = rnd_range(1.2f, 1.9f);   a->beta = rnd_range(1.3f, 2.0f); scale = rnd_range(100, 8000);     a->growth = rnd_range(-0.2f, 0.4f); break;
+        case SEC_C_PAY:  a->vol = rnd_range(0.6f, 0.9f);   a->beta = rnd_range(0.8f, 1.1f); scale = rnd_range(3000, 40000);   a->growth = rnd_range(0.1f, 0.3f); break;
+        default:         a->vol = rnd_range(0.9f, 1.3f);   a->beta = rnd_range(1.1f, 1.6f); scale = rnd_range(500, 10000);    a->growth = rnd_range(0.1f, 0.5f); break;
+    }
+    a->base_growth = a->growth;
+    a->adoption = scale;
+    /* pick a supply so prices span tiny meme coins to big L1s */
+    float target_price = cat == SEC_C_MEME ? expf(rnd_range(logf(0.00005f), logf(0.05f)))
+                       : expf(rnd_range(logf(0.2f), logf(40000)));
+    a->supply = a->adoption / target_price;
+    a->inflation = cat == SEC_C_MEME ? rnd_range(0.0f, 0.15f) : rnd_range(0.0f, 0.06f);
+    recompute_fair(a);
+    a->price = a->mid = tick_round(a, a->fair * expf(rnd_gauss() * 0.25f));
+    a->adv = a->supply * 1e6f * rnd_range(0.004f, 0.02f);
+    a->spread = cat == SEC_C_MEME ? 0.004f : 0.0015f;
+}
+
+void broker_init(Account *b, int idx) {
+    memset(b, 0, sizeof *b);
+    snprintf(b->name, sizeof b->name, "%s%s %s",
+             FIRM_A[rnd_int(16)], FIRM_B[rnd_int(16)], FIRM_C[rnd_int(8)]);
+    b->strat = idx < NUM_STRATS ? idx : rnd_int(NUM_STRATS);
+    b->active = 1;
+    b->uni = UNI_STOCKS;
+    if (b->strat == ST_HYPE) b->uni = UNI_CRYPTO;
+    else if ((b->strat == ST_MOMENTUM || b->strat == ST_MEANREV || b->strat == ST_NEWS || b->strat == ST_WHALE) && rnd_f() < 0.35f)
+        b->uni = rnd_f() < 0.5f ? UNI_CRYPTO : UNI_ALL;
+    b->can_short = (b->strat == ST_VALUE || b->strat == ST_MOMENTUM || b->strat == ST_MEANREV || b->strat == ST_NEWS) && rnd_f() < 0.6f;
+    b->risk = rnd_range(0.04f, 0.12f);
+    if (b->strat == ST_WHALE) b->risk = rnd_range(0.25f, 0.45f);
+    if (b->strat == ST_INDEX) b->risk = 0.2f;
+    b->act_p = rnd_range(0.15f, 0.45f);
+    b->bias_seed = rnd_f() * 1000.0f;
+    b->cash = b->start = expf(rnd_range(logf(2e6f), logf(80e6f)));
+    if (b->strat == ST_WHALE) b->cash = b->start = rnd_range(150e6f, 400e6f);
+    b->eq_prev = b->cash;
+    b->whale_target = -1;
+}
+
+void world_new(const NewGameOpts *o) {
+    memset(&G, 0, sizeof G);
+    G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
+    G.seed = o->seed;
+    G.rng = 0x9E3779B97F4A7C15ULL ^ ((uint64_t)o->seed * 0xD1B54A32D192ED03ULL);
+    if (!G.rng) G.rng = 1;
+    for (int i = 0; i < 8; i++) rnd_u32();
+    G.next_oid = 1000;
+
+    /* macro */
+    G.m.phase = PH_EXPANSION;
+    G.m.phase_left = 120 + rnd_int(200);
+    G.m.gdp = 0.025f; G.m.infl = 0.025f; G.m.rate = 0.035f; G.m.unemp = 0.045f;
+    G.m.sentiment = 0.1f; G.m.c_sent = 0.0f; G.m.c_bull = rnd_f() < 0.5f; G.m.c_left = 60 + rnd_int(120);
+
+    int ns = o->nstocks, nc = o->ncoins;
+    if (ns > 34) ns = 34;
+    if (ns + nc > MAX_ASSETS) nc = MAX_ASSETS - ns;
+    G.nstocks = ns;
+    for (int i = 0; i < ns; i++) {
+        G.nassets = i;              /* so find_asset sees earlier tickers */
+        make_stock(&G.a[i], i % NUM_STOCK_SECTORS);
+        init_history(&G.a[i]);
+    }
+    G.nassets = ns;
+    for (int i = 0; i < nc; i++) {
+        int cat = i == 0 ? SEC_C_STABLE : COIN_CATS[(i - 1) % 8];
+        make_coin(&G.a[ns + i], cat);
+        G.nassets = ns + i;
+        init_history(&G.a[ns + i]);
+        G.nassets = ns + i + 1;
+    }
+    G.nassets = ns + nc;
+    G.hist_n = 60; G.hist_pos = 60 % HIST;
+    for (int i = 0; i < G.nassets; i++) {
+        Asset *a = &G.a[i];
+        a->prev_close = a->open = a->hi = a->lo = a->price;
+    }
+
+    /* player */
+    Account *p = &G.acc[0];
+    strcpy(p->name, "You");
+    p->active = 1;
+    p->cash = p->start = p->eq_prev = o->cash;
+    G.start_cash = o->cash;
+    G.peak_eq = o->cash;
+
+    int nb = o->nbrokers > MAX_BROKERS ? MAX_BROKERS : o->nbrokers;
+    G.nbrokers = nb;
+    for (int i = 1; i <= nb; i++) broker_init(&G.acc[i], i - 1);
+
+    G.idx_base = (float)index_value(0);
+    G.cidx_base = (float)index_value(1);
+    /* back-fill the indices from the generated price history */
+    for (int k = 0; k < G.hist_n; k++) {
+        double sv = 0, cv = 0;
+        for (int i = 0; i < G.nassets; i++) {
+            const Asset *a = &G.a[i];
+            if (a->stable) continue;
+            if (a->crypto) cv += (double)a->h_close[k] * a->supply; else sv += (double)a->h_close[k] * a->shares;
+        }
+        G.idx_hist[k] = G.idx_base > 0 ? (float)(1000.0 * sv / G.idx_base) : 0;
+        G.cidx_hist[k] = G.cidx_base > 0 ? (float)(1000.0 * cv / G.cidx_base) : 0;
+        G.eq_hist[k] = o->cash;
+    }
+    /* first few tickers on the watch list */
+    for (int i = 0; i < 4 && i < G.nassets; i++) G.watch[G.nwatch++] = i;
+
+    add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
+}
+
+/* ---------- formatting helpers ---------- */
+static void commas(char *out, double v, int decimals) {
+    char tmp[32];
+    snprintf(tmp, sizeof tmp, "%.*f", decimals, v < 0 ? -v : v);
+    char *dot = strchr(tmp, '.');
+    int intlen = dot ? (int)(dot - tmp) : (int)strlen(tmp);
+    int k = 0;
+    if (v < 0) out[k++] = '-';
+    for (int i = 0; i < intlen; i++) {
+        out[k++] = tmp[i];
+        int rem = intlen - i - 1;
+        if (rem > 0 && rem % 3 == 0) out[k++] = ',';
+    }
+    if (dot) { strcpy(out + k, dot); } else out[k] = 0;
+}
+
+void fmt_money(char *buf, double v) {
+    double av = v < 0 ? -v : v;
+    const char *sg = v < 0 ? "-" : "";
+    if (av >= 1e9) sprintf(buf, "%s$%.2fB", sg, av / 1e9);
+    else if (av >= 1e7) sprintf(buf, "%s$%.2fM", sg, av / 1e6);
+    else { char t[24]; commas(t, av, av >= 1e5 ? 0 : 2); sprintf(buf, "%s$%s", sg, t); }
+}
+
+void fmt_price(char *buf, float p) {
+    if (p >= 10000) sprintf(buf, "%.0f", p);
+    else if (p >= 100) sprintf(buf, "%.2f", p);
+    else if (p >= 1) sprintf(buf, "%.3f", p);
+    else if (p >= 0.01f) sprintf(buf, "%.4f", p);
+    else if (p >= 0.0001f) sprintf(buf, "%.6f", p);
+    else sprintf(buf, "%.2e", p);
+}
+
+void fmt_qty(char *buf, const Asset *a, float q) {
+    float aq = fabsf(q);
+    if (!a->crypto || aq >= 1000) {
+        if (aq >= 1e7f) sprintf(buf, "%.1fM", q / 1e6f);
+        else sprintf(buf, "%.0f", q);
+    } else if (aq >= 10) sprintf(buf, "%.2f", q);
+    else sprintf(buf, "%.4f", q);
+}
+
+static const char *MONTHS[12] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
+static const char *WD[5] = { "Mon","Tue","Wed","Thu","Fri" };
+void fmt_date(char *buf, int day, int hour) {
+    int y = day / DAYS_PER_YEAR + 1, t = day % DAYS_PER_YEAR;
+    int mo = t / 21, dm = (t % 21) * 30 / 21 + 1;
+    if (hour >= 0) sprintf(buf, "%s %s %2d Y%d %02d:00", WD[day % 5], MONTHS[mo], dm, y, 10 + hour);
+    else sprintf(buf, "%s %2d Y%d", MONTHS[mo], dm, y);
+}

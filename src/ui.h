@@ -1,0 +1,93 @@
+#pragma once
+#include "game.h"
+#include "gfx.h"
+#include "platform.h"
+
+enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_NEWS, SCR_LOG, SCR_ORDERS,
+       SCR_BROKERS, SCR_MACRO, SCR_SAVES, SCR_HELP, NUM_SCR,
+       SCR_MENU = 100, SCR_NEWGAME };
+
+enum { F_ALL, F_STOCKS, F_CRYPTO, F_WATCH, NUM_F };
+enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, NUM_SORT };
+
+typedef struct {
+    int screen;
+    int running, speed;
+    uint32_t next_tick;
+    int dirty;
+
+    /* market list */
+    int filter, sort, msel, mscroll;
+    /* asset */
+    int cur, range, candles;
+    /* list screens */
+    int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel;
+    /* menus */
+    int menu_sel, ng_sel;
+    NewGameOpts ng;
+    int ng_cash_i;
+    char ng_seed[12];
+    int have_game;
+
+    /* message line */
+    char msg[64];
+    int msg_col;
+    uint32_t msg_until;
+
+    /* command line */
+    int cmd_on;
+    char cmd[64];
+    int cmd_len;
+
+    /* order ticket */
+    int t_on, t_field;
+    Order t;
+    int t_edit;        /* typing a number */
+    char t_buf[16];
+    int t_slices;
+    float t_trail_pct;
+    uint32_t t_amend;  /* order id being amended */
+
+    int last_day_autosave;
+} UI;
+
+extern UI U;
+
+/* ui.c */
+void ui_msg(int col, const char *fmt, ...);
+int  ui_save(int slot);
+void ui_goto_asset(int ai);
+void draw_header(void);
+void draw_chart(int x, int y, int w, int h, int ai, int days, int candles);
+void draw_series(int x, int y, int w, int h, const float *ring, const double *dring, int n, int color);
+void hl_row(int row, int bg);
+int  pct_color(float v);
+void fmt_pct(char *b, float v);
+int  visible_assets(int *out);
+
+/* ui_screens.c */
+void scr_market(void);   int key_market(int k);
+void scr_asset(void);    int key_asset(int k);
+void scr_port(void);     int key_port(int k);
+void scr_news(void);     int key_news(int k);
+void scr_log(void);      int key_log(int k);
+void scr_orders(void);   int key_orders(int k);
+void scr_brokers(void);  int key_brokers(int k);
+void scr_macro(void);    int key_macro(int k);
+void scr_saves(void);    int key_saves(int k);
+void scr_help(void);     int key_help(int k);
+void scr_menu(void);     int key_menu(int k);
+void scr_newgame(void);  int key_newgame(int k);
+
+/* ui_trade.c */
+void ticket_open(int ai, int side);
+void ticket_amend(Order *o);
+void ticket_draw(void);
+int  ticket_key(int k);
+void cmd_draw(void);
+int  cmd_key(int k);
+void run_command(const char *line);
+
+/* main entry points for platforms */
+void ui_init(void);
+void ui_frame(void);

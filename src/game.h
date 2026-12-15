@@ -1,0 +1,271 @@
+/* PicoMarket - a stock & crypto market simulation for the ClockworkPi PicoCalc.
+ * Core data model. Everything in `Game` is plain data (no pointers) so a
+ * save is just a copy of the struct. */
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+
+#define GAME_MAGIC   0x504D4B54u   /* 'PMKT' */
+#define GAME_VERSION 3
+
+#define MAX_ASSETS   44
+#define MAX_BROKERS  32
+#define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
+#define MAX_ORDERS   192
+#define HIST         200                 /* daily bars kept per asset */
+#define MAX_NEWS     48
+#define MAX_MYLOG    120
+#define MAX_TAPE     60
+#define MAX_ALERTS   12
+#define MAX_WATCH    12
+
+#define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
+#define DAYS_PER_YEAR 252
+#define EARN_PERIOD   63
+
+#define OWNER_PLAYER 0
+#define OWNER_MM     255
+#define OWNER_RETAIL 254
+
+enum { SEC_TECH, SEC_HEALTH, SEC_FIN, SEC_ENERGY, SEC_CONSUMER, SEC_INDUST,
+       SEC_UTIL, SEC_REALTY, SEC_MATERIAL, SEC_TELECOM, NUM_STOCK_SECTORS,
+       SEC_C_L1 = NUM_STOCK_SECTORS, SEC_C_DEFI, SEC_C_MEME, SEC_C_PAY,
+       SEC_C_GAME, SEC_C_STABLE, NUM_SECTORS };
+
+enum { SIDE_BUY, SIDE_SELL, SIDE_SHORT, SIDE_COVER };
+enum { OT_MARKET, OT_LIMIT, OT_STOP, OT_TRAIL, OT_TWAP, NUM_OT };
+
+enum { PH_EXPANSION, PH_PEAK, PH_CONTRACTION, PH_TROUGH, PH_RECOVERY, NUM_PHASES };
+
+enum { ST_VALUE, ST_MOMENTUM, ST_MEANREV, ST_NEWS, ST_INCOME, ST_MACRO,
+       ST_HYPE, ST_WHALE, ST_INDEX, NUM_STRATS };
+
+enum { UNI_STOCKS, UNI_CRYPTO, UNI_ALL };
+
+typedef struct {
+    char  tk[6];
+    char  name[22];
+    uint8_t sector, crypto, stable, halted;   /* halted = ticks remaining */
+
+    float price;        /* last trade */
+    float mid;          /* market maker mid */
+    float fair;         /* true fundamental value (hidden unless revealed) */
+    float prev_close, open, hi, lo;
+    float vol;          /* target annual volatility */
+    float beta;         /* to stock market (stocks) or crypto market (coins) */
+    float cyc;          /* cyclicality -1 (defensive) .. +1 (cyclical) */
+
+    /* stock fundamentals ($ millions / millions of shares) */
+    float revenue, margin, growth, shares, debt, payout;
+    float base_margin, base_growth;
+    float est_eps;      /* consensus estimate for next quarter */
+    float last_eps;     /* last reported quarterly EPS */
+    float div_amt;      /* declared dividend per share */
+    int16_t div_day;    /* ex/pay day of declared dividend, -1 = none */
+    int16_t earn_off;   /* reports when (day + earn_off) % EARN_PERIOD == 0 */
+
+    /* crypto fundamentals */
+    float adoption;     /* network value proxy ($M) */
+    float supply;       /* coins in circulation (M) */
+    float inflation;    /* annual supply growth */
+
+    /* market microstructure */
+    float spread;       /* fractional quoted spread */
+    float adv;          /* average daily volume (units) */
+    double mm_inv;      /* market maker inventory (units) */
+    double retail_pos;  /* net units held by the unseen retail crowd */
+    float mm_recent;    /* recent inventory change, drives quote skew */
+    float vol_today;    /* units traded today */
+    double short_int;   /* units sold short by all accounts */
+    float last_ret;     /* last hourly log return, for display */
+    float tmp_imp;      /* temporary price impact still to decay (log) */
+    float flow;         /* net signed units traded this hour */
+    int16_t last_news;  /* day of last company news, -1 none */
+    float news_sig;     /* signed size of last company news */
+
+    float h_open[HIST], h_hi[HIST], h_lo[HIST], h_close[HIST];
+} Asset;
+
+typedef struct {
+    char   name[22];
+    uint8_t strat, uni, can_short, active;
+    float  risk;        /* max single-position fraction of equity */
+    float  act_p;       /* chance to act each hour */
+    float  bias_seed;   /* per-broker noise for fair value estimates */
+    double cash;
+    double start;
+    double realized;
+    double fees;
+    uint32_t trades;
+    double pos[MAX_ASSETS];
+    float  avg[MAX_ASSETS];
+    double eq_prev;     /* equity at previous close */
+    int16_t whale_target, whale_days;
+} Account;
+
+typedef struct {
+    uint32_t id;
+    uint8_t  active, owner, asset, side;
+    uint8_t  type, gtc, twap_left, twap_n;
+    float    qty;       /* remaining */
+    float    price;     /* limit price (0 = none) */
+    float    stop;      /* stop trigger */
+    float    trail;     /* trailing fraction (0.05 = 5%) */
+    float    ref;       /* trailing reference high/low */
+    float    sl, tp;    /* bracket legs placed on fill */
+    uint32_t oco;       /* id of the linked bracket leg, 0 = none */
+    int16_t  day;       /* day placed */
+} Order;
+
+typedef struct {
+    int16_t day; uint8_t hour; uint8_t asset;  /* 255 = no asset */
+    int8_t  tone;                              /* -1 bad, 0 neutral, +1 good */
+    char    text[60];
+} News;
+
+typedef struct {
+    int16_t day; uint8_t hour, asset, side, kind;   /* kind: 0 trade,1 div,2 fee,3 margin */
+    float   qty, price;
+    double  cash_after;
+    float   pos_after;
+    float   pnl;        /* realized on this fill */
+} LogEntry;
+
+typedef struct {
+    int16_t day; uint8_t hour, asset, owner, side;
+    float qty, price;
+} Tape;
+
+typedef struct {
+    uint8_t active, asset, above;
+    float   price;
+} Alert;
+
+typedef struct {
+    uint8_t phase;
+    int16_t phase_left;   /* trading days left in phase */
+    float gdp;            /* annual real growth */
+    float infl;           /* annual inflation */
+    float rate;           /* policy rate */
+    float unemp;
+    float sentiment;      /* stock market mood -1..1 */
+    float c_sent;         /* crypto cycle -1..1 */
+    uint8_t c_bull;       /* crypto regime */
+    int16_t c_left;
+} Macro;
+
+typedef struct {
+    uint32_t magic, version, size;
+    uint32_t seed;
+    uint64_t rng;
+    int32_t  day;
+    uint8_t  hour;
+    uint8_t  nassets, nstocks, nbrokers;
+
+    /* cheats & options */
+    uint8_t  nomargin, freetrade, reveal, cheated;
+    uint8_t  pad0[4];
+    double   hdr_eq;          /* equity at save time, for the slot list */
+
+    Macro    m;
+    Asset    a[MAX_ASSETS];
+    Account  acc[MAX_ACCTS];
+    Order    ord[MAX_ORDERS];
+    uint32_t next_oid;
+
+    News     news[MAX_NEWS];   int16_t news_n, news_head;
+    LogEntry mylog[MAX_MYLOG]; int16_t mylog_n, mylog_head;
+    Tape     tape[MAX_TAPE];   int16_t tape_n, tape_head;
+    Alert    alerts[MAX_ALERTS];
+    uint8_t  watch[MAX_WATCH]; uint8_t nwatch;
+
+    /* history common index (ring by hist_pos) */
+    int16_t  hist_n, hist_pos;
+    float    idx_hist[HIST], cidx_hist[HIST];
+    double   eq_hist[HIST];
+    float    idx_base, cidx_base;
+
+    double   start_cash;
+    double   peak_eq;
+    uint32_t checksum;
+} Game;
+
+/* events the simulation raises for the UI */
+#define EV_PAUSE   1   /* stop fired, alert, margin call */
+typedef struct {
+    int flags;
+    char msg[64];
+} SimEvents;
+
+extern Game G;
+extern SimEvents EV;
+
+/* ---- rng.c ---- */
+uint32_t rnd_u32(void);
+float    rnd_f(void);                 /* [0,1) */
+float    rnd_range(float a, float b);
+int      rnd_int(int n);              /* [0,n) */
+float    rnd_gauss(void);
+uint32_t hash32(uint32_t x);
+
+/* ---- world.c ---- */
+typedef struct { uint32_t seed; double cash; int nstocks, ncoins, nbrokers; } NewGameOpts;
+void world_new(const NewGameOpts *o);
+const char *sector_name(int s);
+const char *strat_name(int s);
+const char *phase_name(int p);
+int  find_asset(const char *tk);
+
+/* ---- market.c ---- */
+float  ask_of(const Asset *a);
+float  bid_of(const Asset *a);
+float  tick_round(const Asset *a, float p);
+float  lvl_size(const Asset *a);
+float  lvl_step(const Asset *a);
+double equity_of(int who);
+double long_value(int who);
+double short_value(int who);
+double free_cash(int who);           /* cash not locked as short collateral */
+float  fee_rate(const Asset *a);
+float  lot_round(const Asset *a, float q);
+/* market order / marketable limit: returns filled qty, writes avg price */
+float  execute(int who, int ai, int side, float qty, float limit, float *avg_out);
+float  estimate_fill(int ai, int side, float qty, float *avg_out);
+uint32_t place_order(const Order *o, char *err, int errlen);
+int    cancel_order(uint32_t id);
+int    cancel_matching(int owner, int asset); /* asset -1 = all */
+Order *find_order(uint32_t id);
+float  max_affordable(int who, int ai, int side);
+float  position_limit(int who, int ai, int side);
+void   process_orders(void);
+void   margin_check(int who);
+void   log_player(int ai, int side, int kind, float qty, float price, float pnl);
+void   add_tape(int who, int ai, int side, float qty, float price);
+
+/* ---- sim.c ---- */
+void sim_tick(void);                 /* advance one hour */
+void recompute_fair(Asset *a);
+void add_news(int asset, int tone, const char *fmt, ...);
+double index_value(int crypto);
+void admin_news(int asset, int sector, int scope, float pct, const char *headline);
+void force_earnings(int ai);
+void force_pump(int ai, float pct);
+
+/* ---- brokers.c ---- */
+void brokers_tick(void);
+void brokers_daily(void);
+void broker_init(Account *b, int idx);
+
+/* ---- save.c ---- */
+uint32_t game_checksum(void);
+int  save_game(int slot);
+int  load_game(int slot);
+int  slot_info(int slot, int32_t *day, double *eq, uint32_t *seed);
+
+/* ---- util ---- */
+void fmt_money(char *buf, double v);          /* $1,234.56 / $12.3M */
+void fmt_price(char *buf, float p);
+void fmt_qty(char *buf, const Asset *a, float q);
+void fmt_date(char *buf, int day, int hour);
+float clampf(float x, float lo, float hi);
