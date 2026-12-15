@@ -1111,6 +1111,33 @@ static int selftest(void) {
         CHECK(save_game(7) && load_game(7) > 0 && G.cpi == cpi, "the price level survives a save");
         delete_save(7);
     }
+    {   /* selling everything leaves nothing behind, even below a whole lot */
+        new_world(78, 16);
+        G.acc[0].cash = 1e6;
+        int si = 2; Asset *a = &G.a[si];
+        int ci = -1; for (int i = 0; i < G.nassets; i++) if (G.a[i].crypto && !G.a[i].stable && (ci < 0 || G.a[i].price < G.a[ci].price)) ci = i;
+        char err[64];
+        Order o = {0}; o.owner = 0; o.type = OT_MARKET; o.side = SIDE_SELL;
+        G.acc[0].pos[si] = 10.0004; G.acc[0].avg[si] = a->price;
+        o.asset = si; o.qty = 10; place_order(&o, err, 64);
+        CHECK(G.acc[0].pos[si] == 0, "selling 10 of 10.0004 shares closes the position (%.6g left)", G.acc[0].pos[si]);
+        G.acc[0].pos[si] = 0.0001; G.acc[0].avg[si] = a->price;
+        o.qty = 0.0001f;
+        CHECK(place_order(&o, err, 64) && G.acc[0].pos[si] == 0, "a 0.0001-share sliver can be sold: %s", err);
+        G.acc[0].pos[si] = 10.0004; G.acc[0].avg[si] = a->price;
+        o.qty = 5; place_order(&o, err, 64);
+        CHECK(fabs(G.acc[0].pos[si] - 5.0004) < 1e-4, "selling part still sells only that part (%.4f left)", G.acc[0].pos[si]);
+        Order l = o; l.type = OT_LIMIT; l.price = bid_of(a) * 0.99f; l.qty = 5; l.gtc = 1;
+        place_order(&l, err, 64); process_orders();
+        CHECK(G.acc[0].pos[si] == 0, "a limit order for all of it closes it too (%.6g left)", G.acc[0].pos[si]);
+        double big = G.a[ci].price * 100 < 2e5 ? 100.5 : 0.50005;
+        G.acc[0].pos[ci] = big; G.acc[0].avg[ci] = G.a[ci].price;
+        o.asset = ci; o.qty = (float)G.acc[0].pos[ci]; place_order(&o, err, 64);
+        CHECK(G.acc[0].pos[ci] == 0, "selling all of %.5g %s leaves nothing (%.6g left)", big, G.a[ci].tk, G.acc[0].pos[ci]);
+        G.acc[0].pos[si] = -7.0003; G.acc[0].avg[si] = a->price;
+        o.asset = si; o.side = SIDE_COVER; o.qty = 7; place_order(&o, err, 64);
+        CHECK(G.acc[0].pos[si] == 0, "covering 7 of a 7.0003 short closes it (%.6g left)", G.acc[0].pos[si]);
+    }
     settings_defaults(); settings_save(); settings_apply();
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);

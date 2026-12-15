@@ -87,7 +87,7 @@ static void commit_edit(void) {
     float v = (float)atof(U.t_buf);
     const Asset *a = &G.a[U.t.asset];
     switch (U.t_field) {
-        case TF_QTY: U.t.qty = lot_round(a, v); t_preset = -1; break;
+        case TF_QTY: (void)a; U.t.qty = qty_round(0, U.t.asset, U.t.side, v); t_preset = -1; break;
         case TF_PRICE:
             if (U.t.type == OT_TRAIL) U.t_trail_pct = clampf(v, 0.1f, 50);
             else if (U.t.type == OT_TWAP) U.t_slices = (int)clampf(v, 2, 35);
@@ -153,7 +153,7 @@ int ticket_key(int k) {
         }
         case TF_QTY: {
             t_preset = t_preset < 0 ? (d > 0 ? 0 : 4) : (t_preset + d + 5) % 5;
-            U.t.qty = t_preset == 4 ? lot_round(a, max_qty()) : nice_qty(a, max_qty() * PRESETS[t_preset]);
+            U.t.qty = t_preset == 4 ? max_qty() : nice_qty(a, max_qty() * PRESETS[t_preset]);
             break;
         }
         case TF_PRICE:
@@ -365,7 +365,7 @@ static void trade_cmd(int side) {
         else if (side == SIDE_COVER) qv = p < 0 ? -p : 0;
         else qv = max_affordable(0, ai, side);
     } else if (dollars) qv = px_ref > 0 ? qv / px_ref : 0;
-    o.qty = lot_round(a, qv);
+    o.qty = qty_round(0, ai, side, qv);
     char res[64];
     uint32_t id = place_order(&o, res, sizeof res);
     ui_msg(id ? C_UP : C_DN, "%s", res);

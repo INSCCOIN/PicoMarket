@@ -116,7 +116,8 @@ static float settle_acct(int who, int ai, float dq, float price) {
         c->realized += pnl;
         if (fabs(dq) > fabs(old) + 1e-9f) c->avg[ai] = price;
     }
-    if (fabs(nw) < 1e-7f) nw = 0;
+    /* closing out: float order sizes can't hold a double position exactly */
+    if (fabs(nw) < 1e-7f || (who == OWNER_PLAYER && fabs(nw) < fabs(old) * 1e-6)) nw = 0;
     if (who == OWNER_PLAYER && pnl) tax_gain(ai, ai, pnl);
     if (who == OWNER_PLAYER) review_fill(ai, a->tk, old, nw, pnl, fmax(fabs(old), fabs(nw)) * (old ? c->avg[ai] : price));
     if (nw == 0) c->avg[ai] = 0;
@@ -185,6 +186,18 @@ float position_limit(int who, int ai, int side) {
     }
 }
 
+/* An order size in whole lots, except when the player sells or covers everything:
+   then it is the exact holding, so no sliver smaller than a lot is ever left behind
+   (a 150.5-coin holding sold as 150, or 10.0004 shares sold as 10, closes out). */
+float qty_round(int who, int ai, int side, float q) {
+    const Asset *a = &G.a[ai];
+    if (q > 0 && (side == SIDE_SELL || side == SIDE_COVER) && who == OWNER_PLAYER) {
+        float held = position_limit(who, ai, side);
+        if (held > 0 && q >= lot_round(a, held) * (1 - 1e-6f)) return held;
+    }
+    return lot_round(a, q);
+}
+
 /* units affordable at a given price for cash-consuming sides */
 static float afford_at(int who, int ai, int side, float price) {
     if (!is_acct(who)) return 1e30f;
@@ -213,7 +226,7 @@ float max_affordable(int who, int ai, int side) {
         }
         if (q < lim) lim = q;
     }
-    return lot_round(a, lim);
+    return qty_round(who, ai, side, lim);
 }
 
 /* ---------- matching ---------- */
@@ -254,7 +267,7 @@ float execute(int who, int ai, int side, float qty, float limit, float *avg_out)
     if (a->halted) return 0;
     float lim = position_limit(who, ai, side);
     if (qty > lim) qty = lim;
-    qty = lot_round(a, qty);
+    qty = qty_round(who, ai, side, qty);
     if (qty <= 0) return 0;
 
     float a0 = buy ? ask_of(a) : bid_of(a);
@@ -278,7 +291,7 @@ float execute(int who, int ai, int side, float qty, float limit, float *avg_out)
                 float af = afford_at(r->owner, ai, r->side, r->price);
                 if (af < cl) cl = af;
             }
-            if (x > cl) x = lot_round(a, cl);
+            if (x > cl) x = qty_round(r->owner, ai, r->side, cl);
             float aff = afford_at(who, ai, side, r->price);
             if (x > aff) x = lot_round(a, aff);
             if (x <= 0) {
@@ -315,7 +328,7 @@ float execute(int who, int ai, int side, float qty, float limit, float *avg_out)
             if (x <= 0) break;
             avg = buy ? touch * (1 + st * x / (2 * L)) : touch * (1 - st * x / (2 * L));
         }
-        x = lot_round(a, x);
+        x = qty_round(who, ai, side, x);
         if (x <= 0) { if (!r) break; x = fminf(rem, a->crypto ? 0.0001f : 1); }
         avg = tick_round(a, avg);
         float pnl = 0;
@@ -447,7 +460,7 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
     if (o.asset >= G.nassets) { snprintf(err, errlen, "Unknown asset"); return 0; }
     if (a->delisted) { snprintf(err, errlen, "%s is no longer listed", a->tk); return 0; }
     if (a->halted) { snprintf(err, errlen, "%s is halted: orders rejected", a->tk); return 0; }
-    o.qty = lot_round(a, o.qty);
+    o.qty = qty_round(o.owner, o.asset, o.side, o.qty);
     if (o.qty <= 0) { snprintf(err, errlen, "Quantity must be positive"); return 0; }
     if (o.owner == OWNER_PLAYER) {
         undo_snapshot();
@@ -474,7 +487,7 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
                                                       : (G.acc[o.owner].pos[o.asset] < 0 ? "Already in open cover orders" : "No short in %s to cover"), a->tk);
             return 0;
         }
-        if (o.qty > lim) o.qty = lot_round(a, lim);
+        if (o.qty > lim) o.qty = qty_round(o.owner, o.asset, o.side, lim);
     } else if (lim <= 0) {
         snprintf(err, errlen, o.side == SIDE_SHORT ? "Sell your %s long before shorting" : "Cover your %s short first", a->tk);
         return 0;
@@ -582,7 +595,7 @@ void process_orders(void) {
                 o->qty -= f;
                 if (o->twap_left) o->twap_left--;
                 if (f > 0 && o->owner == OWNER_PLAYER) fill_msg(o->asset, o->side, f, avg);
-                if (o->twap_left == 0 || o->qty <= (a->crypto ? 1e-5f : 0.5f)) {
+                if (o->twap_left == 0 || lot_round(a, o->qty) <= 0) {
                     if (f > 0) place_bracket(o, o->twap_n ? f : f);
                     o->active = 0;
                 }

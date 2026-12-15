@@ -495,6 +495,7 @@ double short_value(int who);
 double free_cash(int who);           /* cash not locked as short collateral */
 float  fee_rate(const Asset *a);
 float  lot_round(const Asset *a, float q);
+float  qty_round(int who, int ai, int side, float q);  /* lot_round, but selling/covering all takes the exact holding */
 /* market order / marketable limit: returns filled qty, writes avg price */
 float  execute(int who, int ai, int side, float qty, float limit, float *avg_out);
 float  estimate_fill(int ai, int side, float qty, float *avg_out);

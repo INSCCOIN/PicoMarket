@@ -170,6 +170,9 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   share and coins down to 0.0001 (`buy NOVA 2.5`, `buy NOVA $100`, or type
   a decimal in the order ticket). Bond funds trade in whole units only.
   The order ticket still suggests whole shares.
+  Selling or covering all of a holding always closes it completely, even
+  a sliver smaller than the smallest trade (left by reinvested dividends,
+  say), so no 0.0001s are left behind. A sliver shows as `<0.001`.
 - **More realistic prices.** Volatility comes in streaks: calm spells and
   turbulent ones. Stocks in the same sector move together. Prices can drift
   away from fair value for long periods, and short-term momentum fades, so
@@ -445,6 +448,8 @@ The self-test checks:
   contagion after a bankruptcy, flash-crash spreads, depth, drop and
   rebound, rate-decision surprises, and the price level after a year of
   inflation (and in the save)
+- selling everything: slivers below a lot are sold, partial sales stay
+  partial, and limit orders, crypto and covers close out completely
 
 ## Layout
 

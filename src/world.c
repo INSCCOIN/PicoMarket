@@ -493,6 +493,10 @@ void fmt_qty(char *buf, const Asset *a, float q) {
     float aq = fabsf(q);
     if (CFG.short_nums && aq >= 10000) { shortnum(buf + (q < 0), aq, 1); if (q < 0) buf[0] = '-'; return; }
     if (aq >= 1e7f || !(aq == aq)) { shortnum(buf + (q < 0), aq, 1); if (q < 0) buf[0] = '-'; return; }
+    if (aq > 0 && aq < (a->crypto ? 0.00005f : 0.0005f)) {   /* a sliver too small to print */
+        sprintf(buf, "%s<%s", q < 0 ? "-" : "", a->crypto ? "0.0001" : "0.001");
+        return;
+    }
     if (!a->crypto && aq < 1000 && fabsf(aq - roundf(aq)) > 0.0005f) {   /* a fractional share */
         sprintf(buf, "%.3f", q);
         char *e = buf + strlen(buf) - 1;
