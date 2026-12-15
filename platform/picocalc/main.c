@@ -11,6 +11,8 @@
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 #include "hardware/clocks.h"
+#include "hardware/watchdog.h"
+#include "hardware/structs/watchdog.h"
 #include "../../src/ui.h"
 
 /* ---------------- LCD ---------------- */
@@ -334,9 +336,17 @@ int main(void) {
     /* same order as the hardware check, which is known to work */
     lcd_init();
     gfx_clear(C_BG);
+    /* boot counter survives a reset but not a power cycle: shows reboot loops */
+    if (watchdog_hw->scratch[1] != 0x504D4B54u) { watchdog_hw->scratch[1] = 0x504D4B54u; watchdog_hw->scratch[0] = 0; }
+    uint32_t boots = ++watchdog_hw->scratch[0];
     gfx_text(1, 1, "PicoMarket starting", C_HI, -1);
+    gfx_textf(1, 2, C_DIM, -1, "boot #%lu  build 6", (unsigned long)boots);
     gfx_flush(1);
-    busy_wait_us_32(200000);
+    for (int i = 1; i <= 5; i++) {               /* proves the CPU keeps running */
+        gfx_textf(30, 2, C_UP, C_BG, "alive %d", i);
+        gfx_flush(0);
+        busy_wait_us_32(150000);
+    }
     stage("keyboard", 3);
     kbd_init();
     stage("save slots", 4);
