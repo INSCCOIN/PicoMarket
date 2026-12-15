@@ -22,9 +22,21 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 - **Worlds generated from a seed.** You choose 0–64 companies across 10
   sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
   same seed and settings always produce the same world.
-- **Bonds and the yield curve.** Three bond funds trade beside the stocks:
-  GOV2 (2-year government), GOV10 (10-year government) and HYLD (corporate
-  high-yield). Each pays interest monthly. When yields rise, prices fall,
+- **Bonds and the yield curve.** Seven bond funds trade beside the stocks
+  (new games; older saves keep their three):
+  - **BILL:** 3-month T-bills. Yields just under the policy rate and
+    barely moves.
+  - **GOV2** and **GOV10:** 2-year and 10-year government bonds.
+  - **GOV30:** 30-year government bonds. A term premium over the 10-year,
+    and the most rate-sensitive fund.
+  - **HYLD:** corporate high-yield. Pays a credit spread and suffers when
+    spreads widen.
+  - **INFL:** inflation-linked. Pays the real yield plus inflation, so it
+    gains when inflation runs hot.
+  - **MUNI:** municipal bonds. Yields less, but its interest is free of the
+    profit tax.
+
+  Each pays interest monthly. When yields rise, prices fall,
   and longer-dated bonds fall more. The 2-year yield follows the central
   bank's policy rate. The 10-year yield follows expected inflation plus a
   term premium. Late in an expansion, the curve can invert (10-year below

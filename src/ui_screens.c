@@ -361,15 +361,20 @@ void scr_asset(void) {
         gfx_text(0, 19, "Passes on dividends monthly", C_DIM, -1);
         gfx_textf(0, 20, C_DIM, -1, "Beta %.2f  Vol %.0f%%", a->beta, a->vol * 100);
     } else if (a->bond) {
-        static const char *KIND[3] = { "Government, 2-year", "Government, 10-year", "Corporate high-yield" };
-        int k = a->sector - SEC_B_GOV2; if (k < 0 || k > 2) k = 0;
+        static const char *KIND[MAX_BONDS] = { "Government, 2-year", "Government, 10-year", "Corporate high-yield",
+                                               "Government, 3-month bills", "Government, 30-year", "Inflation-linked, 10-year",
+                                               "Municipal, tax-free" };
+        static const char *NOTE[MAX_BONDS] = { "Rates up = price down", "Rates up = price down", "Fears up = price down",
+                                               "Barely moves with rates", "Most rate-sensitive", "Inflation adds to value",
+                                               "Interest is tax-free" };
+        int k = a->sector - SEC_B_GOV2; if (k < 0 || k >= MAX_BONDS) k = 0;
         gfx_text(0, 14, KIND[k], C_FG, -1);
         gfx_textf(0, 15, C_FG, -1, "Yield %.2f%%", bond_yield(a) * 100);
         gfx_textf(0, 16, C_FG, -1, "Duration %.1f yrs", bond_duration(a));
         gfx_textf(0, 17, C_FG, -1, "Policy rate %.2f%%", G.m.rate * 100);
         gfx_textf(0, 18, G.m.y10 < G.m.y2 ? C_DN : C_FG, -1, "Curve 10y-2y %+.2f%%", (G.m.y10 - G.m.y2) * 100);
         gfx_text(0, 19, "Pays interest monthly", C_DIM, -1);
-        gfx_textf(0, 20, C_DIM, -1, "Rates up = price down");
+        gfx_textf(0, 20, C_DIM, -1, "%s", NOTE[k]);
     } else if (!a->crypto) {
         double cap = (double)a->price * a->shares * 1e6;
         float ttm = a->last_eps * 4;
@@ -1260,9 +1265,9 @@ static const char *HELP[][18] = {
     "month or only when you save.",
     "The Economy tab (8) lists the next earnings." },
     { "BONDS, INDEX FUNDS & ANALYSIS",
-    "BONDS: GOV2, GOV10 and HYLD pay interest",
+    "BONDS: BILL GOV2 GOV10 GOV30 HYLD INFL MUNI pay",
     "monthly. Rising yields push their prices down,",
-    "the 10-year most. Screen 8, V: yield curve.",
+    "GOV30 most. MUNI is tax-free. Screen 8, V: curve.",
     "INDEX FUNDS: MKT holds every stock; XTEC etc.",
     "hold one sector. They move with their stocks",
     "and pass on dividends monthly. Filter: T.",
@@ -1289,7 +1294,7 @@ static const char *HELP[][18] = {
     "or charge the rate gap daily (carry). Margin is",
     "held against your cash; too little = closed.",
     "RUMOUR: public, priced in part, often false.",
-    "TIP (only you): usually true. Trading on it is",
+    "TIP: private, usually true. Trading on it is",
     "insider dealing: regulators may probe and fine",
     "you twice the profit plus costs.",
     "Portfolio, R: trade review - win rate, average",

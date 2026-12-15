@@ -117,12 +117,21 @@ static void etf_collect(int ai, float per_share) {
 }
 
 /* ---------- bonds ---------- */
-static const float BOND_DUR[3] = { 1.9f, 8.0f, 4.0f };
-float bond_duration(const Asset *a) { return BOND_DUR[(a->sector - SEC_B_GOV2) % 3]; }
+static const float BOND_DUR[MAX_BONDS] = { 1.9f, 8.0f, 4.0f, 0.25f, 17.0f, 7.0f, 6.0f };
+float bond_duration(const Asset *a) {
+    int k = a->sector - SEC_B_GOV2;
+    return BOND_DUR[k >= 0 && k < MAX_BONDS ? k : 0];
+}
+/* inflation the market expects over ten years: today's, pulled toward the 2% target */
+static float infl_expect(void) { return 0.5f * G.m.infl + 0.5f * 0.02f; }
 float bond_yield(const Asset *a) {
     switch (a->sector) {
         case SEC_B_GOV2:  return G.m.y2;
         case SEC_B_GOV10: return G.m.y10;
+        case SEC_B_BILL:  return G.m.rate > 0.0015f ? G.m.rate - 0.001f : 0.0005f;
+        case SEC_B_GOV30: return G.m.y10 + 0.35f * (G.m.y10 - G.m.y2) + 0.002f;   /* term premium */
+        case SEC_B_INFL:  return (G.m.y10 - infl_expect()) + G.m.infl;            /* real yield plus inflation */
+        case SEC_B_MUNI:  return 0.75f * G.m.y10 + 0.05f * G.m.hy;                 /* tax-free, so it yields less */
         default:          return 0.5f * (G.m.y2 + G.m.y10) + G.m.hy;
     }
 }
@@ -346,7 +355,7 @@ static void pay_dividend(int ai) {
         c->cash += amt;
         if (w != OWNER_PLAYER) continue;
         log_player(ai, c->pos[ai] > 0 ? SIDE_BUY : SIDE_SHORT, 1, c->pos[ai], d, 0);
-        if (amt > 0 && CFG.f_tax && CFG.tax_income) { double tx = amt * CFG.tax_rate / 100.0; tax_income(ai, amt); amt -= tx; }
+        if (amt > 0 && CFG.f_tax && CFG.tax_income && a->sector != SEC_B_MUNI) { double tx = amt * CFG.tax_rate / 100.0; tax_income(ai, amt); amt -= tx; }
         char m[20]; fmt_money(m, amt);
         if (amt > 0 && drip_on(a)) reinvest = amt;
         else snprintf(EV.msg, sizeof EV.msg, "Dividend %s: %s %s", a->tk, amt >= 0 ? "received" : "owed", m);
@@ -672,7 +681,15 @@ static void move_yields(float d2, float d10, float dhy) {
     for (int i = bond0(); i < etf0(); i++) {
         Asset *a = &G.a[i];
         if (!a->bond) continue;
-        float dy = a->sector == SEC_B_GOV2 ? d2 : a->sector == SEC_B_GOV10 ? d10 : 0.5f * (d2 + d10) + dhy;
+        float dy;
+        switch (a->sector) {
+            case SEC_B_GOV2:  dy = d2; break;
+            case SEC_B_GOV10: case SEC_B_INFL: dy = d10; break;   /* inflation-linked: real yields move with the 10-year */
+            case SEC_B_BILL:  dy = d2; break;
+            case SEC_B_GOV30: dy = d10 + 0.35f * (d10 - d2); break;
+            case SEC_B_MUNI:  dy = 0.75f * d10 + 0.05f * dhy; break;
+            default:          dy = 0.5f * (d2 + d10) + dhy;
+        }
         a->fair *= expf(-bond_duration(a) * dy);
     }
 }
@@ -690,7 +707,8 @@ static void rates_hourly(float zm) {
         Asset *a = &G.a[i];
         if (!a->bond) continue;
         float carry = bond_yield(a) / TICKS_PER_YEAR;
-        float loss = a->sector == SEC_B_HY ? m->hy * 0.2f / TICKS_PER_YEAR : 0;   /* expected defaults */
+        float loss = a->sector == SEC_B_HY ? m->hy * 0.2f / TICKS_PER_YEAR    /* expected defaults */
+                   : a->sector == SEC_B_MUNI ? m->hy * 0.01f / TICKS_PER_YEAR : 0;
         a->fair *= expf(carry - loss);
     }
 }

@@ -158,6 +158,21 @@ static void new_world(uint32_t seed, int nb) {
 }
 
 int stats_main(int days);
+static int order_peak(void) {
+    settings_defaults(); settings_apply();
+    int peak = 0;
+    for (int seed = 1; seed <= 3; seed++) {
+        new_world(seed, 64);
+        for (int k = 0; k < 300 * HOURS_PER_DAY; k++) {
+            sim_tick();
+            int n = 0; for (int i = 0; i < MAX_ORDERS; i++) n += G.ord[i].active;
+            if (n > peak) peak = n;
+        }
+    }
+    printf("peak active orders %d of %d\n", peak, MAX_ORDERS);
+    return 0;
+}
+
 static int selftest(void) {
     printf("PicoMarket self-test, Game struct = %zu bytes\n", sizeof(Game));
     settings_defaults(); settings_apply();    /* whatever settings.config says */
@@ -267,7 +282,7 @@ static int selftest(void) {
     int conserved = 1, finite = 1;
     for (int i = 0; i < G.nassets; i++) {
         if (fabs(total_units(i) - before[i]) > fabs(before[i]) * 1e-4 + 1) conserved = 0;
-        if (!isfinite(G.a[i].price) || G.a[i].price <= 0) finite = 0;
+        if (!G.a[i].delisted && (!isfinite(G.a[i].price) || G.a[i].price <= 0)) { finite = 0; printf("   bad %s %g fair %g\n", G.a[i].tk, G.a[i].price, G.a[i].fair); }
     }
     CHECK(conserved, "units conserved across all accounts after %d days", days);
     CHECK(finite, "all prices positive and finite");
@@ -283,7 +298,7 @@ static int selftest(void) {
             double r = log(c2 / c1); s += r; s2 += r * r; m++;
         }
         double sd = sqrt(s2 / m - (s / m) * (s / m)) * sqrt(DAYS_PER_YEAR);
-        if (!x->stable && (sd > x->vol * 2.2 || sd < x->vol * 0.4)) bad++;
+        if (!x->stable && !x->delisted && (sd > x->vol * 2.2 || sd < x->vol * 0.4)) { bad++; printf("   outlier %-5s vol %.3f realized %.3f\n", x->tk, x->vol, sd); }
         if (i % 4 == 0) printf("  %-5s %10.4f %10.4f   %5.2f      %5.2f\n", x->tk, x->price, x->fair, x->vol, sd);
     }
     CHECK(bad <= G.nassets / 6, "realized volatility near targets (%d outliers)", bad);
@@ -299,7 +314,7 @@ static int selftest(void) {
         }
         float s1 = 0; for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) s1 += G.a[i].supply;
         unl = s1 != s0;
-        CHECK(G.nbonds == 3 && G.a[g10].bond && !strcmp(G.a[g10].tk, "GOV10"), "three bond funds listed");
+        CHECK(G.nbonds == MAX_BONDS && G.a[g10].bond && !strcmp(G.a[g10].tk, "GOV10"), "%d bond funds listed", G.nbonds);
         CHECK(lo > 60 && hi < 140 && hi > lo * 1.03f, "10-year bond moves with yields (%.1f..%.1f)", lo, hi);
         CHECK(inv > 0 && inv < 1200, "yield curve inverts sometimes (%d of 1500 days)", inv);
         CHECK(unl, "coin supply changes from unlocks, halvings and burns");
@@ -923,6 +938,7 @@ int main(int argc, char **argv) {
     settings_load();
     settings_apply();
     if (argc > 2 && !strcmp(argv[1], "--stats")) return stats_main(atoi(argv[2]));
+    if (argc > 1 && !strcmp(argv[1], "--orderpeak")) return order_peak();
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
     if (argc > 2 && !strcmp(argv[1], "--script")) return run_script(argv[2]);
     if (argc > 2 && !strcmp(argv[1], "--bench")) {

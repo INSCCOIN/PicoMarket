@@ -11,12 +11,12 @@
 
 #define MAX_STOCKS   64
 #define MAX_COINS    32                  /* including the stablecoin */
-#define MAX_BONDS    3                   /* 2y, 10y government, high-yield */
+#define MAX_BONDS    7                   /* 2y, 10y government, high-yield, T-bills, 30y, inflation-linked, municipal */
 #define MAX_ETFS     11                  /* whole market + one per stock sector */
 #define MAX_ASSETS   (MAX_STOCKS + MAX_COINS + MAX_BONDS + MAX_ETFS)
 #define MAX_BROKERS  48
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
-#define MAX_ORDERS   256
+#define MAX_ORDERS   128                 /* 48 brokers peak near 32 open orders */
 #define HIST         200                 /* daily bars kept per asset */
 #define MAX_NEWS     48
 #define MAX_MYLOG    120
@@ -43,7 +43,7 @@ enum { SEC_TECH, SEC_HEALTH, SEC_FIN, SEC_ENERGY, SEC_CONSUMER, SEC_INDUST,
        SEC_UTIL, SEC_REALTY, SEC_MATERIAL, SEC_TELECOM, NUM_STOCK_SECTORS,
        SEC_C_L1 = NUM_STOCK_SECTORS, SEC_C_DEFI, SEC_C_MEME, SEC_C_PAY,
        SEC_C_GAME, SEC_C_STABLE,
-       SEC_B_GOV2, SEC_B_GOV10, SEC_B_HY, NUM_SECTORS };
+       SEC_B_GOV2, SEC_B_GOV10, SEC_B_HY, SEC_B_BILL, SEC_B_GOV30, SEC_B_INFL, SEC_B_MUNI, NUM_SECTORS };
 
 enum { SIDE_BUY, SIDE_SELL, SIDE_SHORT, SIDE_COVER };
 enum { OT_MARKET, OT_LIMIT, OT_STOP, OT_TRAIL, OT_TWAP, NUM_OT };

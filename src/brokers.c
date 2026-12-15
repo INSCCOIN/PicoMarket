@@ -40,7 +40,10 @@ static float signal(const Account *b, int i) {
     if (a->bond) {
         if (b->strat == ST_INCOME) return clampf((bond_yield(a) - 0.03f) * 30.0f, 0, 1);
         float d = PHASE_DIR[G.m.phase];
-        return clampf(a->sector == SEC_B_HY ? d * 0.5f : -d * 0.6f + 0.2f, -1, 1);
+        if (a->sector == SEC_B_HY) return clampf(d * 0.5f, -1, 1);
+        if (a->sector == SEC_B_INFL) return clampf((G.m.infl - 0.025f) * 40.0f, -1, 1);   /* inflation worries */
+        if (a->sector == SEC_B_BILL) return clampf(-d * 0.3f + 0.1f, -1, 1);             /* somewhere to wait */
+        return clampf(-d * 0.6f + 0.2f, -1, 1);
     }
     switch (b->strat) {
         case ST_VALUE: {

@@ -12,7 +12,7 @@ static const char *SECTOR_NAMES[NUM_SECTORS] = {
     "Tech", "Health", "Finance", "Energy", "Consumer", "Industrial",
     "Utilities", "RealEstate", "Materials", "Telecom",
     "Layer1", "DeFi", "Meme", "Payments", "Gaming", "Stable",
-    "Gov 2Y", "Gov 10Y", "HighYield"
+    "Gov 2Y", "Gov 10Y", "HighYield", "T-Bills", "Gov 30Y", "Inflation", "Municipal"
 };
 const char *sector_name(int s) { return (s >= 0 && s < NUM_SECTORS) ? SECTOR_NAMES[s] : "?"; }
 
@@ -176,20 +176,23 @@ static void make_etfs(void) {
 
 /* bond funds: price is a net asset value driven by yields (see sim.c) */
 static void make_bond(Asset *a, int kind) {
-    static const char *TK[3] = { "GOV2", "GOV10", "HYLD" };
-    static const char *NM[3] = { "2-Year Gov Bond Fund", "10-Year Gov Bond Fund", "High-Yield Bond Fund" };
-    static const float VOL[3] = { 0.02f, 0.08f, 0.07f };
+    static const char *TK[MAX_BONDS] = { "GOV2", "GOV10", "HYLD", "BILL", "GOV30", "INFL", "MUNI" };
+    static const char *NM[MAX_BONDS] = { "2-Year Gov Bond Fund", "10-Year Gov Bond Fund", "High-Yield Bond Fund",
+                                         "3-Month T-Bill Fund", "30-Year Gov Bond Fund", "Inflation-Linked Fund", "Municipal Bond Fund" };
+    static const float VOL[MAX_BONDS] = { 0.02f, 0.08f, 0.07f, 0.01f, 0.15f, 0.06f, 0.05f };
+    static const float PX[MAX_BONDS] = { 100, 95, 88, 100, 80, 102, 97 };
+    static const float BETA[MAX_BONDS] = { -0.1f, -0.1f, 0.3f, 0, -0.2f, -0.05f, 0.02f };
     memset(a, 0, sizeof *a);
     a->listed_day = -1; a->div_day = -1; a->last_news = -1; a->unlock_day = a->supply_day = -1;
     a->bond = 1;
     a->sector = (uint8_t)(SEC_B_GOV2 + kind);
     strcpy(a->tk, TK[kind]); strcpy(a->name, NM[kind]);
-    a->vol = VOL[kind]; a->beta = kind == 2 ? 0.3f : -0.1f;
-    a->price = a->mid = a->fair = kind == 0 ? 100.0f : kind == 1 ? 95.0f : 88.0f;
+    a->vol = VOL[kind]; a->beta = BETA[kind];
+    a->price = a->mid = a->fair = PX[kind];
     a->shares = 2000; a->supply = 0;
     a->adv = 2e6f; a->spread = 0.0002f;
     a->h = 1; a->split_factor = 1;
-    a->earn_off = (int16_t)(kind * 7);        /* monthly payouts on different days */
+    a->earn_off = (int16_t)(kind * 3);        /* monthly payouts on different days */
 }
 
 static void make_stock(Asset *a, int sector) {
@@ -341,7 +344,7 @@ void world_new(const NewGameOpts *o) {
         G.nassets = ns + i + 1;
     }
     G.nassets = ns + nc;
-    /* three bond funds after the coins */
+    /* the bond funds after the coins */
     for (int k = 0; k < MAX_BONDS; k++) {
         make_bond(&G.a[G.nassets], k);
         init_history(&G.a[G.nassets]);

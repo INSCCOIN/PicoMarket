@@ -23,11 +23,11 @@ static const char *headline(const Tip *t, const char *tk, int stage) {
         case 0:   /* the rumour or tip */
             if (t->insider) {
                 switch (t->kind) {
-                    case TK_TAKEOVER: snprintf(b, sizeof b, "TIP (only you): %s is about to get a buyout bid", tk); break;
-                    case TK_EARN: snprintf(b, sizeof b, "TIP (only you): %s's quarter is far %s than expected", tk, up ? "better" : "worse"); break;
-                    case TK_DRUG: snprintf(b, sizeof b, "TIP (only you): %s's drug trial %s", tk, up ? "succeeded" : "failed"); break;
-                    case TK_CONTRACT: snprintf(b, sizeof b, "TIP (only you): %s %s its biggest contract", tk, up ? "won" : "lost"); break;
-                    default: snprintf(b, sizeof b, "TIP (only you): regulators will raid %s", tk); break;
+                    case TK_TAKEOVER: snprintf(b, sizeof b, "TIP: %s is about to get a buyout bid", tk); break;
+                    case TK_EARN: snprintf(b, sizeof b, "TIP: %s's quarter far %s than expected", tk, up ? "better" : "worse"); break;
+                    case TK_DRUG: snprintf(b, sizeof b, "TIP: %s's drug trial %s", tk, up ? "succeeded" : "failed"); break;
+                    case TK_CONTRACT: snprintf(b, sizeof b, "TIP: %s %s its biggest contract", tk, up ? "won" : "lost"); break;
+                    default: snprintf(b, sizeof b, "TIP: regulators will raid %s", tk); break;
                 }
             } else {
                 switch (t->kind) {
@@ -106,7 +106,7 @@ static void reveal(Tip *t) {
         news_gap(ai, -lg * 0.3f, 0);
     }
     float after = a->price;
-    t->profit = (float)((pos - t->pos0) * (after - before));
+    t->profit = (float)((pos - t->pos0) * (after - before)) + 0.0f;   /* never -0: saves write it as 0 */
     if (t->insider && t->truth && t->profit > 250) {
         float p = 0.35f + fminf(0.5f, t->profit / 50000.0f);
         if (rnd_f() < p) {
