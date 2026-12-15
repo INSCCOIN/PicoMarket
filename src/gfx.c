@@ -6,10 +6,16 @@
 #include "gfx.h"
 #include "font6x12.h"
 #include "font_tamzen.h"
+#include "font_gohu.h"
+#include "font_crisp.h"
 
-/* the text font: 0 Spleen (default), 1 Tamzen. Both are 6x12, so layouts stay the same. */
+/* the text font: all 6x12, so layouts stay the same */
 static const uint8_t (*FONT)[12] = font6x12;
-void gfx_set_font(int f) { FONT = f == 1 ? font_tamzen : font6x12; gfx_invalidate(); }
+void gfx_set_font(int f) {
+    static const uint8_t (*const ALL[4])[12] = { font6x12, font_tamzen, font_gohu, font_crisp };
+    FONT = ALL[f >= 0 && f < 4 ? f : 0];
+    gfx_invalidate();
+}
 #include "platform.h"
 
 int gfx_bold, gfx_tabs_bottom;

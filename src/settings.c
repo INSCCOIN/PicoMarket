@@ -150,7 +150,7 @@ void settings_apply(void) {
     CFG.fees = clampi(CFG.fees, 0, NUM_FEES - 1);
     CFG.start_cash = clampi(CFG.start_cash, 0, NUM_START_CASH - 1);
     CFG.drip = clampi(CFG.drip, 0, 3);
-    CFG.font = clampi(CFG.font, 0, 1);
+    CFG.font = clampi(CFG.font, 0, 3);
     CFG.cpu_speed = clampi(CFG.cpu_speed, 0, NUM_CPU - 1);
     CFG.chart_pal = clampi(CFG.chart_pal, 0, 2);
     CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
@@ -193,7 +193,7 @@ static const char *const REPK[] = { "off", "slow", "normal", "fast" };
 static const char *const CSVK[] = { "day", "week", "month", "save" };
 static const char *const CASHK[] = { "10k", "25k", "50k", "100k", "250k", "1m", "custom" };
 static const char *const CPUK[] = { "125", "150", "200", "250", "276", "300" };
-static const char *const FONTK[] = { "spleen", "tamzen" };
+static const char *const FONTK[] = { "spleen", "tamzen", "gohu", "crisp" };
 static const char *const DRIPK[] = { "off", "stocks", "bonds", "all" };
 static const char *const CHARTK[] = { "standard", "hollow", "colourblind" };
 static const char *const PDECK[] = { "auto", "0", "1", "2", "3", "4", "6" };
@@ -212,7 +212,7 @@ static const Key KEYS[] = {
     E("theme", "theme: dark amber green light contrast ocean synthwave paper mono solar terminal forest", theme, THEME_KEYS),
     E("accent", "accent: theme gold sky violet orange green pink mono red", accent, ACCENT_KEYS),
     E("updown", "updown: green-red red-green blue-orange", updown, UPDOWN_KEYS),
-    E("font", "font: spleen (default) or tamzen (thinner strokes, classic terminal look)", font, FONTK),
+    E("font", "font: spleen (default), tamzen (thin, classic terminal), gohu (compact, airy) or crisp (sharp, from Terminus)", font, FONTK),
     B("bold_text", 0, bold),
     E("chart_colours", "chart_colours: standard, hollow (hollow up candles) or colourblind (blue/orange, hollow up)", chart_pal, CHARTK),
     E("tab_bar", "tab_bar: top or bottom", tabs_bottom, TABPOS),
