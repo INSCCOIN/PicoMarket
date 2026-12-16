@@ -385,27 +385,50 @@ static void drv_chart(int x, int y, int w, int h, int i) {
     gfx_text_px(x + 3, y + h - CH - 1, b, C_DIM, C_BG);
 }
 
+static double drv_mrate(int i) { return i == D_OIL ? 0.12 : i < NUM_FUT ? 0.08 : i == D_AUD ? 0.05 : 0.04; }
+static float drv_spot(int i, float p) {
+    return i == D_PX ? (G.idx_base > 0 ? (float)(1000.0 * index_value(0) / G.idx_base) : p) : G.d[i].spot;
+}
+
 void scr_deriv(void) {
-    char a[32], b[32];
+    char a[32], b[32], s1[32], s2[32];
     if (U.dsel < 0 || U.dsel >= NUM_DRV) U.dsel = 0;
-    gfx_text(0, 2, "FUTURES & CURRENCIES", C_HI, -1);
-    short_money(a, drv_margin()); short_money(b, free_cash(0));
-    gfx_textf(22, 2, C_DIM, -1, "margin %s  free %s", a, b);
-    gfx_rows(3, 1, C_PANEL);
-    gfx_text(0, 3, " CONTRACT    PRICE   DAY%  BASIS    POS    OPEN P&L", C_DIM, C_PANEL);
+    /* the account: margin held, free cash, open P&L over everything */
+    double m = drv_margin(), fr = free_cash(0), tot = 0; int npos = 0;
+    for (int i = 0; i < NUM_DRV; i++) if (G.d[i].qty) { tot += drv_pnl(i, G.d[i].qty, G.d[i].avg, drv_price(i)); npos++; }
+    short_money(a, m); short_money(b, fr);
+    gfx_textf(1, 2, C_DIM, -1, "MARGIN");
+    gfx_text(8, 2, a, m > 0 ? C_ORANGE : C_FG, -1);
+    {   /* how much of your cash the margin ties up */
+        float f = m + fr > 0 ? (float)(m / (m + fr)) : 0; if (f > 1) f = 1;
+        int x = 15 * CW, y = ROWY(2) + 3, w = 8 * CW;
+        gfx_fill(x, y, w, CH - 6, C_DARK);
+        if (f > 0) gfx_fill(x, y, (int)(w * f) < 2 ? 2 : (int)(w * f), CH - 6, f > 0.5f ? C_DN : C_ORANGE);
+    }
+    gfx_textf(24, 2, C_DIM, -1, "FREE");
+    gfx_text(29, 2, b, C_FG, -1);
+    signed_money(a, tot);
+    gfx_text(37, 2, "P&L", C_DIM, -1);
+    gfx_textf(41, 2, npos ? (tot >= 0 ? C_UP : C_DN) : C_DARK, -1, "%11s", npos ? a : "flat");
+    /* the contracts, in two sections */
     for (int i = 0; i < NUM_DRV; i++) {
+        if (i == 0 || i == NUM_FUT) {
+            int hr = i ? 4 + NUM_FUT : 3;
+            gfx_rows(hr, 1, C_PANEL);
+            gfx_text(1, hr, i ? "CURRENCIES" : "FUTURES", C_HI, C_PANEL);
+            gfx_text(14, hr, "PRICE   DAY%", C_DIM, C_PANEL);
+            gfx_text(27, hr, i ? " CARRY" : " BASIS", C_DIM, C_PANEL);
+            gfx_text(37, hr, "POS     P&L", C_DIM, C_PANEL);
+        }
         int row = 4 + i + (i >= NUM_FUT);
-        if (i == NUM_FUT) { gfx_text(1, row - 1, "currencies", C_DARK, -1); gfx_text(29, row - 1, "CARRY", C_DIM, -1); }
         const Drv *d = &G.d[i];
         int sel = i == U.dsel, bg = sel ? C_SEL : -1;
         if (sel) hl_row(row, C_SEL);
         float p = drv_price(i), dc = d->prev > 0 ? p / d->prev - 1 : 0;
-        char ps[24], ch[16], ex[24] = "", pos[24] = "", pl[32] = "";
+        char ps[24], ch[16], ex[24], pos[24] = "", pl[32] = "";
         drv_px(ps, i, p); fmt_pct(ch, dc);
-        if (i < NUM_FUT) {
-            float s = i == D_PX ? (G.idx_base > 0 ? (float)(1000.0 * index_value(0) / G.idx_base) : p) : d->spot;
-            sprintf(ex, "%+.2f%%", (p / s - 1) * 100);
-        } else sprintf(ex, "%+.2f%%", (drv_us_rate(i, 1) - drv_us_rate(i, 0)) * 100);
+        if (i < NUM_FUT) sprintf(ex, "%+.2f%%", (p / drv_spot(i, p) - 1) * 100);
+        else sprintf(ex, "%+.2f%%", (drv_us_rate(i, 1) - drv_us_rate(i, 0)) * 100);
         if (d->qty) {
             double q = d->qty;
             if (i < NUM_FUT || fabs(q) < 1000) sprintf(pos, "%+g", q);
@@ -413,53 +436,65 @@ void scr_deriv(void) {
             else sprintf(pos, "%+.1fM", q / 1e6);
             signed_money(pl, drv_pnl(i, d->qty, d->avg, p));
         }
-        gfx_text(1, row, DRV_TK[i], C_ORANGE, bg);
+        gfx_text(0, row, d->qty ? "*" : " ", d->qty > 0 ? C_UP : C_DN, bg);
+        gfx_text(1, row, DRV_TK[i], i < NUM_FUT ? C_ORANGE : C_CYAN, bg);
         gfx_textf(8, row, C_FG, bg, "%10s", ps);
         gfx_textf(19, row, pct_color(dc), bg, "%6s", ch);
-        gfx_textf(27, row, C_DIM, bg, "%7s", ex);
+        gfx_textf(27, row, i < NUM_FUT ? C_DIM : (ex[0] == '-' ? C_DN : C_UP), bg, "%7s", ex);
         gfx_textf(35, row, d->qty < 0 ? C_DN : C_HI, bg, "%6s", pos);
         if (d->qty) gfx_textf(42, row, pl[0] == '-' ? C_DN : C_UP, bg, "%10s", pl);
     }
-    /* the selected contract */
+    /* the selected contract: a chart on the left, its facts on the right */
     int i = U.dsel;
     const Drv *d = &G.d[i];
     float p = drv_price(i);
-    gfx_rows(12, 1, C_PANEL);
-    gfx_textf(0, 12, C_DIM, C_PANEL, " %s", DRV_NAME[i]);
-    gfx_textf(36, 12, C_HI, C_PANEL, "lot x%d", LOTS[U.dlots]);
-    drv_chart(0, ROWY(13), 21 * CW, 9 * CH, i);
-    gfx_text(1, 22, "60 days", C_DARK, -1);
-    int c = 23, r = 13;
-    char s1[32], s2[32];
+    gfx_rows(13, 1, C_PANEL);
+    gfx_text(1, 13, DRV_TK[i], i < NUM_FUT ? C_ORANGE : C_CYAN, C_PANEL);
+    gfx_textf(9, 13, C_FG, C_PANEL, "%s", DRV_NAME[i]);
+    gfx_text(COLS - 8, 13, "60 days", C_DIM, C_PANEL);
+    drv_chart(0, ROWY(14), 21 * CW, 8 * CH, i);
+    int c = 23, r = 14;
+#define KV(lbl, col, ...) do { gfx_text(c, r, lbl, C_DIM, -1); gfx_textf(c + 10, r++, col, -1, __VA_ARGS__); } while (0)
     if (i < NUM_FUT) {
-        float s = i == D_PX ? (G.idx_base > 0 ? (float)(1000.0 * index_value(0) / G.idx_base) : p) : d->spot;
-        drv_px(s1, i, s); drv_px(s2, i, p);
-        gfx_textf(c, r++, C_FG, -1, "Spot %s  future %s", s1, s2);
-        gfx_textf(c, r++, C_DIM, -1, "%s: %s", p >= s ? "contango" : "backwardation",
-                  i == D_PX ? "rates vs dividends" : i == D_OIL ? "storage vs scarcity" : "rates vs lease");
-        short_money(s1, drv_notional(i, 1, p));
-        gfx_textf(c, r++, C_FG, -1, "1 contract = %s", s1);
-        short_money(s1, drv_notional(i, 1, p) * (i == D_OIL ? 0.12 : 0.08));
-        gfx_textf(c, r++, C_FG, -1, "Margin %s each", s1);
-        gfx_textf(c, r++, C_FG, -1, "Expires in %d day%s", drv_days_left(), drv_days_left() == 1 ? "" : "s");
-        gfx_textf(c, r++, C_DIM, -1, CFG.fut_roll ? "then rolls to next month" : "then settles at spot");
+        float sp = drv_spot(i, p);
+        drv_px(s1, i, sp); drv_px(s2, i, p);
+        KV("Spot", C_FG, "%s", s1);
+        KV("Future", C_FG, "%s  %s", s2, p >= sp ? "contango" : "backwrd.");
+        short_money(s1, drv_notional(i, 1, p)); short_money(s2, drv_notional(i, 1, p) * drv_mrate(i));
+        KV("Contract", C_FG, "%s", s1);
+        KV("Margin", C_FG, "%s (%.0f%%)", s2, drv_mrate(i) * 100);
+        int dl = drv_days_left();
+        KV("Expires", dl <= 3 ? C_ORANGE : C_FG, "%d day%s, %s", dl, dl == 1 ? "" : "s", CFG.fut_roll ? "rolls" : "settles");
+        {   /* the month so far */
+            int x = (c + 10) * CW, y = ROWY(r) + 4, w = 19 * CW;
+            float f = 1 - (float)dl / FUT_CYCLE; if (f < 0) f = 0;
+            gfx_fill(x, y, w, 3, C_DARK); gfx_fill(x, y, (int)(w * f), 3, dl <= 3 ? C_ORANGE : C_HI);
+            r++;
+        }
     } else {
-        gfx_textf(c, r++, C_FG, -1, "%s rate %.2f%%", FX_BASE[i], drv_us_rate(i, 1) * 100);
-        gfx_textf(c, r++, C_FG, -1, "%s rate %.2f%%", FX_QUOTE[i], drv_us_rate(i, 0) * 100);
         float cy = drv_us_rate(i, 1) - drv_us_rate(i, 0);
-        gfx_textf(c, r++, cy >= 0 ? C_UP : C_DN, -1, "Long earns %+.2f%%/yr", cy * 100);
+        KV("Rates", C_FG, "%s %.2f %s %.2f", FX_BASE[i], drv_us_rate(i, 1) * 100, FX_QUOTE[i], drv_us_rate(i, 0) * 100);
+        KV("Carry", cy >= 0 ? C_UP : C_DN, "long %+.2f%%/yr", cy * 100);
         short_money(s1, drv_notional(i, 1000, p));
-        gfx_textf(c, r++, C_FG, -1, "1 lot = 1,000 %s", FX_BASE[i]);
-        gfx_textf(c, r++, C_DIM, -1, "  (%s, margin %d%%)", s1, i == D_AUD ? 5 : 4);
-        gfx_textf(c, r++, C_DIM, -1, "Rate gap moves the pair");
+        KV("Lot", C_FG, "1,000 %s", FX_BASE[i]);
+        KV("Worth", C_FG, "%s", s1);
+        KV("Margin", C_FG, "%.0f%%", drv_mrate(i) * 100);
+        gfx_text(c, r++, "The rate gap moves the pair", C_DARK, -1);
     }
-    r++;
+    r = 20;
     if (d->qty) {
         drv_px(s1, i, d->avg);
-        gfx_textf(c, r++, d->qty > 0 ? C_UP : C_DN, -1, "%s %g @ %s", d->qty > 0 ? "Long" : "Short", fabs(d->qty), s1);
+        KV(d->qty > 0 ? "Long" : "Short", d->qty > 0 ? C_UP : C_DN, "%g @ %s", fabs(d->qty), s1);
         signed_money(s1, drv_pnl(i, d->qty, d->avg, p));
-        gfx_textf(c, r++, C_FG, -1, "Open P&L %s", s1);
-    } else gfx_text(c, r++, "No position", C_DARK, -1);
+        KV("Open P&L", s1[0] == '-' ? C_DN : C_UP, "%s", s1);
+    } else gfx_text(c, r, "No position", C_DARK, -1);
+#undef KV
+    /* what B and S will do */
+    double q = LOTS[U.dlots] * drv_step(i);
+    short_money(s1, drv_notional(i, q, p)); short_money(s2, drv_notional(i, q, p) * drv_mrate(i));
+    gfx_rows(23, 1, C_PANEL);
+    gfx_textf(1, 23, C_HI, C_PANEL, "[ x%-3d ]", LOTS[U.dlots]);
+    gfx_textf(10, 23, C_FG, C_PANEL, "%g %s = %s, margin %s", q, i < NUM_FUT ? (q == 1 ? "contract" : "contracts") : FX_BASE[i], s1, s2);
 }
 
 static void drv_order(int i, double q) {
