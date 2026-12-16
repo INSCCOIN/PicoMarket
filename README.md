@@ -1,5 +1,16 @@
 # PicoMarket
 
+> [!NOTE]
+> You are on **V5-Test**: the interface redesign. It plays like Release-Test but the keys differ: see [Version 5](#version-5-a-new-interface).
+>
+> | Branch | What it is |
+> |---|---|
+> | [main](https://github.com/insccoin/picomarket/tree/main) | **Stable release.** The version to flash and play. Updated from Release-Test once a build has been tested. |
+> | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next release, being tested.** New gameplay (the bank, the 1-9/0 + F1-F10 key layout, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
+> | [V3-Test](https://github.com/insccoin/picomarket/tree/V3-Test) | **Look experiment: "Aurora".** A full graphical redesign (new theme, title screen, panels). Branched before the bank, so it has the older 1-9/0 screen keys. |
+> | [V4-Test](https://github.com/insccoin/picomarket/tree/V4-Test) | **Look experiment: retro MS-DOS.** Text only, drawn like a DOS program with the 16 PC text-mode colours. Branched before the bank, so it has the older 1-9/0 screen keys. |
+> | **V5-Test** (this branch) | **Interface redesign** on top of Release-Test: screens grouped into hubs, a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
+
 A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
 for the Raspberry Pi **Pico 2 / Pico 2 W** (RP2350).
@@ -17,6 +28,34 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | ![options in portfolio](docs/screens/27_portfolio_opts.png) | ![green theme](docs/screens/30_green_theme.png) | ![light theme](docs/screens/33_light_theme.png) |
 | ![scenarios and challenges](docs/screens/40_settings.png) | ![synthwave theme](docs/screens/42_market_nocrypto.png) | ![economy](docs/screens/43_economy.png) |
 | ![heatmap](docs/screens/44_heatmap.png) | ![bond heatmap](docs/screens/45_heatmap_bonds.png) | |
+
+### Version 5: a new interface
+
+V5 keeps the Release-Test game and redesigns how you move around it.
+
+- **Hubs.** Screens are grouped under seven keys. Press a hub's key again to
+  step through its pages, listed at the right of the tab bar.
+
+  | Key | Hub | Pages |
+  |---|---|---|
+  | `1` | Market | List, Heatmap |
+  | `2` | Asset | Quote, Chart |
+  | `3` | Me | Portfolio, Orders, Bank, Trade review |
+  | `4` | World | News, Economy, Brokers |
+  | `5` | Desk | Futures & FX, Log |
+  | `6` | Save | Save slots |
+  | `0` | Options | The option chain of the selected stock |
+
+- **Status bar** on every screen: net worth, cash, bank loan and grade, short
+  margin, term deposits and the index. It turns amber or red as risk rises.
+- **Order ticket** on the right half of the screen. The left half keeps the
+  price, a 20-day chart and the order book in view. The ticket shows the
+  estimated fill, slippage, fee and your cash after the trade.
+- **Command-line help.** The line above shows how to use the command you are
+  typing and the tickers that match. `Tab` completes either.
+- **Price flashes.** A price turns green or red on the tick it moves.
+- **F1 help for the screen you are on.** `F1` again goes back.
+- **First-game tour** in five steps. Type `tour` to see it again.
 
 ## Features
 
