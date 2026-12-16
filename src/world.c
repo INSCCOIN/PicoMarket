@@ -446,6 +446,7 @@ void world_new(const NewGameOpts *o) {
     make_etfs();
     drv_init();
     review_reset();
+    bank_setup(1);
 
     add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
 }

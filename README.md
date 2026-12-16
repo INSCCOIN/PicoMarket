@@ -33,17 +33,18 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 
 V5 keeps the Release-Test game and redesigns how you move around it.
 
-- **Hubs.** Screens are grouped under seven keys. Press a hub's key again to
+- **Hubs.** Screens are grouped under eight keys. Press a hub's key again to
   step through its pages, listed at the right of the tab bar.
 
   | Key | Hub | Pages |
   |---|---|---|
   | `1` | Market | List, Heatmap |
   | `2` | Asset | Quote, Chart |
-  | `3` | Me | Portfolio, Orders, Bank, Trade review |
+  | `3` | Me | Portfolio, Orders, Trade review |
   | `4` | World | News, Economy, Brokers |
   | `5` | Desk | Futures & FX, Log |
   | `6` | Save | Save slots |
+  | `7` | Bank | Three banks: deposits, loans, credit |
   | `0` | Options | The option chain of the selected stock |
 
 - **Status bar** on every screen: net worth, cash, bank loan and grade, short
@@ -244,14 +245,14 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   fees rise as short interest grows, and shorts pay out dividends. If your
   equity drops below 30% of your short exposure, a margin call forces a
   buy-in.
-- **Bank (hub 3, Me).** Idle cash earns savings interest. Lock cash in up to
-  six term deposits of 1 to 360 months, priced off the yield curve (break
-  early for a 1% fee). Borrow against your net worth on a floating credit
-  line, or take up to four fixed-rate term loans of 1 to 360 months, paid
-  monthly, yearly or all at the end. Rates
-  add a spread set by your credit grade, AAA to CCC, which is reviewed
-  monthly. If equity falls below a third of your debt, a loan margin call sells you down and cuts
-  your grade. See [COMMANDS.md](COMMANDS.md#bank).
+- **Banks (hub 7).** Three banks, new each game, each tied to a Finance
+  stock or an ETF and setting its own rates. Deposits have no term: cash
+  stays in, earning interest, until you withdraw it. Borrow on a floating
+  credit line or take up to four fixed-rate term loans of 1 to 360 months,
+  paid monthly, yearly or at the end. A bank whose asset slumps gets
+  stressed and stops lending; if its stock is delisted the bank fails and
+  only $250,000 of a deposit is safe. Your credit grade, AAA to CCC, sets the
+  spread and limit. See [COMMANDS.md](COMMANDS.md#bank).
 - **AI brokers.** Each one runs a strategy: value, momentum, mean
   reversion, news, income, macro rotation, crypto hype, whale or index.
   A league table ranks them against you. Funds that blow up are replaced.
@@ -374,8 +375,9 @@ V5 keeps the Release-Test game and redesigns how you move around it.
     month and year.
   - **Controls:** starting speed, auto-pause, arrow-key repeat speed.
 - **Earnings calendar.** The Economy tab lists the next stocks to report.
-- **Admin sandbox.** Type `:` then `admin ...`. `admin help` opens the two
-  Help pages that list them all. Each command used is logged in News and
+- **Admin sandbox.** Press `/` and type the command: `/cash 5k`, `/give
+  AAPL 100`, `/bank 2 rate dep 6`. `/help` opens the Help pages that list
+  them all. Each command used is logged in News and
   counted on the Saves screen.
   - **Market and time:** `crash`/`boom [PCT]`, `news TK|sector|market|crypto
     PCT`, `pump`/`dump TK PCT`, `price TK P`, `vol TK PCT`, `halt TK [HRS]`,
@@ -388,8 +390,9 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   - **You and the brokers:** `cash N`, `give TK QTY` (negative = short),
     `clear`, `undo` (your last trade), `resetstats`, `broker add
     [strategy]`, `broker NAME cash N`, `broker NAME remove`.
-  - **The bank:** `loan N`, `credit GRADE`, `deposit AMT [TERM]`, `mature
-    [N|all]`, `tloan AMT TERM [monthly|yearly]`, `forgive [all|line|N]`,
+  - **The banks:** `banks`, `bank N rate dep|loan PCT`, `bank N tie TK`,
+    `bank N fail`, `loan AMT [N]`, `deposit AMT [N]`, `tloan AMT TERM
+    [monthly|yearly] [N]`, `credit GRADE`, `forgive [all|lines|N]`,
     `freeloans`, `loancall`, `bankreset`.
   - **Utility:** `fair [TK]`, `reveal`, `nomargin`, `freetrade`, `log`.
 
@@ -412,12 +415,13 @@ estimated fill, slippage, fee and your cash after the trade.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`6`, `0` | Hubs: Market, Asset, Me (portfolio, orders, bank, review), World (news, economy, brokers), Desk (futures & FX, log), 6 Saves, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
+| `1`…`7`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Saves, 7 Bank, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
 | `F1` | Help for the screen you are on (`F1` again goes back) |
 | `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |
-| `:` or `/` or `Tab` | Open the command line (`help` lists commands). `Tab` there completes commands and tickers |
+| `:` or `Tab` | Open the command line (`help` lists commands, `help CMD` explains one). `Tab` there completes commands and tickers |
+| `/` | Command line for an admin command (`/cash 5k`) |
 | `↑` `↓` on the command line | Recall the last 16 commands |
 | `F5` | Quick-save (slot chosen in Settings) |
 | `F6` | Scenario or challenge goal and progress |

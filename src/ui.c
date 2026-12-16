@@ -240,10 +240,11 @@ typedef struct { const char *name; char key; int n; SubPage p[4]; } Hub;
 static const Hub HUBS[] = {
     { "Mkt", '1', 2, { { "List", SCR_MARKET, 0 }, { "Heat", SCR_HEAT, 0 } } },
     { "Ast", '2', 2, { { "Quote", SCR_ASSET, 0 }, { "Chart", SCR_CHART, 0 } } },
-    { "Me",     '3', 4, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Bank", SCR_BANK, 0 }, { "Rev", SCR_PORT, 2 } } },
+    { "Me",     '3', 3, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Rev", SCR_PORT, 2 } } },
     { "World",  '4', 3, { { "News", SCR_NEWS, 0 }, { "Eco", SCR_MACRO, 0 }, { "Brk", SCR_BROKERS, 0 } } },
     { "Desk",   '5', 2, { { "FutFX", SCR_DERIV, 0 }, { "Log", SCR_LOG, 0 } } },
     { "Save",   '6', 1, { { "", SCR_SAVES, 0 } } },
+    { "Bank",   '7', 1, { { "", SCR_BANK, 0 } } },
     { "Opt",    '0', 1, { { "", SCR_OPTIONS, 0 } } },
 };
 #define NHUBS (int)(sizeof HUBS / sizeof HUBS[0])
@@ -452,7 +453,7 @@ static const char *const TOUR[] = {
     "TOUR 1/5: Space starts the clock (+/- speed)",
     "TOUR 2/5: pick a stock, Enter, then B to buy",
     "TOUR 3/5: press 4 for World: news and economy",
-    "TOUR 4/5: press 3 until Bank: save or borrow",
+    "TOUR 4/5: press 7 for the Banks: save, borrow",
     "TOUR 5/5: F5 quick-saves. F1 is help anytime",
 };
 static int tour_on(void) {
@@ -494,15 +495,7 @@ static void status_bar(int y) {
         c = sb_item(c, "MGN ", w, m < 0.45f ? C_DN : m < 0.8f ? C_ORANGE : C_FG);
     }
     if (bank_debt() > 0 && eq < bank_debt() / 2) c = sb_item(c, "", "LOAN RISK", C_DN);
-    {   /* term deposits: the total and when the next one is due */
-        int next = 9999; double tot = 0;
-        for (int k = 0; k < MAX_DEPOSITS; k++) if (G.dep_amt[k] > 0) {
-            tot += G.dep_amt[k];
-            int left = G.dep_start[k] + G.dep_days[k] - G.day;
-            if (left < next) next = left < 0 ? 0 : left;
-        }
-        if (tot > 0) { kfmt(v, tot); snprintf(w, sizeof w, "%s %dd", v, next); c = sb_item(c, "DEP ", w, C_FG); }
-    }
+    if (bank_deposits() > 0) { kfmt(v, bank_deposits()); c = sb_item(c, "DEP ", v, C_FG); }
     if (G.idx_base > 0) {
         float px = (float)(1000.0 * index_value(0) / G.idx_base);
         float prev = G.hist_n ? G.idx_hist[(G.hist_pos - 1 + HIST) % HIST] : 0;
@@ -527,7 +520,7 @@ static void draw_footer(void) {
         "</> [ ] V B/S/H/C A:alert G:chart O:options",
         "Up/Dn Ent X:close A:analytics R:review",
         "Up/Dn X:cancel E:amend Z:cancel all",
-        "D:deposit X:break L:borrow R:repay",
+        "</>:bank D:deposit W:withdraw L:borrow R:repay",
         "Up/Dn:scroll F:this asset only",
         "Up/Dn:scroll T:your trades / market tape",
         "V: sectors / yield curve / calendar",
@@ -697,7 +690,8 @@ static int global_key(int k) {
     if (k == '.' && !U.running) { step_hours(1); return 1; }
     if (k == K_F2) { U.running = 0; step_hours(HOURS_PER_DAY); return 1; }
     if (k == K_F3) { U.running = 0; step_hours(HOURS_PER_DAY * 5); return 1; }
-    if (k == ':' || k == '/' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
+    if (k == ':' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
+    if (k == '/') { U.cmd_on = 1; strcpy(U.cmd, "/"); U.cmd_len = 1; return 1; }   /* admin commands start with / */
     if (k == K_F5) {
         if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 1; }
         int ok = ui_save(CFG.quick_slot);

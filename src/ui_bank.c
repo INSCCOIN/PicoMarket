@@ -23,86 +23,103 @@ static const char *left_txt(int d) {
     return t;
 }
 
+static void short_money(char *o, double v) {
+    if (v >= 1e9) sprintf(o, "$%.2fB", v / 1e9);
+    else if (v >= 1e6) sprintf(o, "$%.2fM", v / 1e6);
+    else if (v >= 1e4) sprintf(o, "$%.1fK", v / 1e3);
+    else sprintf(o, "$%.0f", v);
+}
+
 void scr_bank(void) {
     char a[24], b[24], c[24];
-    Account *p = &G.acc[0];
+    if (U.ksel < 0 || U.ksel >= NBANKS) U.ksel = 0;
+    int k = U.ksel;
+
+    /* the three banks, as tabs */
     gfx_rows(2, 1, C_PANEL);
-    gfx_text(0, 2, " ACCOUNT", C_HI, C_PANEL);
-    fmt_money(a, p->cash); fmt_money(b, free_cash(OWNER_PLAYER));
-    gfx_textf(1, 3, C_FG, -1, "Cash %-16s Free cash %s", a, b);
-    fmt_money(a, G.bank_int_in); fmt_money(b, G.bank_int_out);
-    gfx_textf(1, 4, C_DIM, -1, "Savings %.2f%%  earned ", savings_rate() * 100);
-    gfx_text(25, 4, a, C_UP, -1);
-    gfx_text(38, 4, "paid ", C_DIM, -1); gfx_text(43, 4, b, C_DN, -1);
+    for (int i = 0; i < NBANKS; i++) {
+        char nm[20]; snprintf(nm, sizeof nm, "%d %.14s", i + 1, bank_name(i));
+        int x = i * 18, on = i == k;
+        if (on) { gfx_round(x * CW, ROWY(2), ((int)strlen(nm) + 1) * CW, CH - 1, C_HI); gfx_text_px(x * CW + 3, ROWY(2), nm, C_BG, -1); }
+        else gfx_text(x, 2, nm, bank_lending(i) ? C_DIM : C_DN, C_PANEL);
+    }
+    /* what it is tied to, and how it is doing */
+    float h = bank_health(k);
+    int lend = bank_lending(k), stressed = bank_stress(k) > 0.004f;
+    if (G.bk_ai[k] < G.nassets) {
+        const Asset *t = &G.a[G.bk_ai[k]];
+        fmt_price(a, t->price);
+        gfx_textf(0, 3, C_DIM, -1, "%s %s", G.bk_kind[k] == BK_STOCK ? "Listed as" : "Follows", t->tk);
+        gfx_text(G.bk_kind[k] == BK_STOCK ? 15 : 13, 3, a, C_FG, -1);
+        gfx_textf(26, 3, pct_color(h), -1, "60d %+.1f%%", h * 100);
+    } else gfx_text(0, 3, "Unlisted bank", C_DIM, -1);
+    gfx_text(41, 3, !lend ? "NOT LENDING" : stressed ? "STRESSED" : "SOUND", !lend ? C_DN : stressed ? C_ORANGE : C_UP, -1);
+    gfx_textf(0, 4, C_FG, -1, "Deposit %.2f%%   Credit line %.2f%%", bank_dep_rate(k) * 100, bank_line_rate(k) * 100);
+    if (G.bk_dep_fix[k] > 0 || G.bk_loan_fix[k] > 0) gfx_text(44, 4, "(fixed)", C_MAG, -1);
+    static const int T[4] = { 12, 60, 120, 360 };
+    gfx_text(0, 5, "Fixed", C_DIM, -1);
+    for (int i = 0; i < 4; i++) gfx_textf(6 + i * 11, 5, C_FG, -1, "%dy %.2f%%", T[i] / 12, bank_term_rate(k, T[i]) * 100);
 
-    gfx_rows(5, 1, C_PANEL);
-    gfx_text(0, 5, " DEPOSIT TERM       AMOUNT   RATE  LEFT        VALUE", C_HI, C_PANEL);
-    int any = 0;
-    if (U.ksel < 0 || U.ksel >= MAX_DEPOSITS) U.ksel = 0;
-    for (int k = 0; k < MAX_DEPOSITS; k++) {
-        int row = 6 + k, sel = k == U.ksel, bg = sel ? C_SEL : -1;
-        if (sel) hl_row(row, C_SEL);
-        if (G.dep_amt[k] <= 0) { gfx_textf(1, row, C_DARK, bg, "%d     -- empty --", k + 1); continue; }
+    /* you at this bank */
+    gfx_rows(7, 1, C_PANEL);
+    gfx_text(0, 7, " YOU HERE", C_HI, C_PANEL);
+    fmt_money(a, G.bk_dep[k]); fmt_money(b, G.bk_earned[k]);
+    gfx_textf(1, 8, C_FG, -1, "Deposit %-16s earned ", a); gfx_text(33, 8, b, C_UP, -1);
+    fmt_money(a, G.bk_line[k]); fmt_money(c, bank_debt_at(k) - G.bk_line[k]);
+    gfx_textf(1, 9, G.bk_line[k] > 0 ? C_ORANGE : C_DIM, -1, "Line    %-16s term loans %s", a, c);
+
+    /* all three side by side */
+    gfx_rows(11, 1, C_PANEL);
+    gfx_text(0, 11, " ALL BANKS        DEP%   LINE%    DEPOSIT     OWED", C_HI, C_PANEL);
+    for (int i = 0; i < NBANKS; i++) {
+        int row = 12 + i, bg = i == k ? C_SEL : -1;
+        if (i == k) hl_row(row, C_SEL);
+        short_money(a, G.bk_dep[i]); short_money(b, bank_debt_at(i));
+        gfx_textf(1, row, bank_lending(i) ? C_FG : C_DN, bg, "%d %-13.13s", i + 1, bank_name(i));
+        gfx_textf(17, row, C_FG, bg, "%5.2f  %6.2f %10s %8s", bank_dep_rate(i) * 100, bank_line_rate(i) * 100, a, b);
+    }
+    fmt_money(a, bank_deposits());
+    gfx_textf(1, 15, C_DIM, -1, "Total deposits %s   cash earns %.2f%%", a, savings_rate() * 100);
+
+    /* term loans, wherever they are */
+    gfx_rows(16, 1, C_PANEL);
+    gfx_text(0, 16, " TERM LOANS  bank term     owed    rate  payment", C_HI, C_PANEL);
+    int row = 17, any = 0;
+    for (int j = 0; j < MAX_TLOANS; j++) {
+        if (G.tl_amt[j] <= 0) continue;
         any = 1;
-        fmt_money(a, G.dep_amt[k]); fmt_money(b, deposit_value(k));
-        gfx_textf(1, row, C_FG, bg, "%d       %-4s %12s %5.2f%% %5s %12s", k + 1, term_txt(G.dep_days[k]),
-                  a, G.dep_rate[k] * 100, left_txt(G.dep_start[k] + G.dep_days[k] - G.day), b);
+        char pl[24], ps[16];
+        if (G.tl_pay[j] == TP_END) snprintf(pl, sizeof pl, "at end %s", left_txt(tloan_next_due(j)));
+        else { short_money(ps, tloan_payment(j)); snprintf(pl, sizeof pl, "%s/%s %s", ps, G.tl_pay[j] == TP_YEAR ? "yr" : "mo", left_txt(tloan_next_due(j))); }
+        short_money(a, G.tl_amt[j]);
+        gfx_textf(1, row, C_ORANGE, -1, "%d  %d    %-5s %9s  %5.2f%%  %s", row - 16, G.tl_bank[j] + 1, term_txt(G.tl_days[j]), a, G.tl_rate[j] * 100, pl);
+        row++;
     }
-    fmt_money(a, deposits_total());
-    gfx_textf(1, 12, any ? C_FG : C_DIM, -1, any ? "Total on deposit %s" : "No deposits. D to open one.", a);
+    if (!any) gfx_text(1, 17, "None. e.g. borrow 50k 10y monthly", C_DIM, -1);
 
-    gfx_rows(13, 1, C_PANEL);
+    /* your credit, across all banks */
+    gfx_rows(21, 1, C_PANEL);
     int g = credit_grade();
-    gfx_textf(0, 13, C_HI, C_PANEL, " LOANS  credit grade %s", credit_name(g));
-    fmt_money(b, credit_limit()); fmt_money(c, borrow_room());
-    gfx_textf(1, 14, C_FG, -1, "Limit %-16s room %s", b, c);
-    fmt_money(a, G.loan);
-    gfx_textf(1, 15, G.loan > 0 ? C_ORANGE : C_DIM, -1, "Line  %-14s %5.2f%% floating", a, loan_rate() * 100);
-    int row = 16;
-    for (int k = 0; k < MAX_TLOANS; k++) {
-        if (G.tl_amt[k] <= 0) continue;
-        fmt_money(a, G.tl_amt[k]);
-        char pl[40], ps[24];
-        if (G.tl_pay[k] == TP_END) strcpy(pl, "all at end");
-        else {
-            double v = tloan_payment(k);
-            if (v >= 1e6) snprintf(ps, sizeof ps, "$%.1fM", v / 1e6);
-            else if (v >= 1e4) snprintf(ps, sizeof ps, "$%.1fK", v / 1e3);
-            else snprintf(ps, sizeof ps, "$%.0f", v);
-            snprintf(pl, sizeof pl, "%s/%s %s", ps, G.tl_pay[k] == TP_YEAR ? "yr" : "mo", left_txt(tloan_next_due(k)));
-        }
-        gfx_textf(1, row++, C_ORANGE, -1, "%-4s %-13s %5.2f%% %-17s", term_txt(G.tl_days[k]), a, G.tl_rate[k] * 100, pl);
-    }
+    fmt_money(a, credit_limit()); fmt_money(b, borrow_room());
+    gfx_textf(0, 21, C_HI, C_PANEL, " CREDIT %-3s limit %s room %s", credit_name(g), a, b);
     double eq = equity_of(OWNER_PLAYER), debt = bank_debt();
     if (debt > 0) {
-        fmt_money(a, debt / 3);
-        gfx_textf(1, row++, eq < debt / 2 ? C_DN : C_DIM, -1, "Debt/equity %.0f%%  call if equity < %s", eq > 0 ? debt / eq * 100 : 999.0, a);
-    } else gfx_text(1, row++, g == CR_CCC ? "Grade CCC: no new lending" : "No loans. L to borrow.", C_DIM, -1);
-    if (G.loan_calls && row < 21) gfx_textf(1, row, C_DN, -1, "Loan margin calls: %d", G.loan_calls);
-
-    gfx_rows(21, 1, C_PANEL);
-    gfx_textf(0, 21, C_HI, C_PANEL, " RATES  policy %.2f%%  savings %.2f%%", (G.m.rate > 0 ? G.m.rate : 0) * 100, savings_rate() * 100);
-    static const int T[5] = { 3, 12, 60, 120, 360 };
-    gfx_text(1, 22, "Deposit", C_DIM, -1);
-    gfx_text(1, 23, "Loan", C_DIM, -1);
-    for (int i = 0; i < 5; i++) {
-        int x = 9 + i * 9;
-        gfx_textf(x, 22, C_FG, -1, "%s %.1f", term_txt(T[i] * DAYS_PER_MONTH), term_rate(T[i] * DAYS_PER_MONTH) * 100);
-        gfx_textf(x, 23, C_FG, -1, "%s %.1f", term_txt(T[i] * DAYS_PER_MONTH), tloan_rate(T[i]) * 100);
-    }
+        fmt_money(a, debt); fmt_money(b, debt / 3);
+        gfx_textf(1, 22, C_ORANGE, -1, "Debt %s  (%.0f%% of equity)", a, eq > 0 ? debt / eq * 100 : 999.0);
+        gfx_textf(1, 23, eq < debt / 2 ? C_DN : C_DIM, -1, "Margin call if equity < %s", b);
+    } else gfx_text(1, 22, g == CR_CCC ? "Grade CCC: no bank will lend" : "No debt. L to borrow.", C_DIM, -1);
+    if (G.loan_calls) gfx_textf(40, 23, C_DN, -1, "calls: %d", G.loan_calls);
+    if (G.bank_free) gfx_text(40, 22, "no interest", C_MAG, -1);
 }
 
 int key_bank(int k) {
     switch (k) {
-    case K_UP: if (U.ksel > 0) U.ksel--; return 1;
-    case K_DOWN: if (U.ksel < MAX_DEPOSITS - 1) U.ksel++; return 1;
+    case K_LEFT: case K_UP: U.ksel = (U.ksel + NBANKS - 1) % NBANKS; return 1;
+    case K_RIGHT: case K_DOWN: U.ksel = (U.ksel + 1) % NBANKS; return 1;
     case 'd': case 'D': prefill("deposit "); return 1;
+    case 'w': case 'W': prefill("withdraw "); return 1;
     case 'l': case 'L': prefill("borrow "); return 1;
     case 'r': case 'R': prefill("repay "); return 1;
-    case 'x': case 'X': {
-        char s[24]; snprintf(s, sizeof s, "withdraw %d", U.ksel + 1);
-        run_command(s); return 1;
-    }
     }
     return 0;
 }

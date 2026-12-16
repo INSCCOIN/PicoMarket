@@ -340,11 +340,11 @@ static const char *const USAGE[][2] = {
     { "alert", "alert TK >|< PRICE" },
     { "goto", "goto TK   open an asset" },
     { "watch", "watch TK   add/remove on the watchlist" },
-    { "bank", "bank   open the Bank" },
-    { "deposit", "deposit AMT|all [TERM]  3m 18m 5y .. 30y" },
-    { "withdraw", "withdraw N   break deposit N (1% fee)" },
-    { "borrow", "borrow AMT|max [TERM [monthly|yearly]]" },
-    { "repay", "repay AMT|all" },
+    { "bank", "bank [1-3]   open the Bank, pick a bank" },
+    { "deposit", "deposit AMT|all [BANK]   no term, no fee" },
+    { "withdraw", "withdraw AMT|all [BANK]" },
+    { "borrow", "borrow AMT|max [TERM [monthly|yearly]] [@BANK]" },
+    { "repay", "repay AMT|all [@BANK]   lines first" },
     { "save", "save SLOT" },
     { "load", "load SLOT" },
     { "speed", "speed x1.5 | speed 3s | speed max" },
@@ -354,9 +354,9 @@ static const char *const USAGE[][2] = {
     { "goal", "goal   scenario goal and progress" },
     { "review", "review   your trade review" },
     { "new", "new [SEED]   a new world" },
-    { "help", "help   the help pages" },
+    { "help", "help [CMD]   the help pages, or one command" },
     { "tour", "tour   the five-step tour on/off" },
-    { "admin", "admin COMMAND ...   (admin help)" },
+    { "/", "/COMMAND ...   admin: /help lists them" },
 };
 #define NUSAGE (int)(sizeof USAGE / sizeof USAGE[0])
 
@@ -393,6 +393,7 @@ static void cmd_hint(void) {
             return;
         }
     }
+    if (U.cmd[0] == '/') { gfx_text(0, 24, "admin: /cash 5k  /give TK 100  /bank 2 fail  /help", C_MAG, -1); return; }
     int cnt, v = verb_match(&cnt);
     if (v >= 0 && (cnt == 1 || U.cmd[n] == ' ')) gfx_text(0, 24, USAGE[v][1], C_CYAN, -1);
     else if (cnt > 1) {
@@ -467,6 +468,16 @@ static int asset_arg(int i) {
     return ai;
 }
 
+static int money_arg(const char *t, double *v);
+
+/* help CMD: the usage line of one command */
+static const char *cmd_usage(const char *c) {
+    static const char *const AL[][2] = { { "b", "buy" }, { "s", "sell" }, { "dep", "deposit" }, { "wd", "withdraw" }, { "go", "goto" }, { "admin", "/" } };
+    for (unsigned i = 0; i < sizeof AL / sizeof *AL; i++) if (!strcasecmp(AL[i][0], c)) c = AL[i][1];
+    for (int i = 0; i < NUSAGE; i++) if (!strcasecmp(USAGE[i][0], c)) return USAGE[i][1];
+    return NULL;
+}
+
 static void trade_cmd(int side) {
     /* side TICK qty|$amt|all [@ price] [gtc] [stop P] [trail N] [twap N] [sl P] [tp P] */
     if (ntok > 1 && find_asset(tok[1]) < 0 && drv_command(side, tok[1], ntok > 2 ? tok[2] : NULL)) return;
@@ -481,7 +492,7 @@ static void trade_cmd(int side) {
     int dollars = 0, all = 0;
     float qv = 0;
     if (eq(qs, "all") || eq(qs, "max")) all = 1;
-    else if (qs[0] == '$') { dollars = 1; qv = (float)atof(qs + 1); }
+    else if (qs[0] == '$') { double d; if (!money_arg(qs, &d)) { ui_msg(C_DN, "'%s' is not an amount", qs); return; } dollars = 1; qv = (float)d; }
     else qv = (float)atof(qs);
     for (int i = 3; i < ntok; i++) {
         if ((eq(tok[i], "@") || eq(tok[i], "at") || eq(tok[i], "limit")) && i + 1 < ntok) { o.type = OT_LIMIT; o.price = (float)atof(tok[++i]); }
@@ -569,11 +580,43 @@ static void fair_list(void) {
     ui_msg(C_MAG, "Most mispriced assets listed in News (4)");
 }
 
-static int term_months(const char *t);
+/* "18m", "5y", "30y" or a bare number of months: 1..360, else 0 */
+static int term_months(const char *t) {
+    char *e; long n = strtol(t, &e, 10);
+    if (e == t) return 0;
+    if (*e == 'y' || *e == 'Y') { n *= 12; e++; }
+    else if (*e == 'm' || *e == 'M') e++;
+    if (*e) return 0;
+    return n >= 1 && n <= MAX_TERM_MONTHS ? (int)n : 0;
+}
+
+/* "5000", "$5,000", "5k", "2.5m", "1b": 1 if it was money */
+static int money_arg(const char *t, double *v) {
+    char b[24]; int n = 0;
+    if (*t == '$') t++;
+    for (; *t && n < 22; t++) if (*t != ',') b[n++] = *t;
+    b[n] = 0;
+    char *e; double x = strtod(b, &e);
+    if (e == b) return 0;
+    if (*e == 'k' || *e == 'K') { x *= 1e3; e++; }
+    else if (*e == 'm' || *e == 'M') { x *= 1e6; e++; }
+    else if (*e == 'b' || *e == 'B') { x *= 1e9; e++; }
+    if (*e) return 0;
+    *v = x;
+    return 1;
+}
+/* a bank: "@2", "#2", "b2" or "bank2"; with bare_ok also a plain 1-3. 0-based, or -1 */
+static int bank_tok(const char *t, int bare_ok) {
+    if (*t == '@' || *t == '#') t++;
+    else if ((t[0] == 'b' || t[0] == 'B') && !strncasecmp(t, "bank", 4)) t += 4;
+    else if ((t[0] == 'b' || t[0] == 'B') && t[1] >= '1' && t[1] <= '9' && !t[2]) t++;
+    else if (!bare_ok) return -1;
+    return t[0] >= '1' && t[0] < '1' + NBANKS && !t[1] ? t[0] - '1' : -1;
+}
 
 static void admin_cmd(void) {
     if (ntok < 2 || eq(tok[1], "help")) {
-        ui_msg(C_MAG, "Admin commands: see Help (0), last pages");
+        ui_msg(C_MAG, "Admin commands: see the last Help pages");
         U.screen = SCR_HELP; U.hpage = 99;
         return;
     }
@@ -584,75 +627,91 @@ static void admin_cmd(void) {
         return;
     }
     if (G.cheated < 255) G.cheated++;
-    add_news(255, 0, "Admin: %.52s", strlen(admin_line) > 6 ? admin_line + 6 : admin_line);
+    add_news(255, 0, "Admin: %.52s", admin_line);
     float pct;
 
     /* ---- the originals ---- */
     if (eq(c, "cash") && ntok > 2) {
-        double v = atof(tok[2]);
+        double v; if (!money_arg(tok[2], &v)) { ui_msg(C_DN, "/cash AMT (5000, 5k, -2m)"); return; }
         if (!(fabs(v) <= 1e12)) { ui_msg(C_DN, "Up to 1,000,000,000,000 at a time"); return; }
         G.acc[0].cash += v; ui_msg(C_MAG, "Cash adjusted"); return;
     }
-    if (eq(c, "loan") && ntok > 2) {
-        double v = atof(tok[2]);
-        if (!(v >= 0 && v <= 1e12)) { ui_msg(C_DN, "Loan must be 0 to 1,000,000,000,000"); return; }
-        G.acc[0].cash += v - G.loan; G.loan = v; ui_msg(C_MAG, "Loan set"); return;
+    /* ---- the banks ---- */
+    if (eq(c, "loan") && ntok > 2) {     /* /loan N [@B]: set your credit line at a bank */
+        double v; int bk = ntok > 3 ? bank_tok(tok[3], 1) : U.ksel;
+        if (!money_arg(tok[2], &v) || !(v >= 0 && v <= 1e12) || bk < 0) { ui_msg(C_DN, "/loan AMT [BANK]"); return; }
+        G.acc[0].cash += v - G.bk_line[bk]; G.bk_line[bk] = v; ui_msg(C_MAG, "Credit line at bank %d set", bk + 1); return;
     }
     if (eq(c, "credit") && ntok > 2) {
         for (int g = CR_AAA; g <= CR_CCC; g++)
             if (eq(tok[2], credit_name(g))) { G.credit = (uint8_t)g; G.credit_clock = 0; ui_msg(C_MAG, "Credit %s", credit_name(g)); return; }
         ui_msg(C_DN, "Grade AAA AA A BBB BB B or CCC"); return;
     }
-    /* ---- the bank ---- */
-    if (eq(c, "deposit") && ntok > 2) {   /* a deposit paid for by the admin, not from cash */
-        double v = atof(tok[2]); int mo = ntok > 3 ? term_months(tok[3]) : 3;
-        if (!(v >= 1 && v <= 1e12) || mo <= 0) { ui_msg(C_DN, "admin deposit AMT [1m..30y]"); return; }
-        G.acc[0].cash += v;
-        int k = bank_deposit(v, mo * DAYS_PER_MONTH); EV.msg[0] = 0;
-        if (k < 0) { G.acc[0].cash -= v; ui_msg(C_DN, "No free deposit slot"); }
-        else ui_msg(C_MAG, "Deposit #%d added", k + 1);
-        return;
+    if (eq(c, "deposit") && ntok > 2) {  /* a deposit the admin pays for */
+        double v; int bk = ntok > 3 ? bank_tok(tok[3], 1) : U.ksel;
+        if (!money_arg(tok[2], &v) || !(v >= 1 && v <= 1e12) || bk < 0) { ui_msg(C_DN, "/deposit AMT [BANK]"); return; }
+        G.bk_dep[bk] += v; ui_msg(C_MAG, "Deposit added at bank %d", bk + 1); return;
     }
-    if (eq(c, "mature")) {               /* deposits pay out now, with full-term interest */
-        int n = 0;
-        for (int k = 0; k < MAX_DEPOSITS; k++)
-            if (G.dep_amt[k] > 0 && (ntok < 3 || eq(tok[2], "all") || atoi(tok[2]) == k + 1)) { bank_mature(k); n++; }
-        ui_msg(n ? C_MAG : C_DN, n ? "%d deposit%s matured" : "No such deposit", n, n == 1 ? "" : "s");
-        return;
+    if (eq(c, "tloan") && ntok > 3) {    /* a term loan past the limit and the grade */
+        double v; int mo = term_months(tok[3]), pay = TP_END, bk = U.ksel;
+        for (int i = 4; i < ntok; i++) {
+            if (eq(tok[i], "monthly")) pay = TP_MONTH; else if (eq(tok[i], "yearly")) pay = TP_YEAR;
+            else if (bank_tok(tok[i], 1) >= 0) bk = bank_tok(tok[i], 1);
+        }
+        if (!money_arg(tok[2], &v) || !(v > 0 && v <= 1e12) || mo <= 0) { ui_msg(C_DN, "/tloan AMT TERM [monthly|yearly] [BANK]"); return; }
+        int k = 0; while (k < MAX_TLOANS && G.tl_amt[k] > 0) k++;
+        if (k == MAX_TLOANS) { ui_msg(C_DN, "All 4 term loan slots are in use"); return; }
+        G.tl_amt[k] = v; G.tl_rate[k] = bank_term_rate(bk, mo); G.tl_bank[k] = (uint8_t)bk; G.tl_start[k] = (int16_t)G.day;
+        G.tl_days[k] = (int16_t)(mo * DAYS_PER_MONTH); G.tl_pay[k] = (uint8_t)(pay == TP_YEAR && mo < 12 ? TP_MONTH : pay);
+        G.acc[0].cash += v; ui_msg(C_MAG, "Term loan added at bank %d", bk + 1); return;
     }
-    if (eq(c, "forgive")) {              /* debt written off: all, line, or term loan N */
+    if (eq(c, "forgive")) {              /* /forgive [all|lines|N]: N = the Nth term loan listed */
         const char *w = ntok > 2 ? tok[2] : "all";
         double before = bank_debt();
-        if (eq(w, "all") || eq(w, "line")) G.loan = 0;
+        if (eq(w, "all") || eq(w, "lines") || eq(w, "line")) memset(G.bk_line, 0, sizeof G.bk_line);
         if (eq(w, "all")) memset(G.tl_amt, 0, sizeof G.tl_amt);
-        else if (!eq(w, "line")) {
-            int n = atoi(w), seen = 0;   /* N counts the open term loans, as the Bank screen lists them */
+        else if (!eq(w, "lines") && !eq(w, "line")) {
+            int n = atoi(w), seen = 0;
             for (int k = 0; k < MAX_TLOANS; k++) if (G.tl_amt[k] > 0 && ++seen == n) G.tl_amt[k] = 0;
         }
         char m[24]; fmt_money(m, before - bank_debt());
         ui_msg(C_MAG, "Forgiven %s", m);
         return;
     }
-    if (eq(c, "tloan") && ntok > 3) {    /* set up a term loan past the limit and the grade */
-        double v = atof(tok[2]); int mo = term_months(tok[3]);
-        int pay = ntok > 4 ? (eq(tok[4], "monthly") ? TP_MONTH : eq(tok[4], "yearly") ? TP_YEAR : TP_END) : TP_END;
-        if (!(v > 0 && v <= 1e12) || mo <= 0) { ui_msg(C_DN, "admin tloan AMT TERM [monthly|yearly]"); return; }
-        int k = 0; while (k < MAX_TLOANS && G.tl_amt[k] > 0) k++;
-        if (k == MAX_TLOANS) { ui_msg(C_DN, "All 4 term loan slots are in use"); return; }
-        G.tl_amt[k] = v; G.tl_rate[k] = tloan_rate(mo); G.tl_start[k] = (int16_t)G.day;
-        G.tl_days[k] = (int16_t)(mo * DAYS_PER_MONTH); G.tl_pay[k] = (uint8_t)(pay == TP_YEAR && mo < 12 ? TP_MONTH : pay);
-        G.acc[0].cash += v; ui_msg(C_MAG, "Term loan added"); return;
-    }
     if (eq(c, "freeloans")) { G.bank_free = !G.bank_free; ui_msg(C_MAG, "Loan interest %s", G.bank_free ? "OFF" : "ON"); return; }
-    if (eq(c, "loancall")) {             /* a loan margin call now, whatever the numbers */
+    if (eq(c, "loancall")) {
         if (bank_debt() <= 0) { ui_msg(C_DN, "No debt to call"); return; }
-        bank_call(); return;   /* its message comes through EV */
+        bank_call(); return;
     }
-    if (eq(c, "bankreset")) {            /* no deposits, no debt, grade A, counters cleared */
-        memset(G.dep_amt, 0, sizeof G.dep_amt); memset(G.tl_amt, 0, sizeof G.tl_amt);
-        G.loan = 0; G.credit = CR_A; G.credit_clock = 0; G.loan_calls = 0;
+    if (eq(c, "bankreset")) {            /* no deposits or debt anywhere, grade A */
+        memset(G.bk_dep, 0, sizeof G.bk_dep); memset(G.bk_line, 0, sizeof G.bk_line); memset(G.tl_amt, 0, sizeof G.tl_amt);
+        memset(G.bk_earned, 0, sizeof G.bk_earned);
+        G.credit = CR_A; G.credit_clock = 0; G.loan_calls = 0;
         G.bank_int_in = G.bank_int_out = 0; G.bank_free = 0;
-        ui_msg(C_MAG, "Bank reset (deposits and loans gone; cash kept)"); return;
+        ui_msg(C_MAG, "Banks reset (deposits and loans gone; cash kept)"); return;
+    }
+    if (eq(c, "banks") || (eq(c, "bank") && ntok > 2 && eq(tok[2], "new"))) {   /* three new banks; balances keep their slots */
+        G.bk_ready = 0; bank_setup(0); U.screen = SCR_BANK; ui_msg(C_MAG, "Three new banks"); return;
+    }
+    if (eq(c, "bank") && ntok > 3) {     /* /bank N rate dep|loan PCT|market, /bank N fail, /bank N tie TK */
+        int bk = bank_tok(tok[2], 1);
+        if (bk < 0) { ui_msg(C_DN, "Bank 1, 2 or 3"); return; }
+        if (eq(tok[3], "fail")) { bank_fail(bk); return; }
+        if (eq(tok[3], "tie") && ntok > 4) {
+            int ai = asset_arg(4); if (ai < 0) return;
+            if (!bank_can_tie(ai)) { ui_msg(C_DN, "A bank ties to a finance stock or an ETF"); return; }
+            bank_tie(bk, ai); ui_msg(C_MAG, "Bank %d is now %.30s", bk + 1, bank_name(bk)); return;
+        }
+        if (eq(tok[3], "rate") && ntok > 5) {
+            float *f = eq(tok[4], "dep") || eq(tok[4], "deposit") ? &G.bk_dep_fix[bk] : eq(tok[4], "loan") ? &G.bk_loan_fix[bk] : NULL;
+            if (!f) { ui_msg(C_DN, "/bank N rate dep|loan PCT|market"); return; }
+            if (eq(tok[5], "market")) { *f = 0; ui_msg(C_MAG, "Bank %d follows the market again", bk + 1); return; }
+            float pct = (float)atof(tok[5]);
+            if (!(pct > 0 && pct <= 100)) { ui_msg(C_DN, "Rate above 0 and up to 100%%"); return; }
+            *f = pct / 100; ui_msg(C_MAG, "Bank %d %s rate fixed at %.2f%%", bk + 1, f == &G.bk_dep_fix[bk] ? "deposit" : "loan", pct);
+            return;
+        }
+        ui_msg(C_DN, "/bank N rate dep|loan PCT|market, fail, tie TK"); return;
     }
     if (eq(c, "nomargin")) { G.nomargin = !G.nomargin; ui_msg(C_MAG, "Margin calls %s", G.nomargin ? "OFF" : "ON"); return; }
     if (eq(c, "freetrade")) { G.freetrade = !G.freetrade; ui_msg(C_MAG, "Commission %s", G.freetrade ? "OFF" : "ON"); return; }
@@ -768,7 +827,7 @@ static void admin_cmd(void) {
         ui_msg(C_MAG, "%s volatility now %.0f%%", G.a[ai].tk, v);
         return;
     }
-    if (eq(c, "freeze")) { G.frozen = !G.frozen; ui_msg(C_MAG, G.frozen ? "Prices frozen (admin freeze again to thaw)" : "Prices move again"); return; }
+    if (eq(c, "freeze")) { G.frozen = !G.frozen; ui_msg(C_MAG, G.frozen ? "Prices frozen (/freeze again to thaw)" : "Prices move again"); return; }
     if (eq(c, "day") && ntok > 2) {
         int d = atoi(tok[2]);
         if (d < G.day + 1) { ui_msg(C_DN, "Time only goes forward (use skip, or a day after %d)", G.day + 1); return; }
@@ -958,17 +1017,7 @@ static void admin_cmd(void) {
         ui_msg(C_MAG, "%s fair %s, price %s (%+.0f%%)", a->tk, p1, p2, (a->price / a->fair - 1) * 100);
         return;
     }
-    ui_msg(C_DN, "Unknown admin command (admin help)");
-}
-
-/* "18m", "5y", "30y" or a bare number of months: 1..360, else 0 */
-static int term_months(const char *t) {
-    char *e; long n = strtol(t, &e, 10);
-    if (e == t) return 0;
-    if (*e == 'y' || *e == 'Y') { n *= 12; e++; }
-    else if (*e == 'm' || *e == 'M') e++;
-    if (*e) return 0;
-    return n >= 1 && n <= MAX_TERM_MONTHS ? (int)n : 0;
+    ui_msg(C_DN, "Unknown admin command (/help lists them)");
 }
 
 void run_command(const char *line_in) {
@@ -977,8 +1026,14 @@ void run_command(const char *line_in) {
     strncpy(line, line_in, sizeof line - 1);
     line[sizeof line - 1] = 0;
     ntok = 0;
-    for (char *p = strtok(line, " "); p && ntok < 16; p = strtok(NULL, " ")) tok[ntok++] = p;
+    for (char *p = strtok(line, " "); p && ntok < 15; p = strtok(NULL, " ")) tok[ntok++] = p;
     if (!ntok) return;
+    /* "/cash 100" is an admin command: tok[0] = "/", tok[1] = "cash" */
+    if (tok[0][0] == '/') {
+        static char slash[] = "/";
+        if (tok[0][1]) { memmove(tok + 1, tok, sizeof tok[0] * ntok); ntok++; tok[1] = tok[0] + 1; }
+        tok[0] = slash;
+    }
     const char *c = tok[0];
     if (eq(c, "buy") || eq(c, "b")) trade_cmd(SIDE_BUY);
     else if (eq(c, "sell") || eq(c, "s")) trade_cmd(SIDE_SELL);
@@ -1116,63 +1171,82 @@ void run_command(const char *line_in) {
         U.running = 0; U.screen = SCR_MARKET;
         ui_msg(C_HI, "New world #%lu. Space to start.", (unsigned long)o.seed);
     }
-    else if (eq(c, "bank")) U.screen = SCR_BANK;
     else if (eq(c, "tour")) {
         CFG.tour = !CFG.tour; U.tour_step = 0; U.tour_saved = 0; settings_save();
         ui_msg(C_HI, CFG.tour ? "Tour on: follow the bar at the bottom" : "Tour off");
     }
-    else if (eq(c, "deposit") || eq(c, "dep")) {
-        if (ntok < 2) { ui_msg(C_DIM, "deposit AMT [TERM]  e.g. 3m, 18m, 5y, 30y (default 3m)"); return; }
-        double v = eq(tok[1], "all") ? floor(free_cash(OWNER_PLAYER)) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
-        int mo = ntok > 2 ? term_months(tok[2]) : 3;
-        if (mo <= 0) { ui_msg(C_DN, "Term: 1m to 360m, or 1y to 30y"); return; }
-        EV.msg[0] = 0;
-        int k = bank_deposit(v, mo * DAYS_PER_MONTH);
-        ui_msg(k >= 0 ? C_UP : C_DN, "%s", EV.msg); EV.msg[0] = 0;
-        if (k >= 0) { U.screen = SCR_BANK; U.ksel = k; }
+    else if (eq(c, "bank") || eq(c, "banks")) {
+        int bk = ntok > 1 ? bank_tok(tok[1], 1) : -1;
+        if (bk >= 0) U.ksel = bk;
+        U.screen = SCR_BANK;
     }
-    else if (eq(c, "withdraw") || eq(c, "break")) {
-        int k = ntok > 1 ? atoi(tok[1]) - 1 : U.ksel;
-        if (k < 0 || k >= MAX_DEPOSITS || G.dep_amt[k] <= 0) { ui_msg(C_DN, "No deposit #%d", k + 1); return; }
-        char m[24]; fmt_money(m, G.dep_amt[k] * 0.99);
-        bank_break(k); ui_msg(C_ORANGE, "Deposit #%d broken: %s back (1%% fee, no interest)", k + 1, m);
+    else if (eq(c, "deposit") || eq(c, "dep") || eq(c, "withdraw") || eq(c, "wd")) {
+        /* deposit AMT|all [BANK]   withdraw AMT|all [BANK]: no terms, no fees */
+        int in = eq(c, "deposit") || eq(c, "dep");
+        int bk = ntok > 2 ? bank_tok(tok[2], 1) : U.ksel;
+        double v;
+        if (ntok < 2 || bk < 0) { ui_msg(C_DIM, in ? "deposit AMT|all [BANK 1-3]" : "withdraw AMT|all [BANK 1-3]"); return; }
+        if (eq(tok[1], "all")) v = in ? floor(free_cash(OWNER_PLAYER) * 100) / 100 : G.bk_dep[bk];
+        else if (!money_arg(tok[1], &v)) { ui_msg(C_DN, "'%s' is not an amount", tok[1]); return; }
+        char m[24];
+        if (in) {
+            EV.msg[0] = 0;
+            if (bank_deposit(bk, v)) { fmt_money(m, v); ui_msg(C_UP, "Deposited %s at %.24s", m, bank_name(bk)); }
+            else ui_msg(C_DN, "%s", EV.msg);
+            EV.msg[0] = 0;
+        } else {
+            double got = bank_withdraw(bk, v); fmt_money(m, got);
+            ui_msg(got > 0 ? C_UP : C_DN, got > 0 ? "Withdrew %s" : "Nothing on deposit there", m);
+        }
+        U.ksel = bk; U.screen = SCR_BANK;
     }
     else if (eq(c, "borrow")) {
-        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT|max [TERM [monthly|yearly]]"); return; }
-        double v = eq(tok[1], "max") ? floor(borrow_room()) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
-        int mo = ntok > 2 ? term_months(tok[2]) : 0;
-        if (ntok > 2 && mo <= 0) { ui_msg(C_DN, "Term: 1m to 360m, or 1y to 30y"); return; }
+        /* borrow AMT|max [TERM [monthly|yearly]] [@BANK]: no term = the credit line */
+        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT|max [TERM [monthly|yearly]] [@BANK]"); return; }
+        double v; int mo = 0, pay = TP_END, bk = U.ksel;
+        if (eq(tok[1], "max")) v = floor(borrow_room());
+        else if (!money_arg(tok[1], &v)) { ui_msg(C_DN, "'%s' is not an amount", tok[1]); return; }
+        for (int i = 2; i < ntok; i++) {
+            const char *w = tok[i];
+            if (eq(w, "monthly") || eq(w, "month")) pay = TP_MONTH;
+            else if (eq(w, "yearly") || eq(w, "year") || eq(w, "annual")) pay = TP_YEAR;
+            else if (eq(w, "end")) pay = TP_END;
+            else if (bank_tok(w, 0) >= 0) bk = bank_tok(w, 0);
+            else if (term_months(w) > 0) mo = term_months(w);
+            else { ui_msg(C_DN, "Don't understand '%s' (term 1m-30y, monthly, yearly, @BANK)", w); return; }
+        }
+        if (pay != TP_END && !mo) { ui_msg(C_DN, "Payments need a term, e.g. borrow 5k 5y monthly"); return; }
         EV.msg[0] = 0;
         char m[24]; fmt_money(m, v);
         if (!mo) {
-            if (bank_borrow(v)) ui_msg(C_HI, "Borrowed %s on the credit line at %.2f%%", m, loan_rate() * 100);
+            if (bank_borrow(bk, v)) ui_msg(C_HI, "Borrowed %s from %.20s at %.2f%%", m, bank_name(bk), bank_line_rate(bk) * 100);
             else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
         } else {
-            int pay = TP_END;
-            if (ntok > 3) {
-                const char *w = tok[3];
-                if (eq(w, "monthly") || eq(w, "month") || eq(w, "m")) pay = TP_MONTH;
-                else if (eq(w, "yearly") || eq(w, "year") || eq(w, "annual") || eq(w, "y")) pay = TP_YEAR;
-                else if (eq(w, "end") || eq(w, "bullet")) pay = TP_END;
-                else { ui_msg(C_DN, "Payments: monthly, yearly or end"); return; }
-            }
-            int k = bank_borrow_term(v, mo, pay);
-            if (k >= 0) {
-                char q[24]; fmt_money(q, tloan_payment(k));
-                if (G.tl_pay[k] == TP_END) ui_msg(C_HI, "Borrowed %s for %d months at %.2f%%, due at the end", m, mo, G.tl_rate[k] * 100);
-                else ui_msg(C_HI, "Borrowed %s at %.2f%%: %s a %s", m, G.tl_rate[k] * 100, q, G.tl_pay[k] == TP_YEAR ? "year" : "month");
-            }
-            else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
+            int k = bank_borrow_term(bk, v, mo, pay);
+            if (k < 0) ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
+            else if (G.tl_pay[k] == TP_END) ui_msg(C_HI, "Borrowed %s for %d months at %.2f%%, due at the end", m, mo, G.tl_rate[k] * 100);
+            else { char q[24]; fmt_money(q, tloan_payment(k)); ui_msg(C_HI, "Borrowed %s at %.2f%%: %s a %s", m, G.tl_rate[k] * 100, q, G.tl_pay[k] == TP_YEAR ? "year" : "month"); }
         }
         EV.msg[0] = 0;
+        U.ksel = bk;
     }
     else if (eq(c, "repay")) {
-        if (bank_debt() <= 0) { ui_msg(C_DIM, "No loan to repay"); return; }
-        double v = ntok < 2 || eq(tok[1], "all") ? bank_debt() : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
-        double r = bank_repay(v); char m[24]; fmt_money(m, r);
-        ui_msg(r > 0 ? C_UP : C_DN, r > 0 ? "Repaid %s (credit line first)" : "No free cash to repay with", m);
+        /* repay AMT|all [@BANK]: credit lines first, then the term loans that end soonest */
+        int bk = -1; double v = bank_debt();
+        for (int i = 2; i < ntok; i++) if (bank_tok(tok[i], 1) >= 0) bk = bank_tok(tok[i], 1);
+        double owed = bk < 0 ? bank_debt() : bank_debt_at(bk);
+        if (owed <= 0) { ui_msg(C_DIM, "No loan to repay"); return; }
+        if (ntok < 2 || eq(tok[1], "all")) v = owed;
+        else if (!money_arg(tok[1], &v)) { ui_msg(C_DN, "'%s' is not an amount", tok[1]); return; }
+        double r = bank_repay(bk, v); char m[24]; fmt_money(m, r);
+        ui_msg(r > 0 ? C_UP : C_DN, r > 0 ? "Repaid %s" : "No free cash to repay with", m);
     }
-    else if (eq(c, "admin")) admin_cmd();
-    else if (eq(c, "help") || eq(c, "?")) { U.screen = SCR_HELP; U.hpage = 3; }
+    else if (c[0] == '/') { admin_cmd(); }
+    else if (eq(c, "admin")) ui_msg(C_DN, "Admin commands start with / now: /cash 1000, /help");
+    else if (eq(c, "help") || eq(c, "?")) {
+        const char *u = ntok > 1 ? cmd_usage(tok[1]) : NULL;
+        if (u) ui_msg(C_HI, "%s", u);
+        else { U.screen = SCR_HELP; U.hpage = 3; }
+    }
     else ui_msg(C_DN, "Unknown command '%s' (try help)", c);
 }

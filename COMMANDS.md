@@ -1,6 +1,6 @@
 # PicoMarket commands
 
-Press **`:`** or **`/`** in a game to open the command line, type a command,
+Press **`:`** (or **`/`** for admin commands) in a game to open the command line, type a command,
 then press **Enter**. Up/Down on the command line recalls your last 16
 commands. Tickers are not case-sensitive (`nova` = `NOVA`).
 
@@ -15,9 +15,10 @@ In the examples, `NOVA` stands for any ticker.
 | `Space` | Pause / resume the clock |
 | `+` / `-` | Speed: x0.25 up to x100, then MAX (16 steps) |
 | `.` / `F2` / `F3` | Step 1 hour / 1 day / 1 week |
-| `1`..`6`, `0` | Hubs: 1 Market (List, Heatmap), 2 Asset (Quote, Chart), 3 Me (Portfolio, Orders, Bank, Review), 4 World (News, Economy, Brokers), 5 Desk (Futures & FX, Log), 6 Saves, 0 Options (on the open stock). Press the number again for the hub's next page |
+| `1`..`7`, `0` | Hubs: 1 Market (List, Heatmap), 2 Asset (Quote, Chart), 3 Me (Portfolio, Orders, Review), 4 World (News, Economy, Brokers), 5 Desk (Futures & FX, Log), 6 Saves, 7 Bank, 0 Options (on the open stock). Press the number again for the hub's next page |
 | `Esc` | Back to the market |
-| `:` or `/` | Command line. `Tab` completes the command or ticker; the line above shows its usage |
+| `:` | Command line. `Tab` completes the command or ticker; the line above shows its usage |
+| `/` | Command line, started with `/` for an admin command |
 | `M` | Main menu |
 | `F1` | Help for the screen you are on (`F1` again goes back) |
 | `F4` | Futures & currencies |
@@ -65,8 +66,35 @@ EURUSD, GBPUSD, USDJPY and AUDUSD.
 
 ## Bank
 
+There are three banks, made up for each new game. Each is tied to a listed
+asset: a Finance stock (the bank *is* that company) or an ETF (a private bank
+whose health follows that fund). Each sets its own deposit and loan rates.
+`BANK` is `1`, `2` or `3` (also `@2`, `#2`, `b2`); without it the bank
+selected on the Bank screen is used. Amounts take `5000`, `5k`, `1.5m`, `$2,000`.
+
 | Command | What it does |
 |---|---|
+| `bank [BANK]` | Open the Bank (hub `7`) |
+| `deposit AMT\|all [BANK]` (`dep`) | Put cash in a bank. No term: it stays there, earning the bank's rate, until you withdraw it |
+| `withdraw AMT\|all [BANK]` (`wd`) | Take a deposit back out, no fee |
+| `borrow AMT\|max [@BANK]` | Borrow on that bank's credit line (floating rate) |
+| `borrow AMT TERM [monthly\|yearly] [@BANK]` | A fixed-rate term loan of 1 to 360 months (`18m`, `10y`). `monthly`/`yearly` pays it off in instalments from cash; otherwise it is due at the end. Up to 4 |
+| `repay AMT\|all [@BANK]` | Pay debt down: credit lines first, then term loans ending soonest |
+| `help CMD` | How to use one command, e.g. `help borrow` |
+
+On the Bank screen (`7`): `←`/`→` choose a bank, `D` deposit, `W` withdraw,
+`L` borrow, `R` repay. Rates start from the policy rate (term loans from the
+yield curve), plus the bank's own offset and your credit-grade spread (AAA 1%
+… CCC 10%). A bank whose asset falls hard is STRESSED and pays and charges
+more; past -45% over 60 days, or if its company is in distress, it stops
+lending. If its stock is delisted the bank **fails**: deposits are paid back up
+to $250,000 plus half of the rest, debts stay owed, and a new bank takes its
+place. Spread money across banks to be safe. Your credit limit is your equity
+times 100% (AAA) down to 0% (CCC), reviewed every 21 trading days; missed
+instalments cost a grade. If equity falls below a third of your debt, the
+banks make a loan margin call.
+
+---|---|
 | `bank` | Open the Bank (hub `3`, page Bank) |
 | `deposit AMT [TERM]` | Lock cash in a term deposit of 1 to 360 months: `3m`, `18m`, `5y`, `30y` (default 3m; `all` = all free cash). Up to 6 |
 | `withdraw N` | Break deposit N early: principal back less 1%, no interest |
@@ -118,14 +146,14 @@ If equity falls below a third of all your debt, the bank makes a loan margin cal
 | `save` | `save 2` | Save to slot 2 (1-8); `save` alone uses the quick-save slot |
 | `load` | `load 2` | Load slot 2 |
 | `new` | `new` / `new 123456` | New game, with an optional world seed |
-| `admin` | `admin help` | Admin and sandbox commands (below) |
+| `admin` | `/help` | Admin and sandbox commands (below) |
 
 ---
 
 ## Admin commands
 
-Type `admin` followed by the command, e.g. `admin crash 20`.
-`admin help` opens their help pages.
+Type `admin` followed by the command, e.g. `/crash 20`.
+`/help` opens their help pages.
 
 > Every admin command is logged in the News, and the game is marked as
 > using them. A scenario or challenge played with admin commands is
@@ -135,88 +163,93 @@ Type `admin` followed by the command, e.g. `admin crash 20`.
 
 | Command | What it does |
 |---|---|
-| `admin crash [PCT]` | Market-wide crash |
-| `admin boom [PCT]` | Market-wide boom |
-| `admin news TK\|sector\|market\|crypto PCT` | Fake news moving a ticker, a sector, the market or crypto |
-| `admin pump TK PCT` | Push a price up |
-| `admin dump TK PCT` | Push a price down |
-| `admin price TK P` | Set a price |
-| `admin vol TK PCT` | Set an asset's volatility (1-300% a year) |
-| `admin halt TK [HRS]` | Halt trading |
-| `admin unhalt TK` | Resume trading |
-| `admin phase expansion\|peak\|contraction\|trough\|recovery` | Set the economic phase |
-| `admin rate PCT` | Set the central-bank rate |
-| `admin freeze` | Freeze / unfreeze prices |
-| `admin skip DAYS` | Skip ahead |
-| `admin day N` | Jump forward to day N (time only goes forward) |
+| `/crash [PCT]` | Market-wide crash |
+| `/boom [PCT]` | Market-wide boom |
+| `/news TK\|sector\|market\|crypto PCT` | Fake news moving a ticker, a sector, the market or crypto |
+| `/pump TK PCT` | Push a price up |
+| `/dump TK PCT` | Push a price down |
+| `/price TK P` | Set a price |
+| `/vol TK PCT` | Set an asset's volatility (1-300% a year) |
+| `/halt TK [HRS]` | Halt trading |
+| `/unhalt TK` | Resume trading |
+| `/phase expansion\|peak\|contraction\|trough\|recovery` | Set the economic phase |
+| `/rate PCT` | Set the central-bank rate |
+| `/freeze` | Freeze / unfreeze prices |
+| `/skip DAYS` | Skip ahead |
+| `/day N` | Jump forward to day N (time only goes forward) |
 
 ### Companies
 
 | Command | What it does |
 |---|---|
-| `admin ipo` | A new company lists now |
-| `admin takeover TK [PCT]` | Cash takeover at a premium |
-| `admin split TK 3` / `admin split TK 1:10` | Stock split / reverse split |
-| `admin crisis TK` | Start a debt crisis |
-| `admin dividend TK AMT` | Declare a dividend |
-| `admin earnings TK` | Report earnings now |
-| `admin bankrupt TK` | Bankrupt the company |
-| `admin rename TK NEW [Name]` | New ticker and, optionally, a new name |
+| `/ipo` | A new company lists now |
+| `/takeover TK [PCT]` | Cash takeover at a premium |
+| `/split TK 3` / `/split TK 1:10` | Stock split / reverse split |
+| `/crisis TK` | Start a debt crisis |
+| `/dividend TK AMT` | Declare a dividend |
+| `/earnings TK` | Report earnings now |
+| `/bankrupt TK` | Bankrupt the company |
+| `/rename TK NEW [Name]` | New ticker and, optionally, a new name |
 
 ### You and the brokers
 
 | Command | What it does |
 |---|---|
-| `admin cash N` | Add cash (negative takes cash away) |
-| `admin give TK QTY` | Add a position (negative = short) |
-| `admin clear` | Close all positions at market |
-| `admin undo` | Undo your last trade |
-| `admin resetstats` | Count returns from now |
-| `admin broker add [strategy]` | Add an AI fund |
-| `admin broker NAME cash N` | Set a fund's cash |
-| `admin broker NAME remove` | Remove a fund |
+| `/cash N` | Add cash (negative takes cash away) |
+| `/give TK QTY` | Add a position (negative = short) |
+| `/clear` | Close all positions at market |
+| `/undo` | Undo your last trade |
+| `/resetstats` | Count returns from now |
+| `/broker add [strategy]` | Add an AI fund |
+| `/broker NAME cash N` | Set a fund's cash |
+| `/broker NAME remove` | Remove a fund |
 
 `NAME` is the first word of the fund's name.
 
 ### The bank
 
+`BANK` is 1, 2 or 3; when left out, bank 1.
+
 | Command | What it does |
 |---|---|
-| `admin loan N` | Set your credit line (cash changes to match) |
-| `admin credit GRADE` | Set your credit grade (AAA AA A BBB BB B CCC) |
-| `admin deposit AMT [TERM]` | Add a deposit without spending cash (1m to 30y, default 3m) |
-| `admin mature [N\|all]` | Pay deposit N, or all, out now with full-term interest |
-| `admin tloan AMT TERM [monthly\|yearly]` | Add a term loan, ignoring the limit and grade |
-| `admin forgive [all\|line\|N]` | Write debt off: everything, the credit line, or the Nth term loan |
-| `admin freeloans` | Loans charge no interest (on/off) |
-| `admin loancall` | Make a loan margin call now |
-| `admin bankreset` | Remove all deposits and loans, grade back to A (cash kept) |
+| `/banks` or `/bank new` | Make three new banks (balances move with them) |
+| `/bank BANK rate dep\|loan PCT` | Fix a bank's deposit or loan rate; `market` instead of PCT undoes it |
+| `/bank BANK tie TK` | Tie the bank to another Finance stock or ETF |
+| `/bank BANK fail` | The bank fails now |
+| `/loan AMT [BANK]` | Set your credit line at that bank (cash changes to match) |
+| `/deposit AMT [BANK]` | Add a deposit without spending cash |
+| `/tloan AMT TERM [monthly\|yearly] [BANK]` | Add a term loan, ignoring the limit and grade |
+| `/credit GRADE` | Set your credit grade (AAA AA A BBB BB B CCC) |
+| `/forgive [all\|lines\|N]` | Write debt off: everything, the credit lines, or the Nth term loan |
+| `/freeloans` | Loans charge no interest (on/off) |
+| `/loancall` | Make a loan margin call now |
+| `/bankreset` | Remove all deposits and loans, grade back to A (cash kept) |
 
 ### Utility
 
 | Command | What it does |
 |---|---|
-| `admin fair [TK]` | Fair value against the price |
-| `admin reveal` | Show fair values on charts |
-| `admin nomargin` | Margin calls on / off |
-| `admin freetrade` | Fees on / off |
-| `admin log` | How many admin commands were used |
+| `/fair [TK]` | Fair value against the price |
+| `/reveal` | Show fair values on charts |
+| `/nomargin` | Margin calls on / off |
+| `/freetrade` | Fees on / off |
+| `/log` | How many admin commands were used |
 
 ### Rates and bonds
 
 | Command | What it does |
 |---|---|
-| `admin yield 2y\|10y\|hy PCT` | Set a yield (`hy` = high-yield spread over government) |
-| `admin invert [PCT]` | 10Y below 2Y by PCT (default 0.5) |
+| `/yield 2y\|10y\|hy PCT` | Set a yield (`hy` = high-yield spread over government) |
+| `/invert [PCT]` | 10Y below 2Y by PCT (default 0.5) |
 
 ### Crypto events
 
 | Command | What it does |
 |---|---|
-| `admin depeg [PCT]` | Stablecoin off its peg (default -20, `0` fixes it) |
-| `admin unlock COIN [PCT]` | Token unlock now |
-| `admin halving COIN` | Cut new supply |
-| `admin burn COIN [PCT]` | Burn supply |
-| `admin hype COIN -1..1` | Set the coin's own hype |
+| `/depeg [PCT]` | Stablecoin off its peg (default -20, `0` fixes it) |
+| `/unlock COIN [PCT]` | Token unlock now |
+| `/halving COIN` | Cut new supply |
+| `/burn COIN [PCT]` | Burn supply |
+| `/hype COIN -1..1` | Set the coin's own hype |
 
 Bonds and index funds can't split, report earnings or go bankrupt.

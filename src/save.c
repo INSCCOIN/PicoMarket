@@ -59,7 +59,9 @@ static const Fld F_GAME[] = {
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
     F(Game, dep_amt, T_F64), F(Game, dep_rate, T_F32), F(Game, dep_start, T_I16), F(Game, dep_days, T_I16),
-    F(Game, loan, T_F64), F(Game, tl_amt, T_F64), F(Game, tl_rate, T_F32), F(Game, tl_start, T_I16), F(Game, tl_days, T_I16), F(Game, tl_pay, T_U8), F(Game, bank_int_in, T_F64), F(Game, bank_int_out, T_F64),
+    F(Game, loan, T_F64), F(Game, bk_ai, T_U8), F(Game, bk_kind, T_U8), F(Game, bk_nm, T_U8), F(Game, bk_ready, T_U8),
+    F(Game, bk_dep_off, T_F32), F(Game, bk_loan_off, T_F32), F(Game, bk_dep_fix, T_F32), F(Game, bk_loan_fix, T_F32),
+    F(Game, bk_dep, T_F64), F(Game, bk_line, T_F64), F(Game, bk_earned, T_F64), F(Game, tl_bank, T_U8), F(Game, tl_amt, T_F64), F(Game, tl_rate, T_F32), F(Game, tl_start, T_I16), F(Game, tl_days, T_I16), F(Game, tl_pay, T_U8), F(Game, bank_int_in, T_F64), F(Game, bank_int_out, T_F64),
     F(Game, credit, T_U8), F(Game, credit_clock, T_U8), F(Game, loan_calls, T_U8), F(Game, bank_free, T_U8),
     F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16), F(Game, ppos, T_F64), F(Game, pavg, T_F32), F(Game, drip_acc, T_F32),
     F(Game, d_hist_n, T_I16), F(Game, d_hist_pos, T_I16),
@@ -638,6 +640,7 @@ int load_game(int slot) {
     }
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
     sanitize();
+    bank_setup(0);   /* an older save gets its banks now */
     G.hdr_eq = equity_of(0);
     return match ? 1 : 2;
 }
