@@ -240,10 +240,11 @@ typedef struct { const char *name; char key; int n; SubPage p[4]; } Hub;
 static const Hub HUBS[] = {
     { "Mkt", '1', 2, { { "List", SCR_MARKET, 0 }, { "Heat", SCR_HEAT, 0 } } },
     { "Ast", '2', 2, { { "Quote", SCR_ASSET, 0 }, { "Chart", SCR_CHART, 0 } } },
-    { "Me",     '3', 4, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Bank", SCR_BANK, 0 }, { "Rev", SCR_PORT, 2 } } },
+    { "Me",     '3', 3, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Rev", SCR_PORT, 2 } } },
     { "World",  '4', 3, { { "News", SCR_NEWS, 0 }, { "Eco", SCR_MACRO, 0 }, { "Brk", SCR_BROKERS, 0 } } },
     { "Desk",   '5', 2, { { "FutFX", SCR_DERIV, 0 }, { "Log", SCR_LOG, 0 } } },
     { "Save",   '6', 1, { { "", SCR_SAVES, 0 } } },
+    { "Bank",   '7', 1, { { "", SCR_BANK, 0 } } },
     { "Opt",    '0', 1, { { "", SCR_OPTIONS, 0 } } },
 };
 #define NHUBS (int)(sizeof HUBS / sizeof HUBS[0])
@@ -443,7 +444,7 @@ static void draw_footer(void) {
         "</> [ ] V B/S/H/C A:alert G:chart O:options",
         "Up/Dn Ent X:close A:analytics R:review",
         "Up/Dn X:cancel E:amend Z:cancel all",
-        "D:deposit X:break L:borrow R:repay",
+        "</>:bank D:deposit W:withdraw L:borrow R:repay",
         "Up/Dn:scroll F:this asset only",
         "Up/Dn:scroll T:your trades / market tape",
         "V: sectors / yield curve / calendar",
@@ -613,7 +614,8 @@ static int global_key(int k) {
     if (k == '.' && !U.running) { step_hours(1); return 1; }
     if (k == K_F2) { U.running = 0; step_hours(HOURS_PER_DAY); return 1; }
     if (k == K_F3) { U.running = 0; step_hours(HOURS_PER_DAY * 5); return 1; }
-    if (k == ':' || k == '/' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
+    if (k == ':' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
+    if (k == '/') { U.cmd_on = 1; strcpy(U.cmd, "/"); U.cmd_len = 1; return 1; }   /* admin commands start with / */
     if (k == K_F5) {
         if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 1; }
         int ok = ui_save(CFG.quick_slot);

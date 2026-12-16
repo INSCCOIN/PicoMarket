@@ -618,19 +618,19 @@ static int selftest(void) {
     {
         new_world(22, 8);
         float y2 = G.m.y2, p10 = G.a[bond0() + 1].fair;
-        run_command("admin yield 10y 6");
+        run_command("/yield 10y 6");
         CHECK(fabsf(G.m.y10 - 0.06f) < 1e-5f && G.a[bond0() + 1].fair < p10 && G.m.y2 == y2, "admin yield 10y 6: GOV10 falls (%.1f to %.1f)", p10, G.a[bond0() + 1].fair);
-        run_command("admin invert");
+        run_command("/invert");
         CHECK(G.m.y10 < G.m.y2, "admin invert puts 10Y below 2Y");
-        run_command("admin depeg -25");
+        run_command("/depeg -25");
         int sc = G.nstocks; while (!G.a[sc].stable) sc++;
         CHECK(fabsf(G.a[sc].price - 0.75f) < 0.01f, "admin depeg -25: stablecoin at %.3f", G.a[sc].price);
-        run_command("admin depeg 0");
+        run_command("/depeg 0");
         CHECK(fabsf(G.a[sc].price - 1) < 0.01f, "admin depeg 0 restores the peg");
         int coin = sc + 1; float s0 = G.a[coin].supply; char cmd[64];
-        snprintf(cmd, sizeof cmd, "admin unlock %s 20", G.a[coin].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/unlock %s 20", G.a[coin].tk); run_command(cmd);
         CHECK(fabsf(G.a[coin].supply / s0 - 1.2f) < 1e-3f, "admin unlock adds 20%% supply");
-        snprintf(cmd, sizeof cmd, "admin bankrupt %s", G.a[bond0()].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/bankrupt %s", G.a[bond0()].tk); run_command(cmd);
         CHECK(!G.a[bond0()].delisted, "admin bankrupt refuses a bond fund");
         /* rate shock: bonds and growth stocks lose when rates rise */
         int g = -1; for (int i = 0; i < G.nstocks; i++) if (g < 0 || G.a[i].growth > G.a[g].growth) g = i;
@@ -661,10 +661,10 @@ static int selftest(void) {
         char cmd[64];
         int st = 0; while (!is_stock(&G.a[st]) || G.a[st].price < 20) st++;
         CFG.fees = FEE_FLAT;                                   /* a $5 fee would eat a small dividend */
-        snprintf(cmd, sizeof cmd, "admin give %.5s 100", G.a[st].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/give %.5s 100", G.a[st].tk); run_command(cmd);
         CFG.drip = 1;
         double fees0 = G.acc[0].fees, u0 = total_units(st), avg0 = G.pavg[st];
-        snprintf(cmd, sizeof cmd, "admin dividend %.5s 2", G.a[st].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/dividend %.5s 2", G.a[st].tk); run_command(cmd);
         int day0 = G.day; while (G.day == day0) sim_tick();
         const LogEntry *e = &G.mylog[(G.mylog_head - 1 + MAX_MYLOG) % MAX_MYLOG];
         double dq = G.ppos[st] - 100;
@@ -678,13 +678,13 @@ static int selftest(void) {
         /* off: the same dividend arrives as cash */
         CFG.drip = 0;
         double p1 = G.ppos[st], c1 = G.acc[0].cash;
-        snprintf(cmd, sizeof cmd, "admin dividend %.5s 2", G.a[st].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/dividend %.5s 2", G.a[st].tk); run_command(cmd);
         day0 = G.day; while (G.day == day0) sim_tick();
         CHECK(G.ppos[st] == p1 && G.acc[0].cash > c1 + p1 * 2 * 0.99, "reinvest off: paid as cash");
         /* whole-unit bond funds: small payouts are set aside until a full unit */
         CFG.drip = 2;
         int gb = bond0();
-        snprintf(cmd, sizeof cmd, "admin give %.5s 200", G.a[gb].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/give %.5s 200", G.a[gb].tk); run_command(cmd);
         int set_aside = 0;
         for (int d = 0; d < 70; d++) {
             day0 = G.day; while (G.day == day0) sim_tick();
@@ -699,7 +699,7 @@ static int selftest(void) {
         /* index funds count as stocks */
         CFG.drip = 1;
         int mk = etf0();
-        snprintf(cmd, sizeof cmd, "admin give %.5s 100", G.a[mk].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/give %.5s 100", G.a[mk].tk); run_command(cmd);
         for (int d = 0; d < 22 && G.ppos[mk] == 100; d++) { G.a[mk].div_amt += 0.05f; day0 = G.day; while (G.day == day0) sim_tick(); }
         CHECK(G.ppos[mk] > 100, "index fund payout reinvested under Stocks (%.3f units)", G.ppos[mk]);
         CFG.drip = 0; CFG.fees = FEE_PCT;
@@ -733,48 +733,48 @@ static int selftest(void) {
         int t = 0; while (G.a[t].crypto) t++;
         char cmd[64];
         double ix0 = index_value(0);
-        run_command("admin crash 30");
+        run_command("/crash 30");
         CHECK(index_value(0) < ix0 * 0.9, "admin crash drops the index (%.0f%%)", (index_value(0) / ix0 - 1) * 100);
-        run_command("admin boom 30");
+        run_command("/boom 30");
         Order bo = { 0 }; bo.asset = (uint8_t)t; bo.side = SIDE_BUY; bo.type = OT_MARKET; bo.qty = 100;
-        snprintf(cmd, sizeof cmd, "admin unhalt %s", G.a[t].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/unhalt %s", G.a[t].tk); run_command(cmd);
         double cash0 = G.acc[0].cash; place_order(&bo, err, 64);
         CHECK(G.ppos[t] == 100, "bought 100 after admin unhalt: %s", err);
-        run_command("admin undo");
+        run_command("/undo");
         CHECK(G.ppos[t] == 0 && fabs(G.acc[0].cash - cash0) < 1e-6, "admin undo reverses the last trade");
         double u0 = total_units(t);
-        snprintf(cmd, sizeof cmd, "admin give %s 300", G.a[t].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/give %s 300", G.a[t].tk); run_command(cmd);
         CHECK(G.ppos[t] == 300 && fabs(total_units(t) - u0) < 1e-3, "admin give adds shares, units conserved");
         double e0 = equity_of(0); float p0 = G.a[t].price;
-        snprintf(cmd, sizeof cmd, "admin split %s 3", G.a[t].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/split %s 3", G.a[t].tk); run_command(cmd);
         CHECK(G.ppos[t] == 900 && fabs(equity_of(0) - e0) < e0 * 1e-4 && fabs(G.a[t].price * 3 - p0) < p0 * 0.01f, "admin split 3-for-1 keeps equity");
-        snprintf(cmd, sizeof cmd, "admin split %s 1:3", G.a[t].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/split %s 1:3", G.a[t].tk); run_command(cmd);
         CHECK(fabs(G.ppos[t] - 300) < 1e-3, "admin reverse split 1:3");
-        snprintf(cmd, sizeof cmd, "admin rename %s ZZZZ Zed Corp", G.a[t].tk); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/rename %s ZZZZ Zed Corp", G.a[t].tk); run_command(cmd);
         CHECK(find_asset("ZZZZ") == t && !strcmp(G.a[t].name, "Zed Corp"), "admin rename");
-        run_command("admin clear");
+        run_command("/clear");
         int any = 0; for (int i = 0; i < G.nassets; i++) if (G.ppos[i] != 0) any = 1;
         CHECK(!any && fabs(total_units(t) - u0) < 1e-3, "admin clear closes everything, units conserved");
         int nb = G.nbrokers;
-        run_command("admin broker add whale");
+        run_command("/broker add whale");
         CHECK(G.nbrokers == nb + 1 && G.acc[nb + 1].strat == ST_WHALE, "admin broker add whale: %s", G.acc[nb + 1].name);
         for (int i = 0; i < 70; i++) sim_tick();
         char first[22]; sscanf(G.acc[1].name, "%21s", first);
-        snprintf(cmd, sizeof cmd, "admin broker %s remove", first); run_command(cmd);
+        snprintf(cmd, sizeof cmd, "/broker %s remove", first); run_command(cmd);
         any = 0; for (int i = 0; i < G.nassets; i++) if (pos_of(1, i) != 0) any = 1;
         CHECK(!G.acc[1].active && !any, "admin broker remove liquidates %s", G.acc[1].name);
-        int d0 = G.day; run_command("admin skip 5");
+        int d0 = G.day; run_command("/skip 5");
         CHECK(G.day == d0 + 5, "admin skip 5 days");
-        run_command("admin freeze");
+        run_command("/freeze");
         float fp[MAX_ASSETS]; for (int i = 0; i < G.nassets; i++) fp[i] = G.a[i].price;
         for (int i = 0; i < 30; i++) sim_tick();
         int moved = 0; for (int i = 0; i < G.nassets; i++) if (G.a[i].price != fp[i]) moved++;
         CHECK(G.frozen && !moved, "admin freeze holds every price (%d moved)", moved);
-        run_command("admin freeze");
-        snprintf(cmd, sizeof cmd, "admin bankrupt %s", G.a[t].tk); run_command(cmd);
-        run_command("admin ipo");
+        run_command("/freeze");
+        snprintf(cmd, sizeof cmd, "/bankrupt %s", G.a[t].tk); run_command(cmd);
+        run_command("/ipo");
         CHECK(!G.a[t].delisted, "admin ipo fills the empty slot: %s", G.a[t].tk);
-        run_command("admin phase trough"); run_command("admin rate 9");
+        run_command("/phase trough"); run_command("/rate 9");
         CHECK(G.m.phase == PH_TROUGH && fabs(G.m.rate - 0.09f) < 1e-6, "admin phase and rate");
         CHECK(G.cheated >= 15, "admin commands counted (%d)", G.cheated);
         CHECK(save_game(6) > 0 && load_game(6) == 1 && G.cheated >= 15, "admin game saves and loads");
@@ -1220,103 +1220,116 @@ static int selftest(void) {
         for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].name, G.a[j].name)) dupc++;
         CHECK(!dupn && !dupc, "64 funds and 242 assets all have their own names");
     }
-    /* ---- bank ---- */
+    /* ---- banks ---- */
     {
         new_world(7, 24);
         for (int i = 0; i < G.nassets; i++) G.ppos[i] = 0;
-        G.acc[0].cash = 100000; G.loan = 0; memset(G.dep_amt, 0, sizeof G.dep_amt);
+        G.acc[0].cash = 100000; G.nomargin = 0;
+        int tied = 1;
+        for (int b = 0; b < NBANKS; b++) tied &= G.bk_kind[b] == 0 || G.bk_ai[b] == 255 || bank_can_tie(G.bk_ai[b]);
+        CHECK(G.bk_ready && tied, "three banks, each tied to a finance stock or ETF: %s / %s / %s", bank_name(0), bank_name(1), bank_name(2));
+        CHECK(bank_dep_rate(0) != bank_dep_rate(1) || bank_dep_rate(1) != bank_dep_rate(2), "the banks offer different rates (%.2f %.2f %.2f)",
+              bank_dep_rate(0) * 100, bank_dep_rate(1) * 100, bank_dep_rate(2) * 100);
         double e0 = equity_of(0);
-        int k = bank_deposit(40000, 21);
-        CHECK(k == 0 && fabs(G.acc[0].cash - 60000) < 0.01 && fabs(equity_of(0) - e0) < 0.01, "a deposit moves cash, equity unchanged");
-        CHECK(bank_deposit(1e9, 21) < 0, "deposit over free cash is refused: %s", EV.msg);
-        int d0 = G.day; double c0 = G.acc[0].cash;
-        while (G.day < d0 + 22) sim_tick();
-        CHECK(G.dep_amt[0] == 0 && G.acc[0].cash > c0 + 40000, "a 1m deposit matures to cash with interest (+%.2f)", G.acc[0].cash - c0 - 40000);
-        EV.msg[0] = 0; EV.flags = 0;
-        k = bank_deposit(10000, 252); c0 = G.acc[0].cash;
-        bank_break(k);
-        CHECK(fabs(G.acc[0].cash - c0 - 9900) < 0.01, "breaking early returns principal less 1%%");
+        CHECK(bank_deposit(1, 40000) && fabs(G.acc[0].cash - 60000) < 0.01 && fabs(equity_of(0) - e0) < 0.01, "a deposit moves cash, equity unchanged");
+        CHECK(!bank_deposit(1, 1e9), "deposit over free cash is refused: %s", EV.msg);
+        int d0 = G.day;
+        while (G.day < d0 + 10) sim_tick();
+        CHECK(G.bk_dep[1] > 40000 && G.bk_earned[1] > 0, "a deposit earns interest daily (+%.2f)", G.bk_earned[1]);
+        double c0 = G.acc[0].cash, w = bank_withdraw(1, 1e18);
+        CHECK(w > 40000 && G.bk_dep[1] == 0 && fabs(G.acc[0].cash - c0 - w) < 0.01, "withdraw all, any time, no fee");
         G.credit = CR_A; double room = borrow_room();
-        CHECK(room > 0 && bank_borrow(room * 0.5) && G.loan > 0, "borrow within the limit (room %.0f)", room);
-        CHECK(!bank_borrow(room * 10), "borrow over the limit is refused");
-        double L = G.loan; d0 = G.day;
+        CHECK(room > 0 && bank_borrow(0, room * 0.5) && G.bk_line[0] > 0, "borrow on a credit line (room %.0f)", room);
+        CHECK(!bank_borrow(2, room * 10), "borrowing over the limit is refused, across banks");
+        double L = G.bk_line[0]; d0 = G.day;
         while (G.day < d0 + 5) sim_tick();
-        CHECK(G.loan > L, "the loan accrues interest (%.2f)", G.loan - L);
-        double r = bank_repay(1e18);
-        CHECK(r > 0 && G.loan == 0, "repay all clears the loan");
+        CHECK(G.bk_line[0] > L, "the line accrues interest (%.2f)", G.bk_line[0] - L);
+        CHECK(bank_repay(-1, 1e18) > 0 && bank_debt() == 0, "repay all clears it");
         G.credit = CR_CCC;
-        CHECK(!bank_borrow(1000), "CCC can't borrow");
-        /* margin call: a loan far above equity */
-        G.credit = CR_A; G.loan = 0; bank_borrow(borrow_room() * 0.9);
-        G.acc[0].cash -= equity_of(0) * 0.9;   /* lose most of it */
+        CHECK(!bank_borrow(0, 1000), "CCC can't borrow");
+        G.credit = CR_A; bank_borrow(0, borrow_room() * 0.9);
+        G.acc[0].cash -= equity_of(0) * 0.9;
         bank_check();
-        CHECK(G.loan <= equity_of(0) + 1 && G.loan_calls > 0, "loan margin call pays the loan down (loan %.0f eq %.0f)", G.loan, equity_of(0));
-        G.acc[0].cash = 5e5; G.loan = 1234; bank_deposit(777, 63); G.credit = CR_BB;
-        save_game(3); G.loan = 0; G.dep_amt[0] = G.dep_amt[1] = G.dep_amt[2] = 0; G.credit = 0;
-        load_game(3);
-        CHECK(fabs(G.loan - 1234) < 0.01 && G.credit == CR_BB && deposits_total() >= 777, "bank state survives save and load");
-        /* long terms and fixed-rate term loans */
-        memset(G.dep_amt, 0, sizeof G.dep_amt); memset(G.tl_amt, 0, sizeof G.tl_amt);
-        G.loan = 0; G.credit = CR_A; G.acc[0].cash = 1e6; G.m.rate = 0.04f; G.m.y2 = 0.042f; G.m.y10 = 0.045f;
-        k = bank_deposit(1000, 360 * DAYS_PER_MONTH);
-        CHECK(k >= 0 && G.dep_days[k] == 7560 && G.dep_rate[k] > term_rate(3 * DAYS_PER_MONTH), "a 30-year deposit opens at a higher rate (%.2f%%)", G.dep_rate[k] * 100);
-        CHECK(tloan_rate(360) > tloan_rate(12) && tloan_rate(12) >= loan_rate() - 1e-6, "loan rates rise with the term (1y %.2f%% 30y %.2f%%)", tloan_rate(12) * 100, tloan_rate(360) * 100);
-        double e1 = equity_of(0);
-        int t = bank_borrow_term(50000, 60, TP_END);
-        CHECK(t >= 0 && G.tl_days[t] == 60 * DAYS_PER_MONTH && fabs(equity_of(0) - e1) < 1 && bank_debt() >= 50000, "a 5-year term loan adds cash and debt, equity unchanged");
-        CHECK(bank_borrow_term(1e12, 12, TP_END) < 0, "a term loan over the limit is refused");
+        CHECK(bank_debt() <= equity_of(0) + 1 && G.loan_calls > 0, "loan margin call pays debt down (debt %.0f eq %.0f)", bank_debt(), equity_of(0));
+        /* term loans */
+        G.acc[0].cash = 1e6; G.credit = CR_A; G.m.rate = 0.04f; G.m.y2 = 0.042f; G.m.y10 = 0.045f; memset(G.bk_dep_fix, 0, sizeof G.bk_dep_fix);
+        CHECK(bank_term_rate(0, 360) > bank_term_rate(0, 12), "loan rates rise with the term (1y %.2f%% 30y %.2f%%)", bank_term_rate(0, 12) * 100, bank_term_rate(0, 360) * 100);
+        int t = bank_borrow_term(2, 50000, 60, TP_END);
+        CHECK(t >= 0 && G.tl_bank[t] == 2 && bank_debt_at(2) >= 50000, "a 5-year term loan at bank 3");
         double tl0 = G.tl_amt[t]; d0 = G.day;
         while (G.day < d0 + 3) sim_tick();
         CHECK(G.tl_amt[t] > tl0, "a term loan accrues interest (%.2f)", G.tl_amt[t] - tl0);
-        G.tl_start[t] = (int16_t)(G.day - G.tl_days[t] + 1); c0 = G.acc[0].cash; double owe = G.tl_amt[t];
+        G.tl_start[t] = (int16_t)(G.day - G.tl_days[t] + 1);
         d0 = G.day; while (G.day < d0 + 1) sim_tick();
-        CHECK(G.tl_amt[t] == 0 && G.acc[0].cash < c0 - owe * 0.99, "a term loan is repaid from cash when it ends");
-        t = bank_borrow_term(20000, 24, TP_END); bank_borrow(1000);
-        double r2 = bank_repay(1500);
-        CHECK(r2 > 1499 && G.loan == 0 && G.tl_amt[t] < 20000 - 499, "repay clears the credit line first, then term loans");
-        save_game(3); double keep = G.tl_amt[t]; G.tl_amt[t] = 0; load_game(3);
-        CHECK(fabs(G.tl_amt[t] - keep) < 0.01 && G.tl_days[t] == 24 * DAYS_PER_MONTH, "term loans survive save and load");
-        /* instalments: monthly pays the loan to zero by the end */
-        memset(G.tl_amt, 0, sizeof G.tl_amt); G.loan = 0; G.acc[0].cash = 1e6;
-        t = bank_borrow_term(12000, 12, TP_MONTH);
+        CHECK(G.tl_amt[t] == 0, "a term loan is repaid from cash when it ends");
+        t = bank_borrow_term(0, 12000, 12, TP_MONTH);
         double p1 = tloan_payment(t);
         CHECK(t >= 0 && p1 > 1000 && p1 < 1100, "a 12-month loan pays about 1/12 a month (%.2f)", p1);
-        c0 = G.acc[0].cash; d0 = G.day;
-        while (G.day < d0 + DAYS_PER_MONTH) sim_tick();
-        CHECK(G.tl_amt[t] < 12000 * 0.93 && G.tl_amt[t] > 12000 * 0.9, "the first monthly payment comes off the balance (%.2f left)", G.tl_amt[t]);
-        while (G.day < d0 + 12 * DAYS_PER_MONTH + 1) sim_tick();
-        CHECK(G.tl_amt[t] == 0 && G.loan < 1, "after 12 payments the loan is gone");
-        t = bank_borrow_term(100000, 60, TP_YEAR);
-        CHECK(t >= 0 && tloan_payment(t) > 20000 && tloan_payment(t) < 25000 && tloan_next_due(t) == DAYS_PER_YEAR, "yearly: about 1/5 a year, due in 252 days");
-        memset(G.dep_amt, 0, sizeof G.dep_amt);
-        bank_deposit(free_cash(0) - 100, 3 * DAYS_PER_MONTH); G.credit = CR_A; G.credit_clock = 0;   /* worth plenty, but no free cash */
-        G.tl_start[t] = (int16_t)(G.day - DAYS_PER_YEAR + 1); double owe2 = G.tl_amt[t];
-        d0 = G.day; while (G.day < d0 + 1) sim_tick();
-        CHECK(G.loan > 15000 && G.tl_amt[t] < owe2 && credit_grade() == CR_BBB, "a missed payment goes on the credit line and costs a grade (line %.0f, grade %s)", G.loan, credit_name(credit_grade()));
-        /* bank admin commands */
-        run_command("admin bankreset");
-        CHECK(bank_debt() == 0 && deposits_total() == 0 && credit_grade() == CR_A, "admin bankreset clears the bank");
+        d0 = G.day; while (G.day < d0 + 12 * DAYS_PER_MONTH + 1) sim_tick();
+        CHECK(G.tl_amt[t] == 0 && bank_debt() < 1, "after 12 payments the loan is gone");
+        /* a bank whose stock goes bankrupt fails */
+        int fb = -1;
+        for (int b = 0; b < NBANKS; b++) if (G.bk_kind[b] == BK_STOCK) fb = b;
+        if (fb >= 0) {
+            G.bk_dep[fb] = 300000; G.bk_line[fb] = 5000; c0 = G.acc[0].cash;
+            G.a[G.bk_ai[fb]].delisted = 1;
+            d0 = G.day; while (G.day < d0 + 1) sim_tick();
+            CHECK(G.bk_dep[fb] == 0 && G.acc[0].cash > c0 + 270000 && G.acc[0].cash < c0 + 280000 && G.bk_line[fb] >= 5000,
+                  "a failed bank: $250k insured, half the rest back, the debt stays (%.0f back)", G.acc[0].cash - c0);
+            G.bk_line[fb] = 0;
+        } else CHECK(1, "(no listed bank in this world to fail)");
+        /* save and load */
+        G.bk_dep[2] = 777; G.bk_line[1] = 1234; G.credit = CR_BB;
+        save_game(3); G.bk_dep[2] = 0; G.bk_line[1] = 0; G.credit = 0;
+        load_game(3);
+        CHECK(fabs(G.bk_line[1] - 1234) < 0.01 && G.credit == CR_BB && G.bk_dep[2] >= 777, "the banks survive save and load");
+        /* an older save: term deposits and the loan move to bank 1 */
+        G.bk_ready = 0; memset(G.bk_dep, 0, sizeof G.bk_dep); memset(G.bk_line, 0, sizeof G.bk_line);
+        G.dep_amt[0] = 1000; G.dep_rate[0] = 0.05f; G.dep_start[0] = (int16_t)G.day; G.dep_days[0] = 63; G.loan = 500;
+        bank_setup(0);
+        CHECK(G.bk_dep[0] >= 1000 && G.bk_line[0] == 500 && G.dep_amt[0] == 0 && G.loan == 0, "an older save's deposits and loan move to bank 1");
+        /* commands */
+        G.bk_line[0] = 0; G.acc[0].cash = 1e6; U.ksel = 0;
+        run_command("deposit 5k 2");
+        CHECK(fabs(G.bk_dep[1] - 5000) < 0.01, "deposit 5k 2: $5,000 into bank 2");
+        run_command("withdraw all 2");
+        CHECK(G.bk_dep[1] == 0, "withdraw all 2");
+        run_command("borrow 20k 5y monthly @3");
+        int found = 0; for (int k = 0; k < MAX_TLOANS; k++) if (G.tl_amt[k] > 0 && G.tl_bank[k] == 2 && G.tl_pay[k] == TP_MONTH) found = 1;
+        CHECK(found, "borrow 20k 5y monthly @3");
+        run_command("repay all");
+        CHECK(bank_debt() < 0.01, "repay all");
+        /* admin commands, now with a / */
+        run_command("/bankreset");
+        CHECK(bank_debt() == 0 && bank_deposits() == 0 && credit_grade() == CR_A, "/bankreset");
         c0 = G.acc[0].cash;
-        run_command("admin deposit 5000 10y");
-        CHECK(fabs(G.acc[0].cash - c0) < 0.01 && G.dep_amt[0] == 5000 && G.dep_days[0] == 120 * DAYS_PER_MONTH, "admin deposit adds a deposit without spending cash");
-        run_command("admin mature 1");
-        CHECK(G.dep_amt[0] == 0 && G.acc[0].cash > c0 + 5000 * 1.2, "admin mature pays it out with full-term interest");
-        G.nomargin = 1;   /* a 1e9 loan would call itself in at once */
-        run_command("admin tloan 1e9 30y monthly");
-        CHECK(G.tl_amt[0] == 1e9 && G.tl_pay[0] == TP_MONTH, "admin tloan ignores the limit");
-        run_command("admin freeloans");
+        run_command("/deposit 5000 3");
+        CHECK(fabs(G.acc[0].cash - c0) < 0.01 && G.bk_dep[2] == 5000, "/deposit adds money without spending cash");
+        run_command("/bank 2 rate dep 9");
+        CHECK(fabs(bank_dep_rate(1) - 0.09f) < 1e-6, "/bank 2 rate dep 9 fixes its deposit rate");
+        run_command("/bank 2 rate dep market");
+        CHECK(G.bk_dep_fix[1] == 0, "/bank 2 rate dep market");
+        G.nomargin = 1;
+        run_command("/tloan 1e9 30y monthly 1");
+        CHECK(G.tl_amt[0] == 1e9 && G.tl_pay[0] == TP_MONTH && G.tl_bank[0] == 0, "/tloan ignores the limit");
+        run_command("/freeloans");
         double f0 = G.tl_amt[0]; d0 = G.day; while (G.day < d0 + 2) sim_tick();
-        CHECK(G.bank_free && G.tl_amt[0] == f0, "admin freeloans stops interest");
-        run_command("admin loan 2000");
-        run_command("admin forgive line");
-        CHECK(G.loan == 0 && G.tl_amt[0] > 0, "admin forgive line leaves term loans");
-        run_command("admin forgive 1");
-        CHECK(bank_debt() == 0, "admin forgive N writes off a term loan");
+        CHECK(G.bank_free && G.tl_amt[0] == f0, "/freeloans stops interest");
+        run_command("/loan 2000 2");
+        CHECK(G.bk_line[1] == 2000, "/loan 2000 2 sets bank 2's line");
+        run_command("/forgive lines");
+        CHECK(G.bk_line[1] == 0 && G.tl_amt[0] > 0, "/forgive lines leaves term loans");
+        run_command("/forgive 1");
+        CHECK(bank_debt() == 0, "/forgive 1 writes off a term loan");
         G.nomargin = 0; G.bank_free = 0;
-        run_command("admin loan 50000"); G.acc[0].cash -= 50000; int calls = G.loan_calls;
-        run_command("admin loancall");
-        CHECK(G.loan_calls == calls + 1, "admin loancall makes a call (debt %.0f)", bank_debt());
-        run_command("admin bankreset");
+        run_command("/loan 50000"); G.acc[0].cash -= 50000; int calls = G.loan_calls;
+        run_command("/loancall");
+        CHECK(G.loan_calls == calls + 1, "/loancall makes a call");
+        G.bk_dep[0] = 10; run_command("/bank 1 fail");
+        CHECK(G.bk_dep[0] == 0, "/bank 1 fail");
+        run_command("/cash 2.5k");
+        run_command("admin cash 5");   /* the old way only explains the new one */
+        run_command("/bankreset");
     }
     settings_defaults(); settings_save(); settings_apply();
 

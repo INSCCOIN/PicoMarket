@@ -32,5 +32,5 @@ key 6
 shot OUT/28_saves.ppm
 key down s
 shot OUT/29_saved.ppm
-text :admin bankrupt
+text :/bankrupt
 key enter

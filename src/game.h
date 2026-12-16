@@ -34,7 +34,8 @@
 
 #define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
 #define DAYS_PER_YEAR 252
-#define MAX_DEPOSITS  6
+#define MAX_DEPOSITS  6    /* older saves only: their term deposits move to bank 1 */
+#define NBANKS        3
 #define MAX_TLOANS    4    /* fixed-rate term loans */
 #define MAX_TERM_MONTHS 360
 #define DAYS_PER_MONTH 21
@@ -351,11 +352,22 @@ typedef struct {
     uint8_t  pad0;
     double   hdr_eq;          /* equity at save time, for the slot list */
 
-    /* the bank (bank.c): term deposits, a loan and a credit grade */
-    double   dep_amt[MAX_DEPOSITS];     /* 0 = slot free */
-    float    dep_rate[MAX_DEPOSITS];    /* fixed when opened, a year */
+    /* the banks (bank.c): three, each tied to a listed finance stock or an ETF */
+    uint8_t  bk_ai[NBANKS];             /* the asset it is tied to */
+    uint8_t  bk_kind[NBANKS];           /* BK_STOCK: it is that company; BK_ETF: it moves with that fund */
+    uint8_t  bk_nm[NBANKS];             /* BK_ETF: its generated name */
+    uint8_t  bk_ready;                  /* 0 = not set up yet (new world or older save) */
+    float    bk_dep_off[NBANKS], bk_loan_off[NBANKS];   /* its own margin over the market rates */
+    float    bk_dep_fix[NBANKS], bk_loan_fix[NBANKS];   /* admin: a fixed rate, 0 = the market's */
+    double   bk_dep[NBANKS];            /* your deposit there, interest added daily */
+    double   bk_line[NBANKS];           /* your credit line there: owed, floating rate */
+    double   bk_earned[NBANKS];         /* interest it has paid you */
+    uint8_t  tl_bank[MAX_TLOANS];       /* which bank a term loan is with */
+    /* older saves: read once, then moved to bank 1 */
+    double   dep_amt[MAX_DEPOSITS];
+    float    dep_rate[MAX_DEPOSITS];
     int16_t  dep_start[MAX_DEPOSITS], dep_days[MAX_DEPOSITS];
-    double   loan;                      /* the credit line: owed, floating rate, interest added daily */
+    double   loan;
     double   tl_amt[MAX_TLOANS];        /* term loans: owed (interest added daily); 0 = slot free */
     float    tl_rate[MAX_TLOANS];       /* fixed for the term, a year */
     int16_t  tl_start[MAX_TLOANS], tl_days[MAX_TLOANS];
@@ -584,30 +596,39 @@ void add_news(int asset, int tone, const char *fmt, ...);
 
 /* bank.c */
 enum { CR_AAA = 1, CR_AA, CR_A, CR_BBB, CR_BB, CR_B, CR_CCC };
+enum { BK_STOCK = 1, BK_ETF };
+enum { TP_END, TP_MONTH, TP_YEAR };
 const char *credit_name(int g);
 int    credit_grade(void);                 /* 1..7 */
 float  savings_rate(void);                 /* on free cash, a year */
-float  term_rate(int days);                /* a new deposit of that term */
-float  tloan_rate(int months);             /* a new fixed-rate loan of that term */
-double bank_debt(void);                    /* the credit line plus term loans */
-enum { TP_END, TP_MONTH, TP_YEAR };
-int    bank_borrow_term(double amt, int months, int pay);   /* slot, or -1 (message in EV.msg) */
+const char *bank_name(int b);
+float  bank_health(int b);                 /* its tied asset's 60-day return */
+float  bank_stress(int b);                 /* 0 .. 0.05: what a weak bank pays and charges extra */
+int    bank_lending(int b);                /* 0 = it has stopped lending */
+float  bank_dep_rate(int b);               /* on deposits there, a year */
+float  bank_line_rate(int b);              /* its credit line for you */
+float  bank_term_rate(int b, int months);  /* a new fixed-rate loan there */
+double bank_deposits(void);                /* across the banks */
+double bank_debt(void);                    /* credit lines plus term loans */
+double bank_debt_at(int b);
+double bank_net(void);                     /* deposits less debt: part of equity */
+double credit_limit(void);                 /* the most all debt may be */
+double borrow_room(void);
+int    bank_deposit(int b, double amt);    /* 1 = done; else a message in EV.msg */
+double bank_withdraw(int b, double amt);   /* what came out */
+int    bank_borrow(int b, double amt);     /* on the credit line */
+int    bank_borrow_term(int b, double amt, int months, int pay);   /* slot, or -1 */
+double bank_repay(int b, double amt);      /* b < 0: all banks; lines first, then term loans ending soonest */
 double tloan_payment(int k);               /* the next scheduled payment, 0 if paid at the end */
 int    tloan_next_due(int k);              /* trading days to it */
-float  loan_rate(void);
-double deposit_value(int k);               /* principal plus interest so far */
-double bank_net(void);                     /* deposits less the loan: part of equity */
-double deposits_total(void);
-double credit_limit(void);                 /* the most the loan may be */
-double borrow_room(void);
-int    bank_deposit(double amt, int days); /* slot, or -1 (message in EV.msg) */
-int    bank_break(int k);                  /* early withdrawal, with a penalty */
-int    bank_borrow(double amt);
-double bank_repay(double amt);             /* what was repaid */
-void   bank_daily(void);                   /* interest, maturities, the grade */
-void   bank_mature(int k);                 /* pay a deposit out now with its full-term interest */
-void   bank_check(void);
-void   bank_call(void);                   /* a loan margin call, now */                   /* loan margin call */
+void   bank_setup(int fresh);              /* choose the banks; 1 = a new world */
+void   bank_tie(int b, int ai);            /* tie bank b to that finance stock or ETF */
+int    bank_can_tie(int ai);
+void   bank_fail(int b);                   /* it collapses: insured deposits paid, debts move to its successor */
+void   bank_daily(void);                   /* interest, payments, failures, the grade */
+void   bank_check(void);                   /* loan margin call if needed */
+void   bank_call(void);                    /* a loan margin call, now */
+#define BANK_INSURED 250000.0
 double index_value(int crypto);
 float  bond_yield(const Asset *a);   /* yield of a bond fund */
 float  bond_duration(const Asset *a);

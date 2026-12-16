@@ -42,7 +42,7 @@ key 6
 shot OUT/13_saves.ppm
 key f1
 shot OUT/14_help.ppm
-text :deposit 20000 12m
+text :deposit 20000 2
 key enter
 text :borrow 50000
 key enter
@@ -62,7 +62,7 @@ key esc
 text :buy Q
 shot OUT/19_cmd_tick.ppm
 key esc
-text :deposit 5000 1m
+text :deposit 5000
 key enter
 key 2
 key b
