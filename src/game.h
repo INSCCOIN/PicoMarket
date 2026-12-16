@@ -34,6 +34,7 @@
 
 #define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
 #define DAYS_PER_YEAR 252
+#define MAX_DEPOSITS  6
 #define EARN_PERIOD   63
 
 #define OWNER_PLAYER 0
@@ -347,6 +348,16 @@ typedef struct {
     uint8_t  pad0;
     double   hdr_eq;          /* equity at save time, for the slot list */
 
+    /* the bank (bank.c): term deposits, a loan and a credit grade */
+    double   dep_amt[MAX_DEPOSITS];     /* 0 = slot free */
+    float    dep_rate[MAX_DEPOSITS];    /* fixed when opened, a year */
+    int16_t  dep_start[MAX_DEPOSITS], dep_days[MAX_DEPOSITS];
+    double   loan;                      /* owed, interest added daily */
+    double   bank_int_in, bank_int_out; /* deposit interest earned, loan interest paid */
+    uint8_t  credit;                    /* 1 AAA .. 7 CCC; 0 = not set yet (A) */
+    uint8_t  credit_clock;              /* days since the grade last moved */
+    uint8_t  loan_calls;                /* loan margin calls this game */
+
     Macro    m;
     Asset    a[MAX_ASSETS];
     Account  acc[MAX_ACCTS];
@@ -562,6 +573,25 @@ float  drip_buy(int ai, double cash);   /* reinvest: buy at the price, no fee; r
 void sim_tick(void);                 /* advance one hour */
 void recompute_fair(Asset *a);
 void add_news(int asset, int tone, const char *fmt, ...);
+
+/* bank.c */
+enum { CR_AAA = 1, CR_AA, CR_A, CR_BBB, CR_BB, CR_B, CR_CCC };
+const char *credit_name(int g);
+int    credit_grade(void);                 /* 1..7 */
+float  savings_rate(void);                 /* on free cash, a year */
+float  term_rate(int days);                /* a new deposit of that term */
+float  loan_rate(void);
+double deposit_value(int k);               /* principal plus interest so far */
+double bank_net(void);                     /* deposits less the loan: part of equity */
+double deposits_total(void);
+double credit_limit(void);                 /* the most the loan may be */
+double borrow_room(void);
+int    bank_deposit(double amt, int days); /* slot, or -1 (message in EV.msg) */
+int    bank_break(int k);                  /* early withdrawal, with a penalty */
+int    bank_borrow(double amt);
+double bank_repay(double amt);             /* what was repaid */
+void   bank_daily(void);                   /* interest, maturities, the grade */
+void   bank_check(void);                   /* loan margin call */
 double index_value(int crypto);
 float  bond_yield(const Asset *a);   /* yield of a bond fund */
 float  bond_duration(const Asset *a);

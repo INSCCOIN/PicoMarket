@@ -677,6 +677,7 @@ static void end_of_day(void) {
         }
         c->cash -= fee; c->fees += fee;
     }
+    bank_daily();
     opt_expire();
     if (!G.frozen) { corp_daily(); split_check(); }
 

@@ -26,22 +26,29 @@ key enter
 ticks 70
 key 3
 shot OUT/06_portfolio.ppm
-key 4
+key 6
 shot OUT/07_news.ppm
-key 5
+key 7
 shot OUT/08_log.ppm
 key t
 shot OUT/09_tape.ppm
-key 6
+key 4
 shot OUT/10_orders.ppm
-key 7
+key 9
 shot OUT/11_brokers.ppm
 key 8
 shot OUT/12_macro.ppm
-key 9
-shot OUT/13_saves.ppm
 key 0
+shot OUT/13_saves.ppm
+key f1
 shot OUT/14_help.ppm
+text :deposit 20000 12m
+key enter
+text :borrow 50000
+key enter
+ticks 30
+key 5
+shot OUT/16_bank.ppm
 key 1 t t
 shot OUT/15_crypto.ppm
 print

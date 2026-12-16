@@ -205,6 +205,12 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   fees rise as short interest grows, and shorts pay out dividends. If your
   equity drops below 30% of your short exposure, a margin call forces a
   buy-in.
+- **Bank (screen 5).** Idle cash earns savings interest. Lock cash in up to
+  six 1, 3 or 12 month term deposits for a better rate (break early for a
+  1% fee). Borrow against your net worth at the policy rate plus a spread
+  set by your credit grade, AAA to CCC, which is reviewed monthly. If equity
+  falls below a third of the loan, a loan margin call sells you down and cuts
+  your grade. See [COMMANDS.md](COMMANDS.md#bank).
 - **AI brokers.** Each one runs a strategy: value, momentum, mean
   reversion, news, income, macro rotation, crypto hype, whale or index.
   A league table ranks them against you. Funds that blow up are replaced.
@@ -340,7 +346,8 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     `rename TK NEW [Name]`.
   - **You and the brokers:** `cash N`, `give TK QTY` (negative = short),
     `clear`, `undo` (your last trade), `resetstats`, `broker add
-    [strategy]`, `broker NAME cash N`, `broker NAME remove`.
+    [strategy]`, `broker NAME cash N`, `broker NAME remove`, `loan N`,
+    `credit GRADE`.
   - **Utility:** `fair [TK]`, `reveal`, `nomargin`, `freetrade`, `log`.
 
 ## Controls
@@ -354,7 +361,9 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`9`, `0` | Switch screens. `Esc` returns to Market |
+| `1`…`9`, `0` | Market, Asset, Portfolio, Orders, Bank, News, Log, Economy, Brokers, Saves. `Esc` returns to Market |
+| `F1` | Help |
+| `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |
 | `:` or `/` or `Tab` | Open the command line (`help` lists commands) |
@@ -364,7 +373,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `G` / `O` | On an asset: full-screen chart / option chain |
 | `M` | Main menu |
 
-The in-game Help screen (`0`) explains orders, margin, options and every
+The in-game Help screen (`F1`) explains orders, margin, options and every
 command.
 
 ## SD card

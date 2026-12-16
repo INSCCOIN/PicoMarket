@@ -474,6 +474,16 @@ static void admin_cmd(void) {
         if (!(fabs(v) <= 1e12)) { ui_msg(C_DN, "Up to 1,000,000,000,000 at a time"); return; }
         G.acc[0].cash += v; ui_msg(C_MAG, "Cash adjusted"); return;
     }
+    if (eq(c, "loan") && ntok > 2) {
+        double v = atof(tok[2]);
+        if (!(v >= 0 && v <= 1e12)) { ui_msg(C_DN, "Loan must be 0 to 1,000,000,000,000"); return; }
+        G.acc[0].cash += v - G.loan; G.loan = v; ui_msg(C_MAG, "Loan set"); return;
+    }
+    if (eq(c, "credit") && ntok > 2) {
+        for (int g = CR_AAA; g <= CR_CCC; g++)
+            if (eq(tok[2], credit_name(g))) { G.credit = (uint8_t)g; G.credit_clock = 0; ui_msg(C_MAG, "Credit %s", credit_name(g)); return; }
+        ui_msg(C_DN, "Grade AAA AA A BBB BB B or CCC"); return;
+    }
     if (eq(c, "nomargin")) { G.nomargin = !G.nomargin; ui_msg(C_MAG, "Margin calls %s", G.nomargin ? "OFF" : "ON"); return; }
     if (eq(c, "freetrade")) { G.freetrade = !G.freetrade; ui_msg(C_MAG, "Commission %s", G.freetrade ? "OFF" : "ON"); return; }
     if (eq(c, "reveal")) { G.reveal = !G.reveal; ui_msg(C_MAG, "Fair values %s", G.reveal ? "shown" : "hidden"); return; }
@@ -925,6 +935,41 @@ void run_command(const char *line_in) {
         world_new(&o);
         U.running = 0; U.screen = SCR_MARKET;
         ui_msg(C_HI, "New world #%lu. Space to start.", (unsigned long)o.seed);
+    }
+    else if (eq(c, "bank")) U.screen = SCR_BANK;
+    else if (eq(c, "deposit") || eq(c, "dep")) {
+        if (ntok < 2) { ui_msg(C_DIM, "deposit AMT [1m|3m|12m]   (default 3m)"); return; }
+        double v = eq(tok[1], "all") ? floor(free_cash(OWNER_PLAYER)) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
+        int d = 63;
+        if (ntok > 2) {
+            if (eq(tok[2], "1m")) d = 21; else if (eq(tok[2], "3m")) d = 63;
+            else if (eq(tok[2], "12m") || eq(tok[2], "1y")) d = 252;
+            else { ui_msg(C_DN, "Term must be 1m, 3m or 12m"); return; }
+        }
+        EV.msg[0] = 0;
+        int k = bank_deposit(v, d);
+        ui_msg(k >= 0 ? C_UP : C_DN, "%s", EV.msg); EV.msg[0] = 0;
+        if (k >= 0) { U.screen = SCR_BANK; U.ksel = k; }
+    }
+    else if (eq(c, "withdraw") || eq(c, "break")) {
+        int k = ntok > 1 ? atoi(tok[1]) - 1 : U.ksel;
+        if (k < 0 || k >= MAX_DEPOSITS || G.dep_amt[k] <= 0) { ui_msg(C_DN, "No deposit #%d", k + 1); return; }
+        char m[24]; fmt_money(m, G.dep_amt[k] * 0.99);
+        bank_break(k); ui_msg(C_ORANGE, "Deposit #%d broken: %s back (1%% fee, no interest)", k + 1, m);
+    }
+    else if (eq(c, "borrow")) {
+        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT | borrow max"); return; }
+        double v = eq(tok[1], "max") ? floor(borrow_room()) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
+        EV.msg[0] = 0;
+        if (bank_borrow(v)) { char m[24]; fmt_money(m, v); ui_msg(C_ORANGE, "Borrowed %s at %.2f%%", m, loan_rate() * 100); }
+        else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
+        EV.msg[0] = 0;
+    }
+    else if (eq(c, "repay")) {
+        if (G.loan <= 0) { ui_msg(C_DIM, "No loan to repay"); return; }
+        double v = ntok < 2 || eq(tok[1], "all") ? G.loan : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
+        double r = bank_repay(v); char m[24]; fmt_money(m, r);
+        ui_msg(r > 0 ? C_UP : C_DN, r > 0 ? "Repaid %s" : "No free cash to repay with", m);
     }
     else if (eq(c, "admin")) admin_cmd();
     else if (eq(c, "help") || eq(c, "?")) { U.screen = SCR_HELP; U.hpage = 3; }

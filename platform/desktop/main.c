@@ -89,7 +89,7 @@ static int keyname(const char *s) {
     static const struct { const char *n; int k; } T[] = {
         {"up",K_UP},{"down",K_DOWN},{"left",K_LEFT},{"right",K_RIGHT},{"enter",K_ENTER},{"esc",K_ESC},
         {"bs",K_BS},{"tab",K_TAB},{"del",K_DEL},{"pgup",K_PGUP},{"pgdn",K_PGDN},{"space",' '},
-        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f4",K_F4},{"f5",K_F5},{"f6",K_F6},{"home",K_HOME},{"end",K_END} };
+        {"f1",K_F1},{"f2",K_F2},{"f3",K_F3},{"f4",K_F4},{"f5",K_F5},{"f6",K_F6},{"f7",K_F7},{"f8",K_F8},{"f9",K_F9},{"f10",K_F10},{"home",K_HOME},{"end",K_END} };
     for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (!strcmp(s, T[i].n)) return T[i].k;
     return (unsigned char)s[0];
 }
@@ -1219,6 +1219,42 @@ static int selftest(void) {
         int dupc = 0;
         for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].name, G.a[j].name)) dupc++;
         CHECK(!dupn && !dupc, "64 funds and 242 assets all have their own names");
+    }
+    /* ---- bank ---- */
+    {
+        new_world(7, 24);
+        for (int i = 0; i < G.nassets; i++) G.ppos[i] = 0;
+        G.acc[0].cash = 100000; G.loan = 0; memset(G.dep_amt, 0, sizeof G.dep_amt);
+        double e0 = equity_of(0);
+        int k = bank_deposit(40000, 21);
+        CHECK(k == 0 && fabs(G.acc[0].cash - 60000) < 0.01 && fabs(equity_of(0) - e0) < 0.01, "a deposit moves cash, equity unchanged");
+        CHECK(bank_deposit(1e9, 21) < 0, "deposit over free cash is refused: %s", EV.msg);
+        int d0 = G.day; double c0 = G.acc[0].cash;
+        while (G.day < d0 + 22) sim_tick();
+        CHECK(G.dep_amt[0] == 0 && G.acc[0].cash > c0 + 40000, "a 1m deposit matures to cash with interest (+%.2f)", G.acc[0].cash - c0 - 40000);
+        EV.msg[0] = 0; EV.flags = 0;
+        k = bank_deposit(10000, 252); c0 = G.acc[0].cash;
+        bank_break(k);
+        CHECK(fabs(G.acc[0].cash - c0 - 9900) < 0.01, "breaking early returns principal less 1%%");
+        G.credit = CR_A; double room = borrow_room();
+        CHECK(room > 0 && bank_borrow(room * 0.5) && G.loan > 0, "borrow within the limit (room %.0f)", room);
+        CHECK(!bank_borrow(room * 10), "borrow over the limit is refused");
+        double L = G.loan; d0 = G.day;
+        while (G.day < d0 + 5) sim_tick();
+        CHECK(G.loan > L, "the loan accrues interest (%.2f)", G.loan - L);
+        double r = bank_repay(1e18);
+        CHECK(r > 0 && G.loan == 0, "repay all clears the loan");
+        G.credit = CR_CCC;
+        CHECK(!bank_borrow(1000), "CCC can't borrow");
+        /* margin call: a loan far above equity */
+        G.credit = CR_A; G.loan = 0; bank_borrow(borrow_room() * 0.9);
+        G.acc[0].cash -= equity_of(0) * 0.9;   /* lose most of it */
+        bank_check();
+        CHECK(G.loan <= equity_of(0) + 1 && G.loan_calls > 0, "loan margin call pays the loan down (loan %.0f eq %.0f)", G.loan, equity_of(0));
+        G.acc[0].cash = 5e5; G.loan = 1234; bank_deposit(777, 63); G.credit = CR_BB;
+        save_game(3); G.loan = 0; G.dep_amt[0] = G.dep_amt[1] = G.dep_amt[2] = 0; G.credit = 0;
+        load_game(3);
+        CHECK(fabs(G.loan - 1234) < 0.01 && G.credit == CR_BB && deposits_total() >= 777, "bank state survives save and load");
     }
     settings_defaults(); settings_save(); settings_apply();
 

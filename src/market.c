@@ -117,7 +117,7 @@ static double side_value(int who, int sign) {
 double long_value(int who)  { return side_value(who, 1); }
 double short_value(int who) { return side_value(who, -1); }
 double equity_of(int who) {
-    return G.acc[who].cash + long_value(who) - short_value(who) + (who == OWNER_PLAYER ? opt_value() + drv_unreal() : 0);
+    return G.acc[who].cash + long_value(who) - short_value(who) + (who == OWNER_PLAYER ? opt_value() + drv_unreal() + bank_net() : 0);
 }
 double free_cash(int who) {
     return G.acc[who].cash - SHORT_LOCK * short_value(who) - (who == OWNER_PLAYER ? drv_margin() - drv_unreal() : 0);
@@ -662,6 +662,7 @@ void process_orders(void) {
 }
 
 void margin_check(int who) {
+    if (who == OWNER_PLAYER) bank_check();
     if (who == OWNER_PLAYER && G.nomargin) return;
     double sv = short_value(who);
     if (sv <= 0) return;

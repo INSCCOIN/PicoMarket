@@ -4,9 +4,11 @@
 #include "platform.h"
 #include "settings.h"
 
-enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_NEWS, SCR_LOG, SCR_ORDERS,
-       SCR_BROKERS, SCR_MACRO, SCR_SAVES, SCR_HELP, NUM_SCR,
-       SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS, SCR_HEAT, SCR_DERIV, SCR_SCEN, SCR_GOAL, SCR_EDIT };
+/* the tabs, on keys 1..9 and 0 */
+enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_ORDERS, SCR_BANK, SCR_NEWS,
+       SCR_LOG, SCR_MACRO, SCR_BROKERS, SCR_SAVES, NUM_SCR,
+       SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS, SCR_HEAT, SCR_DERIV, SCR_SCEN, SCR_GOAL, SCR_EDIT,
+       SCR_HELP };
 
 enum { F_ALL, F_STOCKS, F_CRYPTO, F_BONDS, F_ETFS, F_WATCH, NUM_F };
 enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, SORT_PRICE, NUM_SORT };
@@ -25,7 +27,7 @@ typedef struct {
     /* list screens */
     int eco_view, cal_scroll, port_an;   /* port_an: 1 analytics, 2 trade review */
     int heat_mode, heat_metric, heat_sel, dsel, dlots;
-    int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel;
+    int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel, ksel;
     /* menus */
     int menu_sel, ng_sel;
     NewGameOpts ng;
@@ -97,7 +99,9 @@ void scr_orders(void);   int key_orders(int k);
 void scr_brokers(void);  int key_brokers(int k);
 void scr_macro(void);    int key_macro(int k);
 void scr_saves(void);    int key_saves(int k);
-void scr_help(void);     int key_help(int k);
+void scr_help(void);
+void scr_bank(void);
+int  key_bank(int k);     int key_help(int k);
 void scr_menu(void);     int key_menu(int k);
 void scr_newgame(void);  int key_newgame(int k);
 

@@ -285,7 +285,7 @@ void draw_header(void) {
         for (int dy = -3; dy <= 3; dy++) gfx_fill(cx - half[dy + 3], cy + dy, half[dy + 3] * 2 + 1, 1, dc);
     }
 
-    static const char *tabs[NUM_SCR] = { "Mkt", "Ast", "Port", "News", "Log", "Ord", "Brk", "Eco", "Save", "Help" };
+    static const char *tabs[NUM_SCR] = { "Mkt", "Ast", "Port", "Ord", "Bank", "News", "Log", "Eco", "Brk", "Save" };
     gfx_rows(1, 1, C_PANEL);
     c = 0;
     for (int i = 0; i < NUM_SCR; i++) {
@@ -369,19 +369,20 @@ static void draw_footer(void) {
         "Ent:open B/S/H/C T:filter O:sort V W Q:heat",
         "</> [ ] V B/S/H/C A:alert G:chart O:options",
         "Up/Dn Ent X:close A:analytics R:review",
+        "Up/Dn X:cancel E:amend Z:cancel all",
+        "D:deposit X:break L:borrow R:repay",
         "Up/Dn:scroll F:this asset only",
         "Up/Dn:scroll T:your trades / market tape",
-        "Up/Dn X:cancel E:amend Z:cancel all",
-        "Up/Dn: broker holdings",
         "V: sectors / yield curve / calendar",
+        "Up/Dn: broker holdings",
         "Up/Dn Ent:load S:save D:delete N:new",
-        "</>:page",
     };
     const char *h = U.screen < NUM_SCR ? hints[U.screen]
                   : U.screen == SCR_CHART ? "</>:day [ ]:range V:candle M:avg Esc"
                   : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:buy"
                   : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
-                  : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4" : "";
+                  : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4"
+                  : U.screen == SCR_HELP ? "</>:page Esc:market" : "";
     draw_keys(0, 25, h);
     draw_keys(47, 25, "Spc +-");
 }
@@ -432,6 +433,7 @@ static void draw(void) {
         case SCR_MACRO: scr_macro(); break;
         case SCR_SAVES: scr_saves(); break;
         case SCR_HELP: scr_help(); break;
+        case SCR_BANK: scr_bank(); break;
     }
     draw_footer();
     if (U.t_on) ticket_draw();
@@ -524,7 +526,7 @@ void features_changed(void) {
 
 int in_game_screen(void) {
     return U.screen < NUM_SCR || U.screen == SCR_CHART || U.screen == SCR_OPTIONS ||
-           U.screen == SCR_HEAT || U.screen == SCR_DERIV || U.screen == SCR_GOAL;
+           U.screen == SCR_HEAT || U.screen == SCR_DERIV || U.screen == SCR_GOAL || U.screen == SCR_HELP;
 }
 
 static int global_key(int k) {
@@ -551,8 +553,17 @@ static int global_key(int k) {
         if (!CFG.f_futures) { ui_msg(C_DIM, "Futures & currencies are off in Settings"); return 1; }
         U.screen = U.screen == SCR_DERIV ? SCR_MARKET : SCR_DERIV; return 1;
     }
+    /* F7-F10: the heatmap, the open asset's chart and options, the trade review */
+    if (k == K_F7) { U.screen = U.screen == SCR_HEAT ? SCR_MARKET : SCR_HEAT; return 1; }
+    if (k == K_F8) { U.screen = U.screen == SCR_CHART ? SCR_ASSET : SCR_CHART; return 1; }
+    if (k == K_F9) {
+        if (!CFG.f_options) { ui_msg(C_DIM, "Options are off in Settings"); return 1; }
+        if (!is_stock(&G.a[U.cur])) { ui_msg(C_DIM, "Options are on stocks: open one first"); return 1; }
+        U.screen = U.screen == SCR_OPTIONS ? SCR_ASSET : SCR_OPTIONS; return 1;
+    }
+    if (k == K_F10) { U.screen = SCR_PORT; U.port_an = 2; return 1; }
     if (k >= '0' && k <= '9') {
-        int sc = k == '0' ? SCR_HELP : k - '1';
+        int sc = k == '0' ? SCR_SAVES : k - '1';
         if (sc == SCR_BROKERS && !CFG.f_leaders) { ui_msg(C_DIM, "The broker leaderboard is off in Settings"); return 1; }
         U.screen = sc; return 1;
     }
@@ -602,6 +613,7 @@ void ui_frame(void) {
             case SCR_MACRO: used = key_macro(k); break;
             case SCR_SAVES: used = key_saves(k); break;
             case SCR_HELP: used = key_help(k); break;
+            case SCR_BANK: used = key_bank(k); break;
             case SCR_CHART: used = key_chart(k); break;
             case SCR_OPTIONS: used = key_options(k); break;
             case SCR_HEAT: used = key_heat(k); break;

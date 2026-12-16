@@ -15,7 +15,7 @@ In the examples, `NOVA` stands for any ticker.
 | `Space` | Pause / resume the clock |
 | `+` / `-` | Speed: x0.25 up to x100, then MAX (16 steps) |
 | `.` / `F2` / `F3` | Step 1 hour / 1 day / 1 week |
-| `1`..`9`, `0` | Screens: Market, Asset, Portfolio, News, Log, Orders, Brokers, Economy, Saves, Help |
+| `1`..`9`, `0` | Screens: 1 Market, 2 Asset, 3 Portfolio, 4 Orders, 5 Bank, 6 News, 7 Log, 8 Economy, 9 Brokers, 0 Saves |
 | `Esc` | Back to the market |
 | `:` or `/` | Command line |
 | `M` | Main menu |
@@ -23,6 +23,10 @@ In the examples, `NOVA` stands for any ticker.
 | `F4` | Futures & currencies |
 | `F5` | Quick save |
 | `F6` | Scenario goal |
+| `F7` | Heatmap |
+| `F8` | Full-screen chart |
+| `F9` | Option chain |
+| `F10` | Trade review |
 | `B` `S` `H` `C` | Buy, sell, short, cover (Market and Asset screens) |
 | `Q` | Heatmap (Market screen) |
 | `G` / `O` | Big chart / option chain (Asset screen) |
@@ -56,6 +60,24 @@ clock stop when a stop order or an alert triggers.
 Futures and currencies use the same commands with the contract name:
 `buy OIL 2`, `sell EURUSD 5000`, `close PX`. Contracts are PX, OIL, GOLD,
 EURUSD, GBPUSD, USDJPY and AUDUSD.
+
+---
+
+## Bank
+
+| Command | What it does |
+|---|---|
+| `bank` | Open the Bank screen (`5`) |
+| `deposit AMT [1m\|3m\|12m]` | Lock cash in a term deposit (default 3m; `all` = all free cash). Up to 6 |
+| `withdraw N` | Break deposit N early: principal back less 1%, no interest |
+| `borrow AMT` / `borrow max` | Borrow against your net worth |
+| `repay AMT` / `repay all` | Pay the loan down from free cash |
+
+On the Bank screen: `D` deposit, `X` break the selected deposit, `L` borrow,
+`R` repay. The loan rate is the policy rate plus a spread set by your credit
+grade (AAA 1% … CCC 10%). Your limit is your equity times 100% (AAA), 90%,
+80%, 60%, 40%, 20% or 0% (CCC). The grade is reviewed every 21 trading days.
+If equity falls below a third of the loan, the bank makes a loan margin call.
 
 ---
 
@@ -145,6 +167,8 @@ Type `admin` followed by the command, e.g. `admin crash 20`.
 | `admin broker add [strategy]` | Add an AI fund |
 | `admin broker NAME cash N` | Set a fund's cash |
 | `admin broker NAME remove` | Remove a fund |
+| `admin loan N` | Set your bank loan (cash changes to match) |
+| `admin credit GRADE` | Set your credit grade (AAA AA A BBB BB B CCC) |
 
 `NAME` is the first word of the fund's name.
 
