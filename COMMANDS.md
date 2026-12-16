@@ -174,10 +174,22 @@ Type `admin` followed by the command, e.g. `admin crash 20`.
 | `admin broker add [strategy]` | Add an AI fund |
 | `admin broker NAME cash N` | Set a fund's cash |
 | `admin broker NAME remove` | Remove a fund |
-| `admin loan N` | Set your bank loan (cash changes to match) |
-| `admin credit GRADE` | Set your credit grade (AAA AA A BBB BB B CCC) |
 
 `NAME` is the first word of the fund's name.
+
+### The bank
+
+| Command | What it does |
+|---|---|
+| `admin loan N` | Set your credit line (cash changes to match) |
+| `admin credit GRADE` | Set your credit grade (AAA AA A BBB BB B CCC) |
+| `admin deposit AMT [TERM]` | Add a deposit without spending cash (1m to 30y, default 3m) |
+| `admin mature [N\|all]` | Pay deposit N, or all, out now with full-term interest |
+| `admin tloan AMT TERM [monthly\|yearly]` | Add a term loan, ignoring the limit and grade |
+| `admin forgive [all\|line\|N]` | Write debt off: everything, the credit line, or the Nth term loan |
+| `admin freeloans` | Loans charge no interest (on/off) |
+| `admin loancall` | Make a loan margin call now |
+| `admin bankreset` | Remove all deposits and loans, grade back to A (cash kept) |
 
 ### Utility
 

@@ -363,7 +363,8 @@ typedef struct {
     double   bank_int_in, bank_int_out; /* deposit interest earned, loan interest paid */
     uint8_t  credit;                    /* 1 AAA .. 7 CCC; 0 = not set yet (A) */
     uint8_t  credit_clock;              /* days since the grade last moved */
-    uint8_t  loan_calls;                /* loan margin calls this game */
+    uint8_t  loan_calls;
+    uint8_t  bank_free;                 /* admin: loans charge no interest */                /* loan margin calls this game */
 
     Macro    m;
     Asset    a[MAX_ASSETS];
@@ -604,7 +605,9 @@ int    bank_break(int k);                  /* early withdrawal, with a penalty *
 int    bank_borrow(double amt);
 double bank_repay(double amt);             /* what was repaid */
 void   bank_daily(void);                   /* interest, maturities, the grade */
-void   bank_check(void);                   /* loan margin call */
+void   bank_mature(int k);                 /* pay a deposit out now with its full-term interest */
+void   bank_check(void);
+void   bank_call(void);                   /* a loan margin call, now */                   /* loan margin call */
 double index_value(int crypto);
 float  bond_yield(const Asset *a);   /* yield of a bond fund */
 float  bond_duration(const Asset *a);

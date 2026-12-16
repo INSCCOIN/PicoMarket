@@ -148,7 +148,7 @@ double tloan_payment(int k) {
     int p = tl_period(k), el = G.day - G.tl_start[k];
     int n = (G.tl_days[k] - el + p - 1) / p;          /* payments left, this one included */
     if (n <= 1) return G.tl_amt[k];
-    double r = (double)G.tl_rate[k] * p / DAYS_PER_YEAR;
+    double r = G.bank_free ? 0 : (double)G.tl_rate[k] * p / DAYS_PER_YEAR;
     return r > 0 ? G.tl_amt[k] * r / (1 - pow(1 + r, -n)) : G.tl_amt[k] / n;
 }
 
@@ -182,17 +182,28 @@ static void grade_move(int d) {
     G.credit = (uint8_t)g; G.credit_clock = 0;
 }
 
+void bank_mature(int k) {
+    if (k < 0 || k >= MAX_DEPOSITS || G.dep_amt[k] <= 0) return;
+    double v = G.dep_amt[k] * (1 + (double)G.dep_rate[k] * G.dep_days[k] / DAYS_PER_YEAR);
+    double in = v - G.dep_amt[k];
+    G.acc[0].cash += v; G.bank_int_in += in;
+    tax_income(255, in);
+    char m[24]; fmt_money(m, v);
+    add_news(255, 1, "Your %d-month deposit matured: %s paid to cash", G.dep_days[k] / DAYS_PER_MONTH, m);
+    G.dep_amt[k] = 0;
+}
+
 void bank_daily(void) {
     if (!G.credit) G.credit = CR_A;
     /* the loan grows by a day's interest */
     if (G.loan > 0) {
-        double in = G.loan * loan_rate() / DAYS_PER_YEAR;
+        double in = G.bank_free ? 0 : G.loan * loan_rate() / DAYS_PER_YEAR;
         G.loan += in; G.bank_int_out += in; G.acc[0].fees += in;
     }
     /* term loans grow by their fixed rate; at the end the balance is due */
     for (int k = 0; k < MAX_TLOANS; k++) {
         if (G.tl_amt[k] <= 0) continue;
-        double in = G.tl_amt[k] * G.tl_rate[k] / DAYS_PER_YEAR;
+        double in = G.bank_free ? 0 : G.tl_amt[k] * G.tl_rate[k] / DAYS_PER_YEAR;
         G.tl_amt[k] += in; G.bank_int_out += in; G.acc[0].fees += in;
         int el = G.day + 1 - G.tl_start[k];
         if (el < G.tl_days[k]) {
@@ -218,16 +229,8 @@ void bank_daily(void) {
         else add_news(255, 0, "Your %d-month loan ended and is repaid", G.tl_days[k] / DAYS_PER_MONTH);
     }
     /* deposits that mature today pay out */
-    for (int k = 0; k < MAX_DEPOSITS; k++) {
-        if (G.dep_amt[k] <= 0 || G.day + 1 - G.dep_start[k] < G.dep_days[k]) continue;
-        double v = G.dep_amt[k] * (1 + (double)G.dep_rate[k] * G.dep_days[k] / DAYS_PER_YEAR);
-        double in = v - G.dep_amt[k];
-        G.acc[0].cash += v; G.bank_int_in += in;
-        tax_income(255, in);
-        char m[24]; fmt_money(m, v);
-        add_news(255, 1, "Your %d-month deposit matured: %s paid to cash", G.dep_days[k] / DAYS_PER_MONTH, m);
-        G.dep_amt[k] = 0;
-    }
+    for (int k = 0; k < MAX_DEPOSITS; k++)
+        if (G.dep_amt[k] > 0 && G.day + 1 - G.dep_start[k] >= G.dep_days[k]) bank_mature(k);
     /* the grade: reviewed every 21 days from leverage; broke = CCC */
     double eq = equity_of(OWNER_PLAYER);
     if (eq <= 0) { if (credit_grade() != CR_CCC) grade_move(CR_CCC - credit_grade()); return; }
@@ -259,6 +262,12 @@ void bank_check(void) {
     if (bank_debt() <= 0 || G.nomargin) return;
     double eq = equity_of(OWNER_PLAYER);
     if (eq >= LOAN_CALL * bank_debt()) return;
+    bank_call();
+}
+
+/* the call itself: also what admin loancall runs */
+void bank_call(void) {
+    double eq;
     G.loan_calls++;
     grade_move(2);
     /* free cash first, then deposits, then the biggest longs, until debt <= equity */

@@ -60,7 +60,7 @@ static const Fld F_GAME[] = {
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
     F(Game, dep_amt, T_F64), F(Game, dep_rate, T_F32), F(Game, dep_start, T_I16), F(Game, dep_days, T_I16),
     F(Game, loan, T_F64), F(Game, tl_amt, T_F64), F(Game, tl_rate, T_F32), F(Game, tl_start, T_I16), F(Game, tl_days, T_I16), F(Game, tl_pay, T_U8), F(Game, bank_int_in, T_F64), F(Game, bank_int_out, T_F64),
-    F(Game, credit, T_U8), F(Game, credit_clock, T_U8), F(Game, loan_calls, T_U8),
+    F(Game, credit, T_U8), F(Game, credit_clock, T_U8), F(Game, loan_calls, T_U8), F(Game, bank_free, T_U8),
     F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16), F(Game, ppos, T_F64), F(Game, pavg, T_F32), F(Game, drip_acc, T_F32),
     F(Game, d_hist_n, T_I16), F(Game, d_hist_pos, T_I16),
     F(Game, rv_open, T_I32), F(Game, rv_pnl, T_F32), F(Game, rv_cost, T_F32), F(Game, rv_n, T_U32), F(Game, rv_wins, T_U32),
