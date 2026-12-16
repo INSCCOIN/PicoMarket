@@ -130,6 +130,12 @@ static int8_t tick_dir(int i) {
     return U.running ? dir[i] : 0;
 }
 
+/* the ticker cell flashes instead, in the views without a price column */
+static void tick_cell(int row, int i, int sel) {
+    int td = sel ? 0 : tick_dir(i);
+    if (td) gfx_fill(CW - 1, ROWY(row) + 1, 5 * CW + 2, CH - 2, td > 0 ? C_UPBG : C_DNBG);
+}
+
 void scr_market(void) {
     int *list = alist;
     int n = visible_assets(list);
@@ -189,6 +195,7 @@ void scr_market(void) {
             int i = list[U.mscroll + r]; const Asset *a = &G.a[i];
             int row = LIST_TOP + r, sel = U.mscroll + r == U.msel, bg = sel ? C_SEL : -1;
             if (sel) hl_row(row, C_SEL);
+            tick_cell(row, i, sel);
             float v[5] = { a->open, a->hi, a->lo, bid_of(a), ask_of(a) };
             gfx_text(1, row, a->tk, asset_color(a), bg);
             for (int c = 0; c < 5; c++) {
@@ -208,6 +215,7 @@ void scr_market(void) {
             int i = list[U.mscroll + r]; const Asset *a = &G.a[i];
             int row = LIST_TOP + r, sel = U.mscroll + r == U.msel, bg = sel ? C_SEL : -1;
             if (sel) hl_row(row, C_SEL);
+            tick_cell(row, i, sel);
             char cap[16] = "-", pe[16] = "-", yl[16] = "-", lo[16], hi[16], pl[16] = "";
             double c = a->etf || a->bond ? 0 : a->crypto ? (double)a->price * a->supply * 1e6 : (double)a->price * a->shares * 1e6;
             if (c > 0) short_money(cap, c);
@@ -294,7 +302,7 @@ int key_market(int k) {
 /* ================= 2: asset ================= */
 static const int RANGES[] = { 30, 60, 120, 199 };
 
-static void book_side(int col, int row, int ai, int asks) {
+void book_side(int col, int row, int ai, int asks) {
     const Asset *a = &G.a[ai];
     float L = lvl_size(a), st = lvl_step(a);
     float touch = asks ? ask_of(a) : bid_of(a);
@@ -344,7 +352,9 @@ void scr_asset(void) {
     else if (a->listed_day >= 0 && G.day - a->listed_day < 30) gfx_text(46, 2, "NEW", C_BG, C_HI);
     float dc = a->price / a->prev_close - 1;
     fmt_price(b1, a->price); fmt_pct(b2, dc);
-    gfx_text(0, 3, b1, C_FG, -1);
+    int td = tick_dir(ai);
+    if (td) gfx_fill(0, ROWY(3) + 1, (int)strlen(b1) * CW + 2, CH - 2, td > 0 ? C_UPBG : C_DNBG);
+    gfx_text(0, 3, b1, td > 0 ? C_UP : td < 0 ? C_DN : C_FG, -1);
     gfx_text(1 + (int)strlen(b1), 3, b2, pct_color(dc), -1);
     fmt_price(b1, bid_of(a)); fmt_price(b3, ask_of(a));
     gfx_textf(22, 3, C_DIM, -1, "bid %s  ask %s", b1, b3);
@@ -1361,13 +1371,14 @@ static const char *HELP[][18] = {
     " 4 World  News, Economy, Brokers",
     " 5 Desk   Futures & FX, Log",
     " 0 Save",
-    " F1 Help   F2/F3 step a day/week  F4 futures",
+    " F1 help for this screen (F1 again: back)",
+    " F2/F3 step a day/week  F4 futures",
     " F5 quick save  F6 goal  F7 heatmap  F8 chart",
     " F9 options  F10 trade review",
     "Bottom bar: net worth, cash, loan, short margin",
     "and the index. On the command line Tab",
     "completes commands and tickers.",
-    "tour: replay the five-step tour." },
+    "tour: replay the tour." },
     { "THE BANK (3 Me > Bank)",
     "SAVINGS: idle cash earns policy rate - 1%.",
     "DEPOSITS: lock cash for 1, 3 or 12 months at",

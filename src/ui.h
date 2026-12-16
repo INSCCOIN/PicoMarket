@@ -39,6 +39,7 @@ typedef struct {
     char msg[64];
     int msg_col, msg_seen;
     int tour_step, tour_saved;
+    int help_back, help_an;   /* where F1 came from */
     uint32_t msg_until;
 
     /* command line */
@@ -101,6 +102,7 @@ void scr_brokers(void);  int key_brokers(int k);
 void scr_macro(void);    int key_macro(int k);
 void scr_saves(void);    int key_saves(int k);
 void scr_help(void);
+void book_side(int col, int row, int ai, int asks);   /* four levels a side, 21 columns */
 void scr_bank(void);
 int  key_bank(int k);     int key_help(int k);
 void scr_menu(void);     int key_menu(int k);

@@ -62,6 +62,15 @@ key esc
 text :buy Q
 shot OUT/19_cmd_tick.ppm
 key esc
+text :deposit 5000 1m
+key enter
+key 2
+key b
+shot OUT/1b_ticket_asset.ppm
+key esc
+key f1
+shot OUT/1c_ctxhelp.ppm
+key f1
 text :tour
 key enter
 wait 7000

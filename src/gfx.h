@@ -9,6 +9,14 @@
 #define ROWS 26
 #define TOP 4            /* pixel offset of text row 0 */
 
+/* What each colour means, on every screen (themes change the shades, never the jobs):
+ *   C_UP / C_DN      gains and losses, buy and sell; nothing else
+ *   C_UPBG / C_DNBG  their tints: a price that just moved, a message band
+ *   C_ORANGE         money at risk: loans, margin, stops, warnings, the paused clock
+ *   C_HI             the accent: the open tab, keys, the selection marker
+ *   C_CYAN           crypto, and a second data series next to the main one
+ *   C_MAG            admin and revealed (cheat) information
+ *   C_FG / C_DIM / C_DARK / C_LIGHT   text by importance; C_PANEL / C_SEL / C_BAR   surfaces */
 enum { C_BG, C_FG, C_DIM, C_DARK, C_UP, C_DN, C_UPBG, C_DNBG,
        C_HI, C_CYAN, C_BAR, C_MAG, C_ORANGE, C_SEL, C_LIGHT, C_PANEL };
 

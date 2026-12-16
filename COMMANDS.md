@@ -19,7 +19,7 @@ In the examples, `NOVA` stands for any ticker.
 | `Esc` | Back to the market |
 | `:` or `/` | Command line. `Tab` completes the command or ticker; the line above shows its usage |
 | `M` | Main menu |
-| `F1` | Help |
+| `F1` | Help for the screen you are on (`F1` again goes back) |
 | `F4` | Futures & currencies |
 | `F5` | Quick save |
 | `F6` | Scenario goal |

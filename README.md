@@ -356,6 +356,10 @@ The bottom bar always shows your net worth, cash, any bank loan and its
 grade, your short margin and the index. Warnings and messages cover it for a
 few seconds. A new player gets a five-step tour there (`tour` toggles it).
 
+The order ticket opens as the right half of the screen; the left half keeps
+the price, a 20-day chart and the order book in view, and the ticket shows the
+estimated fill, slippage, fee and your cash after the trade.
+
 | Key | Action |
 |---|---|
 | `Space` | Pause or resume the clock |
@@ -366,7 +370,7 @@ few seconds. A new player gets a five-step tour there (`tour` toggles it).
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
 | `1`…`5`, `0` | Hubs: Market, Asset, Me (portfolio, orders, bank, review), World (news, economy, brokers), Desk (futures & FX, log), Saves. The same number again steps through the hub's pages. `Esc` returns to Market |
-| `F1` | Help |
+| `F1` | Help for the screen you are on (`F1` again goes back) |
 | `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |

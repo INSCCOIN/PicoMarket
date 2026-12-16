@@ -351,6 +351,11 @@ void draw_header(void) {
             gfx_text_px(x + 1, y, d, C_HI, -1);
             gfx_text_px(x + 1 + CW, y, nm, C_DIM, -1);
         }
+        /* the tour points at the hub it asks for */
+        if (!on && CFG.tour && ((U.tour_step == 2 && h == 3) || (U.tour_step == 3 && h == 2))) {
+            gfx_fill(x, y + CH - 2, len * CW + 2, 2, C_HI);
+            gfx_text_px(x + 1 + CW, y, nm, C_FG, -1);
+        }
         c += len + 1;
     }
     /* the open hub's sub-pages, right-aligned: the open one bright, the rest dim */
@@ -424,7 +429,7 @@ static void kfmt(char *o, double v) {
     else sprintf(o, "%s%.0f", sg, a);
 }
 static int sb_item(int c, const char *label, const char *val, int vc) {
-    if (c >= COLS) return c;
+    if (c + (int)strlen(label) + (int)strlen(val) > COLS) return c;   /* skip what does not fit */
     gfx_text(c, 24, label, C_DIM, -1);
     c += (int)strlen(label);
     gfx_text(c, 24, val, vc, -1);
@@ -482,12 +487,21 @@ static void status_bar(int y) {
         c = sb_item(c, "MGN ", w, m < 0.45f ? C_DN : m < 0.8f ? C_ORANGE : C_FG);
     }
     if (G.loan > 0 && eq < G.loan / 2) c = sb_item(c, "", "LOAN RISK", C_DN);
+    {   /* term deposits: the total and when the next one is due */
+        int next = 9999; double tot = 0;
+        for (int k = 0; k < MAX_DEPOSITS; k++) if (G.dep_amt[k] > 0) {
+            tot += G.dep_amt[k];
+            int left = G.dep_start[k] + G.dep_days[k] - G.day;
+            if (left < next) next = left < 0 ? 0 : left;
+        }
+        if (tot > 0) { kfmt(v, tot); snprintf(w, sizeof w, "%s %dd", v, next); c = sb_item(c, "DEP ", w, C_FG); }
+    }
     if (G.idx_base > 0) {
         float px = (float)(1000.0 * index_value(0) / G.idx_base);
         float prev = G.hist_n ? G.idx_hist[(G.hist_pos - 1 + HIST) % HIST] : 0;
         float d = prev > 0 ? px / prev - 1 : 0;
         snprintf(w, sizeof w, "%.0f %+.1f%%", px, d * 100);
-        if (c + 3 + (int)strlen(w) <= COLS) c = sb_item(c, "PX ", w, pct_color(d));
+        c = sb_item(c, "PX ", w, pct_color(d));
     }
 }
 
@@ -518,7 +532,7 @@ static void draw_footer(void) {
                   : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:buy"
                   : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4"
-                  : U.screen == SCR_HELP ? "</>:page Esc:market" : "";
+                  : U.screen == SCR_HELP ? "</>:page F1:back Esc:market" : "";
     draw_keys(0, 25, h);
     draw_keys(47, 25, "Spc +-");
 }
@@ -684,7 +698,24 @@ static int global_key(int k) {
         ui_msg(ok ? C_UP : C_DN, ok ? "Quick-saved to %s" : "Save to %s failed", slot_file(CFG.quick_slot));
         return 1;
     }
-    if (k == K_F1) { U.screen = SCR_HELP; return 1; }
+    if (k == K_F1) {   /* help about the screen you are on; F1 again goes back */
+        if (U.screen == SCR_HELP) { U.screen = U.help_back; if (U.screen == SCR_PORT) U.port_an = U.help_an; return 1; }
+        int pg = 10;
+        switch (U.screen) {
+            case SCR_MARKET: case SCR_ASSET: case SCR_ORDERS: case SCR_CHART: pg = 1; break;
+            case SCR_OPTIONS: pg = 4; break;
+            case SCR_PORT: pg = U.port_an == 2 ? 8 : 7; break;
+            case SCR_MACRO: pg = 7; break;
+            case SCR_BANK: pg = 11; break;
+            case SCR_NEWS: pg = 5; break;
+            case SCR_LOG: case SCR_SAVES: pg = 6; break;
+            case SCR_HEAT: case SCR_DERIV: pg = 8; break;
+            case SCR_GOAL: pg = 9; break;
+            case SCR_BROKERS: pg = 0; break;
+        }
+        U.help_back = U.screen; U.help_an = U.port_an;
+        U.screen = SCR_HELP; U.hpage = pg; return 1;
+    }
     if (k == K_F6) { U.screen = U.screen == SCR_GOAL ? SCR_MARKET : SCR_GOAL; return 1; }
     if (k == K_F4) {
         if (!CFG.f_futures) { ui_msg(C_DIM, "Futures & currencies are off in Settings"); return 1; }

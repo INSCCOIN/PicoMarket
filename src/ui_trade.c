@@ -186,99 +186,122 @@ int ticket_key(int k) {
     return 1;
 }
 
+/* The ticket is the right half of the screen; the left half keeps the market in
+ * view: price, a 20-day chart and the order book you are about to trade into. */
 void ticket_draw(void) {
     const Asset *a = &G.a[U.t.asset];
-    int c0 = 3, r0 = 4, w = 47, h = 19;
+    const int L = 0, LW = 26, c0 = 27, w = COLS - c0;   /* left pane, ticket pane */
     int col = is_buy(U.t.side) ? C_UP : C_DN;
     char b1[24], b2[24], b3[24];
-    /* a modal: the screen behind dims, the card casts a shadow */
-    gfx_shadow(0, ROWY(2), SCR_W, ROWY(24) - ROWY(2));
-    int px = c0 * CW - 3, py = ROWY(r0) - 3, pw = w * CW + 8, ph = h * CH + 6;
-    gfx_shadow(px + 4, py + 4, pw, ph);
-    gfx_shadow(px + 4, py + 4, pw, ph);
-    gfx_round(px - 1, py - 1, pw + 2, ph + 2, col);
-    gfx_round(px, py, pw, ph, C_PANEL);
-    /* title band in the side's colour */
-    gfx_fill(px, py, pw, CH + 3, col == C_UP ? C_UPBG : C_DNBG);
-    gfx_fill(px, py + CH + 3, pw, 1, col);
-    gfx_round(c0 * CW, ROWY(r0) - 1, (int)strlen(SIDE_NAME[U.t.side]) * CW + 3, CH - 1, col);
-    gfx_text_px(c0 * CW + 2, ROWY(r0) - 1, SIDE_NAME[U.t.side], C_BG, -1);
-    gfx_textf(c0 + (int)strlen(SIDE_NAME[U.t.side]) + 1, r0, C_FG, -1, "%s%s", U.t_amend ? "amend " : "", a->tk);
-    fmt_price(b1, bid_of(a)); fmt_price(b2, ask_of(a));
-    gfx_textf(c0 + 22, r0, C_DIM, -1, "bid");
-    gfx_textf(c0 + 26, r0, C_FG, -1, "%s", b1);
-    gfx_textf(c0 + 35, r0, C_DIM, -1, "ask");
-    gfx_textf(c0 + 39, r0, C_FG, -1, "%s", b2);
+    gfx_fill(0, ROWY(2), SCR_W, ROWY(24) - ROWY(2), C_BG);
 
-    int row = r0 + 2;
+    /* ---- left: the market ---- */
+    float dc = a->prev_close > 0 ? a->price / a->prev_close - 1 : 0;
+    fmt_price(b1, a->price); fmt_pct(b2, dc);
+    gfx_text(L, 2, a->tk, asset_color(a), -1);
+    gfx_text(L + 6, 2, b1, C_FG, -1);
+    gfx_text(L + 7 + (int)strlen(b1), 2, b2, pct_color(dc), -1);
+    draw_chart(L * CW, ROWY(3), LW * CW - 4, 7 * CH, U.t.asset, 20, 1);
+    gfx_rows(11, 1, C_PANEL);
+    gfx_fill(LW * CW - 2, ROWY(11), SCR_W, CH, C_BG);
+    gfx_text(L, 11, " ORDER BOOK", C_DIM, C_PANEL);
+    book_side(L + 2, 11, U.t.asset, 1);
+    book_side(L + 2, 11, U.t.asset, 0);
+    gfx_fill((L + 3) * CW, ROWY(16), 20 * CW, 1, C_DARK);
+    float pos = G.ppos[U.t.asset];
+    if (pos) {
+        fmt_qty(b1, a, pos); fmt_price(b2, G.pavg[U.t.asset]);
+        gfx_textf(L, 21, C_DIM, -1, "Hold %s", b1);
+        gfx_textf(L, 22, C_DIM, -1, "avg %s", b2);
+    } else gfx_text(L, 21, "No position", C_DARK, -1);
+
+    /* ---- right: the ticket ---- */
+    int px = c0 * CW - 4;
+    gfx_fill(px, ROWY(2), SCR_W - px, ROWY(24) - ROWY(2), C_PANEL);
+    gfx_fill(px, ROWY(2), 2, ROWY(24) - ROWY(2), col);
+    gfx_fill(px + 2, ROWY(2), SCR_W - px - 2, CH + 2, col == C_UP ? C_UPBG : C_DNBG);
+    gfx_round(c0 * CW, ROWY(2), (int)strlen(SIDE_NAME[U.t.side]) * CW + 3, CH - 1, col);
+    gfx_text_px(c0 * CW + 2, ROWY(2), SIDE_NAME[U.t.side], C_BG, -1);
+    gfx_textf(c0 + (int)strlen(SIDE_NAME[U.t.side]) + 1, 2, C_FG, -1, "%s%s", U.t_amend ? "amend " : "", a->tk);
+    fmt_price(b1, bid_of(a)); fmt_price(b2, ask_of(a));
+    gfx_textf(c0, 3, C_DIM, -1, "bid");
+    gfx_text(c0 + 4, 3, b1, C_UP, -1);
+    gfx_textf(c0 + 13, 3, C_DIM, -1, "ask");
+    gfx_text(c0 + 17, 3, b2, C_DN, -1);
+
+    int row = 5;
     for (int f = 0; f < NTF; f++) {
         if (!field_visible(f)) continue;
         int sel = U.t_field == f;
-        if (sel && f != TF_SEND) { gfx_fill(c0 * CW, ROWY(row), w * CW, CH, C_SEL); gfx_fill(c0 * CW, ROWY(row), 2, CH, C_HI); }
+        if (sel && f != TF_SEND) { gfx_fill(c0 * CW - 2, ROWY(row), w * CW + 2, CH, C_SEL); gfx_fill(c0 * CW - 2, ROWY(row), 2, CH, C_HI); }
         int bg = sel ? C_SEL : -1;
         const char *label = "";
         char val[48] = "";
         switch (f) {
             case TF_SIDE: label = "Side"; snprintf(val, sizeof val, "%s", SIDE_NAME[U.t.side]); break;
             case TF_TYPE: label = "Type"; snprintf(val, sizeof val, "%s", TYPE_NAME[U.t.type]); break;
-            case TF_QTY: {
-                label = "Quantity";
+            case TF_QTY:
+                label = "Qty";
                 fmt_qty(b1, a, U.t.qty);
-                if (t_preset >= 0) snprintf(val, sizeof val, "%s (%d%% max)", b1, (int)(PRESETS[t_preset] * 100));
+                if (t_preset >= 0) snprintf(val, sizeof val, "%s %d%%", b1, (int)(PRESETS[t_preset] * 100));
                 else snprintf(val, sizeof val, "%s", b1);
                 break;
-            }
             case TF_PRICE:
                 if (U.t.type == OT_TRAIL) { label = "Trail"; snprintf(val, sizeof val, "%.1f%%", U.t_trail_pct); }
                 else if (U.t.type == OT_TWAP) { label = "Slices"; snprintf(val, sizeof val, "%d hours", U.t_slices); }
-                else { label = U.t.type == OT_LIMIT ? "Limit price" : "Stop trigger"; fmt_price(val, *price_field()); }
+                else { label = U.t.type == OT_LIMIT ? "Limit" : "Trigger"; fmt_price(val, *price_field()); }
                 break;
-            case TF_TIF: label = "Expires"; snprintf(val, sizeof val, "%s", U.t.gtc ? "GTC (until cancelled)" : "Day"); break;
+            case TF_TIF: label = "Expires"; snprintf(val, sizeof val, "%s", U.t.gtc ? "GTC" : "Day"); break;
             case TF_SL: label = "Stop-loss"; if (U.t.sl > 0) fmt_price(val, U.t.sl); else strcpy(val, "off"); break;
-            case TF_TP: label = "Take-profit"; if (U.t.tp > 0) fmt_price(val, U.t.tp); else strcpy(val, "off"); break;
-            case TF_SEND: label = ""; break;
+            case TF_TP: label = "Take-prof"; if (U.t.tp > 0) fmt_price(val, U.t.tp); else strcpy(val, "off"); break;
+            case TF_SEND: break;
         }
-        if (f == TF_SEND) {   /* a button: filled when selected */
-            int bx = (c0 + 14) * CW - 2, by = ROWY(row) + 1, bw = 14 * CW + 4;
+        val[13] = 0;
+        if (f == TF_SEND) {
+            int bx = (c0 + 5) * CW - 2, by = ROWY(row) + 1, bw = 14 * CW + 4;
             if (sel) { gfx_round(bx, by, bw, CH + 1, col); gfx_text_px(bx + 3 + CW, by, "SEND ORDER", C_BG, -1); }
             else { gfx_round(bx, by, bw, CH + 1, col); gfx_round(bx + 1, by + 1, bw - 2, CH - 1, C_PANEL); gfx_text_px(bx + 3 + CW, by, "SEND ORDER", col, -1); }
         } else {
-            gfx_text(c0 + 1, row, label, sel ? C_FG : C_DIM, bg);
-            if (sel && U.t_edit) gfx_textf(c0 + 14, row, C_HI, bg, "%s_", U.t_buf);
+            gfx_text(c0, row, label, sel ? C_FG : C_DIM, bg);
+            if (sel && U.t_edit) gfx_textf(c0 + 10, row, C_HI, bg, "%s_", U.t_buf);
             else {
-                gfx_text(c0 + 14, row, "<", sel ? C_HI : C_DARK, bg);
-                int n = gfx_text(c0 + 16, row, val, C_FG, bg);
-                gfx_text(c0 + 17 + n, row, ">", sel ? C_HI : C_DARK, bg);
+                gfx_text(c0 + 10, row, "<", sel ? C_HI : C_DARK, bg);
+                gfx_text(c0 + 11, row, val, C_FG, bg);
+                gfx_text(COLS - 1, row, ">", sel ? C_HI : C_DARK, bg);
             }
         }
         row++;
     }
-    /* estimate */
-    row = r0 + 11;
-    gfx_fill(c0 * CW, ROWY(row) - 3, w * CW, 1, C_DARK);
-    gfx_fill(c0 * CW + 4, ROWY(row) - 4, 10 * CW, 3, C_PANEL);
-    gfx_text_px(c0 * CW + 4, ROWY(row) - 9, " ESTIMATE ", C_DIM, -1);
+    /* what the order does to you, before you send it */
+    row += 2;
+    gfx_fill(c0 * CW, ROWY(row) - 3, w * CW - 4, 1, C_DARK);
     float q = U.t.qty;
     float avg = 0, touch = is_buy(U.t.side) ? ask_of(a) : bid_of(a);
     if (U.t.type == OT_MARKET || U.t.type == OT_TWAP) {
         float fq = estimate_fill(U.t.asset, U.t.side, U.t.type == OT_TWAP ? q / (U.t_slices ? U.t_slices : 1) : q, &avg);
         float slip = touch > 0 ? fabsf(avg / touch - 1) : 0;
         fmt_price(b1, avg);
-        gfx_textf(c0 + 1, row, C_FG, -1, "Est. avg %s  slippage %.2f%%", b1, slip * 100);
-        if (U.t.type == OT_MARKET && fq < q * 0.999f) { fmt_qty(b2, a, fq); gfx_textf(c0 + 1, row + 1, C_ORANGE, -1, "Book depth: only ~%s fills within 6%%", b2); row++; }
-    } else if (U.t.type == OT_LIMIT) { avg = U.t.price; gfx_textf(c0 + 1, row, C_FG, -1, "Rests in the book until the price trades"); }
-    else { avg = U.t.type == OT_STOP ? U.t.stop : a->price; gfx_textf(c0 + 1, row, C_FG, -1, "Becomes a market order when triggered"); }
-    row++;
+        gfx_textf(c0, row++, C_FG, -1, "Avg %s", b1);
+        gfx_textf(c0, row++, slip > 0.01f ? C_ORANGE : C_DIM, -1, "Slippage %.2f%%", slip * 100);
+        if (U.t.type == OT_MARKET && fq < q * 0.999f) { fmt_qty(b2, a, fq); gfx_textf(c0, row++, C_ORANGE, -1, "Book fills ~%s", b2); }
+    } else if (U.t.type == OT_LIMIT) { avg = U.t.price; gfx_text(c0, row++, "Rests until it trades", C_DIM, -1); }
+    else { avg = U.t.type == OT_STOP ? U.t.stop : a->price; gfx_text(c0, row++, "Market when triggered", C_DIM, -1); }
     double notional = (double)q * (avg > 0 ? avg : a->price);
     double fee = player_fee(a, notional);
     fmt_money(b1, notional); fmt_money(b2, fee);
-    gfx_textf(c0 + 1, row++, C_FG, -1, "Value %s  fee %s", b1, b2);
-    fmt_money(b3, free_cash(0));
+    gfx_textf(c0, row++, C_FG, -1, "Value %s", b1);
+    gfx_textf(c0, row++, C_DIM, -1, "Fee %s", b2);
+    /* cash after: buys spend it, sells bring it in, shorts lock 150% */
+    double fc = free_cash(0);
+    double after = U.t.side == SIDE_BUY || U.t.side == SIDE_COVER ? fc - notional - fee
+                 : U.t.side == SIDE_SHORT ? fc - notional * 0.5 - fee : fc + notional - fee;
+    fmt_money(b3, after);
+    gfx_text(c0, row, "Cash after", C_DIM, -1);
+    gfx_text(c0 + 11, row++, b3, after < 0 ? C_DN : C_FG, -1);
     fmt_qty(b1, a, max_qty());
-    gfx_textf(c0 + 1, row++, C_DIM, -1, "Free cash %s  max %s", b3, b1);
-    float pos = G.ppos[U.t.asset];
-    if (pos) { fmt_qty(b1, a, pos); gfx_textf(c0 + 1, row++, C_DIM, -1, "You hold %s", b1); }
-    draw_keys(c0 + 1, r0 + h - 1, "Up/Dn:field </>:change 0-9:type Ent:send");
+    if (row < 24) gfx_textf(c0, row++, C_DIM, -1, "Max %s", b1);
+    gfx_rows(25, 1, C_BG);
+    draw_keys(0, 25, "Up/Dn </> 0-9:type Ent:send Esc:cancel");
 }
 
 /* ================= command line ================= */
