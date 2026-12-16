@@ -1293,6 +1293,30 @@ static int selftest(void) {
         G.tl_start[t] = (int16_t)(G.day - DAYS_PER_YEAR + 1); double owe2 = G.tl_amt[t];
         d0 = G.day; while (G.day < d0 + 1) sim_tick();
         CHECK(G.loan > 15000 && G.tl_amt[t] < owe2 && credit_grade() == CR_BBB, "a missed payment goes on the credit line and costs a grade (line %.0f, grade %s)", G.loan, credit_name(credit_grade()));
+        /* bank admin commands */
+        run_command("admin bankreset");
+        CHECK(bank_debt() == 0 && deposits_total() == 0 && credit_grade() == CR_A, "admin bankreset clears the bank");
+        c0 = G.acc[0].cash;
+        run_command("admin deposit 5000 10y");
+        CHECK(fabs(G.acc[0].cash - c0) < 0.01 && G.dep_amt[0] == 5000 && G.dep_days[0] == 120 * DAYS_PER_MONTH, "admin deposit adds a deposit without spending cash");
+        run_command("admin mature 1");
+        CHECK(G.dep_amt[0] == 0 && G.acc[0].cash > c0 + 5000 * 1.2, "admin mature pays it out with full-term interest");
+        G.nomargin = 1;   /* a 1e9 loan would call itself in at once */
+        run_command("admin tloan 1e9 30y monthly");
+        CHECK(G.tl_amt[0] == 1e9 && G.tl_pay[0] == TP_MONTH, "admin tloan ignores the limit");
+        run_command("admin freeloans");
+        double f0 = G.tl_amt[0]; d0 = G.day; while (G.day < d0 + 2) sim_tick();
+        CHECK(G.bank_free && G.tl_amt[0] == f0, "admin freeloans stops interest");
+        run_command("admin loan 2000");
+        run_command("admin forgive line");
+        CHECK(G.loan == 0 && G.tl_amt[0] > 0, "admin forgive line leaves term loans");
+        run_command("admin forgive 1");
+        CHECK(bank_debt() == 0, "admin forgive N writes off a term loan");
+        G.nomargin = 0; G.bank_free = 0;
+        run_command("admin loan 50000"); G.acc[0].cash -= 50000; int calls = G.loan_calls;
+        run_command("admin loancall");
+        CHECK(G.loan_calls == calls + 1, "admin loancall makes a call (debt %.0f)", bank_debt());
+        run_command("admin bankreset");
     }
     settings_defaults(); settings_save(); settings_apply();
 

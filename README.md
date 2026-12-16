@@ -359,8 +359,10 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     `rename TK NEW [Name]`.
   - **You and the brokers:** `cash N`, `give TK QTY` (negative = short),
     `clear`, `undo` (your last trade), `resetstats`, `broker add
-    [strategy]`, `broker NAME cash N`, `broker NAME remove`, `loan N`,
-    `credit GRADE`.
+    [strategy]`, `broker NAME cash N`, `broker NAME remove`.
+  - **The bank:** `loan N`, `credit GRADE`, `deposit AMT [TERM]`, `mature
+    [N|all]`, `tloan AMT TERM [monthly|yearly]`, `forgive [all|line|N]`,
+    `freeloans`, `loancall`, `bankreset`.
   - **Utility:** `fair [TK]`, `reveal`, `nomargin`, `freetrade`, `log`.
 
 ## Controls

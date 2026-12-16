@@ -452,6 +452,8 @@ static void fair_list(void) {
     ui_msg(C_MAG, "Most mispriced assets listed in News (4)");
 }
 
+static int term_months(const char *t);
+
 static void admin_cmd(void) {
     if (ntok < 2 || eq(tok[1], "help")) {
         ui_msg(C_MAG, "Admin commands: see Help (0), last pages");
@@ -483,6 +485,57 @@ static void admin_cmd(void) {
         for (int g = CR_AAA; g <= CR_CCC; g++)
             if (eq(tok[2], credit_name(g))) { G.credit = (uint8_t)g; G.credit_clock = 0; ui_msg(C_MAG, "Credit %s", credit_name(g)); return; }
         ui_msg(C_DN, "Grade AAA AA A BBB BB B or CCC"); return;
+    }
+    /* ---- the bank ---- */
+    if (eq(c, "deposit") && ntok > 2) {   /* a deposit paid for by the admin, not from cash */
+        double v = atof(tok[2]); int mo = ntok > 3 ? term_months(tok[3]) : 3;
+        if (!(v >= 1 && v <= 1e12) || mo <= 0) { ui_msg(C_DN, "admin deposit AMT [1m..30y]"); return; }
+        G.acc[0].cash += v;
+        int k = bank_deposit(v, mo * DAYS_PER_MONTH); EV.msg[0] = 0;
+        if (k < 0) { G.acc[0].cash -= v; ui_msg(C_DN, "No free deposit slot"); }
+        else ui_msg(C_MAG, "Deposit #%d added", k + 1);
+        return;
+    }
+    if (eq(c, "mature")) {               /* deposits pay out now, with full-term interest */
+        int n = 0;
+        for (int k = 0; k < MAX_DEPOSITS; k++)
+            if (G.dep_amt[k] > 0 && (ntok < 3 || eq(tok[2], "all") || atoi(tok[2]) == k + 1)) { bank_mature(k); n++; }
+        ui_msg(n ? C_MAG : C_DN, n ? "%d deposit%s matured" : "No such deposit", n, n == 1 ? "" : "s");
+        return;
+    }
+    if (eq(c, "forgive")) {              /* debt written off: all, line, or term loan N */
+        const char *w = ntok > 2 ? tok[2] : "all";
+        double before = bank_debt();
+        if (eq(w, "all") || eq(w, "line")) G.loan = 0;
+        if (eq(w, "all")) memset(G.tl_amt, 0, sizeof G.tl_amt);
+        else if (!eq(w, "line")) {
+            int n = atoi(w), seen = 0;   /* N counts the open term loans, as the Bank screen lists them */
+            for (int k = 0; k < MAX_TLOANS; k++) if (G.tl_amt[k] > 0 && ++seen == n) G.tl_amt[k] = 0;
+        }
+        char m[24]; fmt_money(m, before - bank_debt());
+        ui_msg(C_MAG, "Forgiven %s", m);
+        return;
+    }
+    if (eq(c, "tloan") && ntok > 3) {    /* set up a term loan past the limit and the grade */
+        double v = atof(tok[2]); int mo = term_months(tok[3]);
+        int pay = ntok > 4 ? (eq(tok[4], "monthly") ? TP_MONTH : eq(tok[4], "yearly") ? TP_YEAR : TP_END) : TP_END;
+        if (!(v > 0 && v <= 1e12) || mo <= 0) { ui_msg(C_DN, "admin tloan AMT TERM [monthly|yearly]"); return; }
+        int k = 0; while (k < MAX_TLOANS && G.tl_amt[k] > 0) k++;
+        if (k == MAX_TLOANS) { ui_msg(C_DN, "All 4 term loan slots are in use"); return; }
+        G.tl_amt[k] = v; G.tl_rate[k] = tloan_rate(mo); G.tl_start[k] = (int16_t)G.day;
+        G.tl_days[k] = (int16_t)(mo * DAYS_PER_MONTH); G.tl_pay[k] = (uint8_t)(pay == TP_YEAR && mo < 12 ? TP_MONTH : pay);
+        G.acc[0].cash += v; ui_msg(C_MAG, "Term loan added"); return;
+    }
+    if (eq(c, "freeloans")) { G.bank_free = !G.bank_free; ui_msg(C_MAG, "Loan interest %s", G.bank_free ? "OFF" : "ON"); return; }
+    if (eq(c, "loancall")) {             /* a loan margin call now, whatever the numbers */
+        if (bank_debt() <= 0) { ui_msg(C_DN, "No debt to call"); return; }
+        bank_call(); return;   /* its message comes through EV */
+    }
+    if (eq(c, "bankreset")) {            /* no deposits, no debt, grade A, counters cleared */
+        memset(G.dep_amt, 0, sizeof G.dep_amt); memset(G.tl_amt, 0, sizeof G.tl_amt);
+        G.loan = 0; G.credit = CR_A; G.credit_clock = 0; G.loan_calls = 0;
+        G.bank_int_in = G.bank_int_out = 0; G.bank_free = 0;
+        ui_msg(C_MAG, "Bank reset (deposits and loans gone; cash kept)"); return;
     }
     if (eq(c, "nomargin")) { G.nomargin = !G.nomargin; ui_msg(C_MAG, "Margin calls %s", G.nomargin ? "OFF" : "ON"); return; }
     if (eq(c, "freetrade")) { G.freetrade = !G.freetrade; ui_msg(C_MAG, "Commission %s", G.freetrade ? "OFF" : "ON"); return; }
