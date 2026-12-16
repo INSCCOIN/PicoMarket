@@ -1262,20 +1262,37 @@ static int selftest(void) {
         CHECK(k >= 0 && G.dep_days[k] == 7560 && G.dep_rate[k] > term_rate(3 * DAYS_PER_MONTH), "a 30-year deposit opens at a higher rate (%.2f%%)", G.dep_rate[k] * 100);
         CHECK(tloan_rate(360) > tloan_rate(12) && tloan_rate(12) >= loan_rate() - 1e-6, "loan rates rise with the term (1y %.2f%% 30y %.2f%%)", tloan_rate(12) * 100, tloan_rate(360) * 100);
         double e1 = equity_of(0);
-        int t = bank_borrow_term(50000, 60);
+        int t = bank_borrow_term(50000, 60, TP_END);
         CHECK(t >= 0 && G.tl_days[t] == 60 * DAYS_PER_MONTH && fabs(equity_of(0) - e1) < 1 && bank_debt() >= 50000, "a 5-year term loan adds cash and debt, equity unchanged");
-        CHECK(bank_borrow_term(1e12, 12) < 0, "a term loan over the limit is refused");
+        CHECK(bank_borrow_term(1e12, 12, TP_END) < 0, "a term loan over the limit is refused");
         double tl0 = G.tl_amt[t]; d0 = G.day;
         while (G.day < d0 + 3) sim_tick();
         CHECK(G.tl_amt[t] > tl0, "a term loan accrues interest (%.2f)", G.tl_amt[t] - tl0);
         G.tl_start[t] = (int16_t)(G.day - G.tl_days[t] + 1); c0 = G.acc[0].cash; double owe = G.tl_amt[t];
         d0 = G.day; while (G.day < d0 + 1) sim_tick();
         CHECK(G.tl_amt[t] == 0 && G.acc[0].cash < c0 - owe * 0.99, "a term loan is repaid from cash when it ends");
-        t = bank_borrow_term(20000, 24); bank_borrow(1000);
+        t = bank_borrow_term(20000, 24, TP_END); bank_borrow(1000);
         double r2 = bank_repay(1500);
         CHECK(r2 > 1499 && G.loan == 0 && G.tl_amt[t] < 20000 - 499, "repay clears the credit line first, then term loans");
         save_game(3); double keep = G.tl_amt[t]; G.tl_amt[t] = 0; load_game(3);
         CHECK(fabs(G.tl_amt[t] - keep) < 0.01 && G.tl_days[t] == 24 * DAYS_PER_MONTH, "term loans survive save and load");
+        /* instalments: monthly pays the loan to zero by the end */
+        memset(G.tl_amt, 0, sizeof G.tl_amt); G.loan = 0; G.acc[0].cash = 1e6;
+        t = bank_borrow_term(12000, 12, TP_MONTH);
+        double p1 = tloan_payment(t);
+        CHECK(t >= 0 && p1 > 1000 && p1 < 1100, "a 12-month loan pays about 1/12 a month (%.2f)", p1);
+        c0 = G.acc[0].cash; d0 = G.day;
+        while (G.day < d0 + DAYS_PER_MONTH) sim_tick();
+        CHECK(G.tl_amt[t] < 12000 * 0.93 && G.tl_amt[t] > 12000 * 0.9, "the first monthly payment comes off the balance (%.2f left)", G.tl_amt[t]);
+        while (G.day < d0 + 12 * DAYS_PER_MONTH + 1) sim_tick();
+        CHECK(G.tl_amt[t] == 0 && G.loan < 1, "after 12 payments the loan is gone");
+        t = bank_borrow_term(100000, 60, TP_YEAR);
+        CHECK(t >= 0 && tloan_payment(t) > 20000 && tloan_payment(t) < 25000 && tloan_next_due(t) == DAYS_PER_YEAR, "yearly: about 1/5 a year, due in 252 days");
+        memset(G.dep_amt, 0, sizeof G.dep_amt);
+        bank_deposit(free_cash(0) - 100, 3 * DAYS_PER_MONTH); G.credit = CR_A; G.credit_clock = 0;   /* worth plenty, but no free cash */
+        G.tl_start[t] = (int16_t)(G.day - DAYS_PER_YEAR + 1); double owe2 = G.tl_amt[t];
+        d0 = G.day; while (G.day < d0 + 1) sim_tick();
+        CHECK(G.loan > 15000 && G.tl_amt[t] < owe2 && credit_grade() == CR_BBB, "a missed payment goes on the credit line and costs a grade (line %.0f, grade %s)", G.loan, credit_name(credit_grade()));
     }
     settings_defaults(); settings_save(); settings_apply();
 

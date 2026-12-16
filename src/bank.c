@@ -117,7 +117,7 @@ int bank_borrow(double amt) {
     return 1;
 }
 
-int bank_borrow_term(double amt, int months) {
+int bank_borrow_term(double amt, int months, int pay) {
     char m[24];
     if (credit_grade() == CR_CCC) { say("Grade CCC: the bank won't lend%s%s", "", ""); return -1; }
     if (!(amt > 0) || months < 1 || months > MAX_TERM_MONTHS) return -1;
@@ -127,8 +127,29 @@ int bank_borrow_term(double amt, int months) {
     if (k == MAX_TLOANS) { say("All %s term loan slots are in use%s", "4", ""); return -1; }
     G.tl_amt[k] = amt; G.tl_rate[k] = tloan_rate(months);
     G.tl_start[k] = (int16_t)G.day; G.tl_days[k] = (int16_t)(months * DAYS_PER_MONTH);
+    G.tl_pay[k] = (uint8_t)(pay == TP_YEAR && months < 12 ? TP_MONTH : pay);
     G.acc[0].cash += amt;
     return k;
+}
+
+static void grade_move(int d);
+/* equal payments: each pays the interest and enough principal that the loan
+ * ends at zero; recomputed from the balance, so extra repayments shrink them */
+static int tl_period(int k) { return G.tl_pay[k] == TP_YEAR ? DAYS_PER_YEAR : DAYS_PER_MONTH; }
+int tloan_next_due(int k) {
+    if (G.tl_amt[k] <= 0) return 0;
+    int el = G.day - G.tl_start[k], left = G.tl_days[k] - el;
+    if (G.tl_pay[k] == TP_END) return left;
+    int p = tl_period(k), d = p - el % p;
+    return d < left ? d : left;
+}
+double tloan_payment(int k) {
+    if (G.tl_amt[k] <= 0 || G.tl_pay[k] == TP_END) return 0;
+    int p = tl_period(k), el = G.day - G.tl_start[k];
+    int n = (G.tl_days[k] - el + p - 1) / p;          /* payments left, this one included */
+    if (n <= 1) return G.tl_amt[k];
+    double r = (double)G.tl_rate[k] * p / DAYS_PER_YEAR;
+    return r > 0 ? G.tl_amt[k] * r / (1 - pow(1 + r, -n)) : G.tl_amt[k] / n;
 }
 
 /* the credit line first, then the term loans that end soonest; no fee */
@@ -173,7 +194,22 @@ void bank_daily(void) {
         if (G.tl_amt[k] <= 0) continue;
         double in = G.tl_amt[k] * G.tl_rate[k] / DAYS_PER_YEAR;
         G.tl_amt[k] += in; G.bank_int_out += in; G.acc[0].fees += in;
-        if (G.day + 1 - G.tl_start[k] < G.tl_days[k]) continue;
+        int el = G.day + 1 - G.tl_start[k];
+        if (el < G.tl_days[k]) {
+            if (G.tl_pay[k] == TP_END || el % tl_period(k)) continue;
+            /* a scheduled payment: from free cash; what is missing goes on the credit line */
+            double due = tloan_payment(k), fc = free_cash(OWNER_PLAYER);
+            double pay = fc > 0 ? (fc < due ? fc : due) : 0;
+            G.acc[0].cash -= pay; G.tl_amt[k] -= due;
+            if (G.tl_amt[k] < 0.005) G.tl_amt[k] = 0;
+            if (due - pay > 0.005) {
+                G.loan += due - pay;
+                char m[24]; fmt_money(m, due - pay);
+                add_news(255, -1, "Missed loan payment: %s added to your credit line", m);
+                grade_move(1);
+            }
+            continue;
+        }
         double fc = free_cash(OWNER_PLAYER), pay = fc > 0 ? (fc < G.tl_amt[k] ? fc : G.tl_amt[k]) : 0;
         double rest = G.tl_amt[k] - pay;
         G.acc[0].cash -= pay; G.loan += rest; G.tl_amt[k] = 0;

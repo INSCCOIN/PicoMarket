@@ -219,7 +219,8 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 - **Bank (hub 3, Me).** Idle cash earns savings interest. Lock cash in up to
   six term deposits of 1 to 360 months, priced off the yield curve (break
   early for a 1% fee). Borrow against your net worth on a floating credit
-  line, or take up to four fixed-rate term loans of 1 to 360 months. Rates
+  line, or take up to four fixed-rate term loans of 1 to 360 months, paid
+  monthly, yearly or all at the end. Rates
   add a spread set by your credit grade, AAA to CCC, which is reviewed
   monthly. If equity falls below a third of your debt, a loan margin call sells you down and cuts
   your grade. See [COMMANDS.md](COMMANDS.md#bank).

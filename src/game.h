@@ -359,6 +359,7 @@ typedef struct {
     double   tl_amt[MAX_TLOANS];        /* term loans: owed (interest added daily); 0 = slot free */
     float    tl_rate[MAX_TLOANS];       /* fixed for the term, a year */
     int16_t  tl_start[MAX_TLOANS], tl_days[MAX_TLOANS];
+    uint8_t  tl_pay[MAX_TLOANS];        /* TP_END all at the end, TP_MONTH or TP_YEAR: equal payments */
     double   bank_int_in, bank_int_out; /* deposit interest earned, loan interest paid */
     uint8_t  credit;                    /* 1 AAA .. 7 CCC; 0 = not set yet (A) */
     uint8_t  credit_clock;              /* days since the grade last moved */
@@ -588,7 +589,10 @@ float  savings_rate(void);                 /* on free cash, a year */
 float  term_rate(int days);                /* a new deposit of that term */
 float  tloan_rate(int months);             /* a new fixed-rate loan of that term */
 double bank_debt(void);                    /* the credit line plus term loans */
-int    bank_borrow_term(double amt, int months);   /* slot, or -1 (message in EV.msg) */
+enum { TP_END, TP_MONTH, TP_YEAR };
+int    bank_borrow_term(double amt, int months, int pay);   /* slot, or -1 (message in EV.msg) */
+double tloan_payment(int k);               /* the next scheduled payment, 0 if paid at the end */
+int    tloan_next_due(int k);              /* trading days to it */
 float  loan_rate(void);
 double deposit_value(int k);               /* principal plus interest so far */
 double bank_net(void);                     /* deposits less the loan: part of equity */
