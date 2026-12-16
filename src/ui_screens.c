@@ -1508,8 +1508,9 @@ static void help_line(int row, const char *t) {
         char a[64]; int n = e < 63 ? e : 63; memcpy(a, t, n); a[n] = 0;
         gfx_text(1, row, a, C_MAG, -1); gfx_text(1 + n, row, t + n, C_DIM, -1); return;
     }
-    if (i >= 2 && t[i]) {   /* an indented key or example: the key part highlighted */
+    if (i >= 2 && i < 8 && t[i]) {   /* an indented key or example: the key part highlighted */
         int e = i; while (t[e] && !(t[e] == ' ' && t[e + 1] == ' ')) e++;
+        if (!t[e]) { e = i; while (t[e] && t[e] != ' ') e++; }   /* no gap: just the first word */
         char a[64]; int n = e < 63 ? e : 63; memcpy(a, t, n); a[n] = 0;
         gfx_text(1, row, a, C_CYAN, -1); gfx_text(1 + n, row, t + n, C_FG, -1); return;
     }
