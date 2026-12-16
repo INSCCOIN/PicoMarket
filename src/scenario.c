@@ -109,12 +109,11 @@ int scn_rank(void) {
 }
 
 double scn_invested(void) {
-    const Account *me = &G.acc[0];
     double v = 0, eq = equity_of(0);
     for (int i = 0; i < G.nassets; i++) {
         const Asset *a = &G.a[i];
-        if (!me->pos[i] || a->stable || (a->bond && a->sector == SEC_B_BILL)) continue;
-        v += fabs(me->pos[i]) * a->price;
+        if (!G.ppos[i] || a->stable || (a->bond && a->sector == SEC_B_BILL)) continue;
+        v += fabs(G.ppos[i]) * a->price;
     }
     v += opt_value();
     for (int i = 0; i < NUM_DRV; i++) if (G.d[i].qty) v += drv_notional(i, fabs(G.d[i].qty), drv_price(i));
@@ -283,7 +282,7 @@ static void conditions(const Custom *c) {
             Asset *a = &G.a[i];
             if (a->stable) continue;
             double q = lot_round(a, (float)(each / a->price));
-            me->pos[i] = q; me->avg[i] = a->price;
+            G.ppos[i] = q; G.pavg[i] = a->price;
             a->retail_pos -= q;                     /* the coins come from the crowd */
             me->cash -= q * a->price;
         }

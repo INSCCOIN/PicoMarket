@@ -74,7 +74,7 @@ static void new_tip(int insider) {
     t->size = t->kind == TK_TAKEOVER ? rnd_range(0.2f, 0.45f) : rnd_range(0.06f, 0.16f);
     t->truth = rnd_f() < (insider ? 0.75f : 0.35f);
     t->reveal = (int16_t)(G.day + 2 + rnd_int(7));
-    t->pos0 = G.acc[0].pos[ai];
+    t->pos0 = G.ppos[ai];
     const char *h = headline(t, a->tk, 0);
     if (insider) {
         add_news(ai, 0, "%s", h);
@@ -90,7 +90,7 @@ static void reveal(Tip *t) {
     Asset *a = &G.a[t->asset];
     int ai = t->asset;
     if (a->delisted) { t->active = 0; return; }
-    double pos = G.acc[0].pos[ai];
+    double pos = G.ppos[ai];
     float before = a->price;
     float lg = t->dir * logf(1 + t->size);
     if (t->truth) {

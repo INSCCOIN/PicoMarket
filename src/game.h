@@ -9,14 +9,15 @@
 #define GAME_MAGIC   0x504D4B54u   /* 'PMKT' */
 #define GAME_VERSION 5
 
-#define MAX_STOCKS   64
-#define MAX_COINS    32                  /* including the stablecoin */
+#define MAX_STOCKS   128
+#define MAX_COINS    96                  /* including the stablecoin */
 #define MAX_BONDS    7                   /* 2y, 10y government, high-yield, T-bills, 30y, inflation-linked, municipal */
 #define MAX_ETFS     11                  /* whole market + one per stock sector */
 #define MAX_ASSETS   (MAX_STOCKS + MAX_COINS + MAX_BONDS + MAX_ETFS)
-#define MAX_BROKERS  48
+#define MAX_BROKERS  64
+#define MAX_HOLD     32                  /* positions an AI fund can hold at once */
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
-#define MAX_ORDERS   128                 /* 48 brokers peak near 32 open orders */
+#define MAX_ORDERS   160                 /* 64 brokers peak near 45 open orders */
 #define HIST         200                 /* daily bars kept per asset */
 #define MAX_NEWS     48
 #define MAX_MYLOG    120
@@ -121,20 +122,35 @@ typedef struct {
     float peg;          /* stablecoin: price - 1 (0 = on peg) */
     float etf_ref;      /* stocks: price at the last ETF valuation */
 
-    /* daily bars, packed to 12 bytes so 96 assets fit in the Pico's RAM:
-     * close = exp(h_c / 65536); open/high/low = close * exp(h_x / 4096);
-     * volume = 2^(h_v / 1024) - 1. Use the bar_* helpers below. */
-    int32_t  h_c[HIST];
-    int16_t  h_o[HIST], h_h[HIST], h_l[HIST];
-    uint16_t h_v[HIST];
+    /* daily bars, packed to 6 bytes so 242 assets fit in the Pico's RAM.
+     * Closes use a scale 2^h_k set from the asset's volatility (fine steps for
+     * calm assets, more room for wild coins); open/high/low are square-law so
+     * small moves keep detail and gaps of up to e^±1 still fit:
+     *   close = exp(h_base + h_c / 2^(h_k+3))
+     *   open/high/low = close * exp(h_x * |h_x| / 16129)
+     *   volume = 2^(h_v / 6) - 1
+     * Use the bar_* helpers below. */
+    float    h_base;
+    uint8_t  h_k;
+    int16_t  h_c[HIST];
+    int8_t   h_o[HIST], h_h[HIST], h_l[HIST];
+    uint8_t  h_v[HIST];
 } Asset;
 
 #include <math.h>
-static inline float bar_close(const Asset *a, int i) { return expf((float)a->h_c[i] * (1.0f / 65536)); }
-static inline float bar_open(const Asset *a, int i)  { return bar_close(a, i) * expf((float)a->h_o[i] * (1.0f / 4096)); }
-static inline float bar_hi(const Asset *a, int i)    { return bar_close(a, i) * expf((float)a->h_h[i] * (1.0f / 4096)); }
-static inline float bar_lo(const Asset *a, int i)    { return bar_close(a, i) * expf((float)a->h_l[i] * (1.0f / 4096)); }
-static inline float bar_vol(const Asset *a, int i)   { return a->h_v[i] ? exp2f((float)a->h_v[i] * (1.0f / 1024)) - 1 : 0; }
+static inline float bar_cscale(const Asset *a) { return (float)(1u << (a->h_k + 3)); }
+static inline float bar_close(const Asset *a, int i) { return expf(a->h_base + (float)a->h_c[i] / bar_cscale(a)); }
+static inline float bar_rel(int8_t x) { return expf((float)(x * (x < 0 ? -x : x)) * (1.0f / 16129)); }
+static inline int8_t bar_rel8(float r) {   /* log(x / close) -> the stored byte */
+    float q = sqrtf(fabsf(r) * 16129);
+    q = q > 127 ? 127 : q;
+    return (int8_t)(r < 0 ? -lrintf(q) : lrintf(q));
+}
+static inline float bar_open(const Asset *a, int i)  { return bar_close(a, i) * bar_rel(a->h_o[i]); }
+static inline float bar_hi(const Asset *a, int i)    { return bar_close(a, i) * bar_rel(a->h_h[i]); }
+static inline float bar_lo(const Asset *a, int i)    { return bar_close(a, i) * bar_rel(a->h_l[i]); }
+static inline float bar_vol(const Asset *a, int i)   { return a->h_v[i] ? exp2f((float)a->h_v[i] * (1.0f / 6)) - 1 : 0; }
+void bar_scale(Asset *a);           /* choose h_k from the asset's volatility (when its history starts) */
 void bar_set(Asset *a, int i, float o, float h, float l, float c, float v);
 
 typedef struct {
@@ -148,8 +164,12 @@ typedef struct {
     double realized;
     double fees;
     uint32_t trades;
-    double pos[MAX_ASSETS];
-    float  avg[MAX_ASSETS];
+    /* AI funds hold up to MAX_HOLD positions; the player's are in G.ppos.
+     * Use pos_of / avg_of / pos_put rather than these. */
+    uint8_t nhold;
+    uint8_t h_ai[MAX_HOLD];       /* asset of each holding */
+    double  h_q[MAX_HOLD];        /* units, < 0 short */
+    float   h_avg[MAX_HOLD];      /* average price */
     double eq_prev;     /* equity at previous close */
     int16_t whale_target, whale_days;
 } Account;
@@ -344,6 +364,9 @@ typedef struct {
     float    idx_hist[HIST], cidx_hist[HIST];
     double   eq_hist[HIST];
     int16_t  y2_hist[HIST], y10_hist[HIST];   /* yields in basis points (0.01%) */
+    uint64_t held[MAX_ASSETS];   /* bit w-1: AI fund w holds the asset (not saved, rebuilt on load) */
+    double   ppos[MAX_ASSETS];   /* the player's positions (units, < 0 short) */
+    float    pavg[MAX_ASSETS];   /* and their average prices */
     float    drip_acc[MAX_ASSETS];   /* dividends set aside to reinvest (whole-unit bond funds wait for a full unit) */
     float    idx_base, cidx_base;
 
@@ -386,6 +409,27 @@ static inline int bond0(void) { return G.nassets - G.netfs - G.nbonds; }
 static inline int etf0(void) { return G.nassets - G.netfs; }
 static inline int is_stock(const Asset *a) { return !a->crypto && !a->bond && !a->etf; }
 static inline int is_fund(const Asset *a) { return a->bond || a->etf; }
+
+/* positions of any account: the player (0) has a full table, AI funds a few slots */
+static inline int hold_slot(int who, int ai) {      /* AI fund's slot for ai, -1 = none */
+    if (!((G.held[ai] >> (who - 1)) & 1)) return -1;
+    const Account *c = &G.acc[who];
+    for (int k = 0; k < c->nhold; k++) if (c->h_ai[k] == ai) return k;
+    return -1;
+}
+static inline double pos_of(int who, int ai) {
+    if (who == 0) return G.ppos[ai];
+    int s = hold_slot(who, ai);
+    return s >= 0 ? G.acc[who].h_q[s] : 0;
+}
+static inline float avg_of(int who, int ai) {
+    if (who == 0) return G.pavg[ai];
+    int s = hold_slot(who, ai);
+    return s >= 0 ? G.acc[who].h_avg[s] : 0;
+}
+int  pos_room(int who, int ai);                      /* 1 = can hold ai (already does, or a slot is free) */
+void pos_put(int who, int ai, double q, float avg);  /* set a position; 0 frees an AI fund's slot */
+void acc_reindex(int who);                           /* check an AI fund's slots and rebuild its G.held bits */
 extern SimEvents EV;
 
 /* ---- rng.c ---- */
@@ -507,7 +551,7 @@ float  max_affordable(int who, int ai, int side);
 float  position_limit(int who, int ai, int side);
 void   process_orders(void);
 void   margin_check(int who);
-void   undo_snapshot(void);          /* before each player trade */
+void   undo_snapshot(int ai);        /* before each player trade (ai = the asset, -1 none) */
 int    admin_undo(void);
 void   undo_reset(void);              /* new or loaded game */             /* 1 = the last trade was undone */
 void   log_player(int ai, int side, int kind, float qty, float price, float pnl);

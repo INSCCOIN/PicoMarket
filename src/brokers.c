@@ -94,7 +94,7 @@ static void trade_toward(int w, int i, float target_val) {
     Account *b = &G.acc[w];
     Asset *a = &G.a[i];
     double eq = equity_of(w);
-    float cur = b->pos[i] * a->price;
+    float cur = pos_of(w, i) * a->price;
     float diff = target_val - cur;
     if (fabsf(diff) < eq * 0.01f) return;
     float clip = a->adv / HOURS_PER_DAY * (b->strat == ST_WHALE ? 0.25f : 0.08f);
@@ -103,14 +103,14 @@ static void trade_toward(int w, int i, float target_val) {
     q = lot_round(a, q);
     if (q <= 0) return;
     int side;
-    if (diff > 0) side = b->pos[i] < 0 ? SIDE_COVER : SIDE_BUY;
+    if (diff > 0) side = pos_of(w, i) < 0 ? SIDE_COVER : SIDE_BUY;
     else {
-        if (b->pos[i] > 0) side = SIDE_SELL;
+        if (pos_of(w, i) > 0) side = SIDE_SELL;
         else if (b->can_short) side = SIDE_SHORT;
         else return;
     }
-    if (side == SIDE_COVER && q > -b->pos[i]) q = -b->pos[i];
-    if (side == SIDE_SELL && q > b->pos[i]) q = b->pos[i];
+    if (side == SIDE_COVER && q > -pos_of(w, i)) q = -pos_of(w, i);
+    if (side == SIDE_SELL && q > pos_of(w, i)) q = pos_of(w, i);
     cancel_matching(w, i);
     if (rnd_f() < 0.4f && b->strat != ST_WHALE) {
         Order o = {0};
@@ -138,18 +138,18 @@ void brokers_tick(void) {
             else {
                 /* also revisit holdings so exits happen */
                 i = rnd_int(G.nassets);
-                if (t == 2) for (int k = 0; k < 6; k++) { int j = rnd_int(G.nassets); if (b->pos[j] != 0) { i = j; break; } }
+                if (t == 2) for (int k = 0; k < 6; k++) { int j = rnd_int(G.nassets); if (pos_of(w, j) != 0) { i = j; break; } }
             }
             const Asset *a = &G.a[i];
             if (a->halted) continue;
-            if (!in_universe(b, a)) { if (b->pos[i] != 0) trade_toward(w, i, 0); continue; }
+            if (!in_universe(b, a)) { if (pos_of(w, i) != 0) trade_toward(w, i, 0); continue; }
             float s = signal(b, i);
             if (s < 0 && !b->can_short) s = 0;
             float tv;
             /* skilled funds cut a position that has gone badly against them */
             float sk = skill_of(b);
-            if (b->pos[i] != 0 && b->avg[i] > 0 && sk > 0.4f && b->strat != ST_INDEX) {
-                float loss = (a->price / b->avg[i] - 1) * (b->pos[i] > 0 ? 1 : -1);
+            if (pos_of(w, i) != 0 && avg_of(w, i) > 0 && sk > 0.4f && b->strat != ST_INDEX) {
+                float loss = (a->price / avg_of(w, i) - 1) * (pos_of(w, i) > 0 ? 1 : -1);
                 if (loss < -(0.10f + 0.20f * (1 - sk))) { trade_toward(w, i, 0); continue; }
             }
             if (b->strat == ST_INDEX) {
@@ -168,15 +168,15 @@ void broker_liquidate(int w) {
     cancel_matching(w, -1);
     for (int i = 0; i < G.nassets; i++) {
         float avg;
-        if (b->pos[i] > 0) execute(w, i, SIDE_SELL, b->pos[i], 0, &avg);
-        else if (b->pos[i] < 0) execute(w, i, SIDE_COVER, -b->pos[i], 0, &avg);
+        if (pos_of(w, i) > 0) execute(w, i, SIDE_SELL, pos_of(w, i), 0, &avg);
+        else if (pos_of(w, i) < 0) execute(w, i, SIDE_COVER, -pos_of(w, i), 0, &avg);
     }
     /* forced exit may fail if halted; drop remaining positions at market value */
-    for (int i = 0; i < G.nassets; i++) if (b->pos[i] != 0) {
-        G.a[i].mm_inv += b->pos[i];
-        if (b->pos[i] < 0) G.a[i].short_int += b->pos[i];
-        b->cash += b->pos[i] * G.a[i].price;
-        b->pos[i] = 0;
+    for (int i = 0; i < G.nassets; i++) if (pos_of(w, i) != 0) {
+        G.a[i].mm_inv += pos_of(w, i);
+        if (pos_of(w, i) < 0) G.a[i].short_int += pos_of(w, i);
+        b->cash += pos_of(w, i) * G.a[i].price;
+        pos_put(w, i, 0, 0);
     }
 }
 

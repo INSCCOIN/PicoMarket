@@ -46,7 +46,7 @@ void ticket_open(int ai, int side) {
     U.t.asset = ai; U.t.side = side; U.t.type = OT_MARKET; U.t.owner = 0;
     U.t_trail_pct = 8; U.t_slices = 7;
     U.t_on = 1; U.t_field = TF_QTY; U.t_edit = 0; U.t_amend = 0;
-    float p = G.acc[0].pos[ai];
+    float p = G.ppos[ai];
     if (side == SIDE_SELL && p > 0) { U.t.qty = p; t_preset = 4; }
     else if (side == SIDE_COVER && p < 0) { U.t.qty = -p; t_preset = 4; }
     else {
@@ -275,7 +275,7 @@ void ticket_draw(void) {
     fmt_money(b3, free_cash(0));
     fmt_qty(b1, a, max_qty());
     gfx_textf(c0 + 1, row++, C_DIM, -1, "Free cash %s  max %s", b3, b1);
-    float pos = G.acc[0].pos[U.t.asset];
+    float pos = G.ppos[U.t.asset];
     if (pos) { fmt_qty(b1, a, pos); gfx_textf(c0 + 1, row++, C_DIM, -1, "You hold %s", b1); }
     draw_keys(c0 + 1, r0 + h - 1, "Up/Dn:field </>:change 0-9:type Ent:send");
 }
@@ -379,7 +379,7 @@ static void trade_cmd(int side) {
     }
     if (o.type == OT_LIMIT) px_ref = o.price;
     if (all) {
-        float p = G.acc[0].pos[ai];
+        float p = G.ppos[ai];
         if (side == SIDE_SELL) qv = p > 0 ? p : 0;
         else if (side == SIDE_COVER) qv = p < 0 ? -p : 0;
         else qv = max_affordable(0, ai, side);
@@ -406,22 +406,22 @@ static int broker_arg(int i) {
 }
 
 static void give_units(int ai, double q) {
-    Account *me = &G.acc[0]; Asset *a = &G.a[ai];
-    double old = me->pos[ai], nw = old + q;
-    if (old == 0 || (old > 0) == (q > 0)) me->avg[ai] = (float)((fabs(old) * me->avg[ai] + fabs(q) * a->price) / fabs(nw));
-    else if ((nw > 0) != (old > 0) && nw != 0) me->avg[ai] = a->price;
+    Asset *a = &G.a[ai];
+    double old = G.ppos[ai], nw = old + q;
+    if (old == 0 || (old > 0) == (q > 0)) G.pavg[ai] = (float)((fabs(old) * G.pavg[ai] + fabs(q) * a->price) / fabs(nw));
+    else if ((nw > 0) != (old > 0) && nw != 0) G.pavg[ai] = a->price;
     double so = old < 0 ? -old : 0, sn = nw < 0 ? -nw : 0;
     a->short_int += sn - so; if (a->short_int < 0) a->short_int = 0;
     a->retail_pos -= q;                     /* the units come from the crowd */
-    me->pos[ai] = nw;
-    if (fabs(nw) < 1e-7) { me->pos[ai] = 0; me->avg[ai] = 0; }
+    G.ppos[ai] = nw;
+    if (fabs(nw) < 1e-7) { G.ppos[ai] = 0; G.pavg[ai] = 0; }
 }
 
 static void clear_player(void) {
     Account *me = &G.acc[0];
     cancel_matching(0, -1);
-    for (int i = 0; i < G.nassets; i++) if (me->pos[i] != 0) {
-        double q = me->pos[i];
+    for (int i = 0; i < G.nassets; i++) if (G.ppos[i] != 0) {
+        double q = G.ppos[i];
         me->cash += q * G.a[i].price;
         give_units(i, -q);
     }
@@ -680,7 +680,7 @@ static void admin_cmd(void) {
         if (atof(tok[3]) < 0) q = -q;
         if (q == 0) { ui_msg(C_DN, "Give a quantity (negative = short)"); return; }
         give_units(ai, q);
-        ui_msg(C_MAG, "You now hold %.6g %s", G.acc[0].pos[ai], G.a[ai].tk);
+        ui_msg(C_MAG, "You now hold %.6g %s", G.ppos[ai], G.a[ai].tk);
         return;
     }
     if (eq(c, "clear")) { clear_player(); ui_msg(C_MAG, "All positions closed at market prices"); return; }
@@ -798,7 +798,7 @@ void run_command(const char *line_in) {
         if (ntok > 1 && eq(tok[1], "all")) {
             int n = 0;
             for (int i = 0; i < G.nassets; i++) {
-                float p = G.acc[0].pos[i], avg;
+                float p = G.ppos[i], avg;
                 if (!p) continue;
                 cancel_matching(0, i);
                 if (execute(0, i, p > 0 ? SIDE_SELL : SIDE_COVER, fabsf(p), 0, &avg) > 0) n++;
@@ -808,7 +808,7 @@ void run_command(const char *line_in) {
         } else {
             if (ntok > 1 && find_asset(tok[1]) < 0 && drv_close_cmd(tok[1])) return;
             int ai = asset_arg(1); if (ai < 0) return;
-            float p = G.acc[0].pos[ai], avg;
+            float p = G.ppos[ai], avg;
             if (!p) { ui_msg(C_DN, "No position in %s", G.a[ai].tk); return; }
             cancel_matching(0, ai);
             float f = execute(0, ai, p > 0 ? SIDE_SELL : SIDE_COVER, fabsf(p), 0, &avg);

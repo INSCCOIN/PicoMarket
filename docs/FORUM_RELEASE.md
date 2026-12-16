@@ -2,7 +2,7 @@
 
 Hi all! I'd like to share **PicoMarket**, a trading game written in C for the PicoCalc with a **Pico 2 / Pico 2 W** (RP2350).
 
-You trade against up to **48 AI funds**, a crowd of retail traders and a market maker. Everyone uses the same order book. Prices move with order flow, company news, earnings, dividends, the economic cycle (GDP, inflation, central-bank rates) and a separate crypto boom/bust cycle. Nothing is scripted: every world is generated from a seed.
+You trade against up to **64 AI funds**, a crowd of retail traders and a market maker. Everyone uses the same order book. Prices move with order flow, company news, earnings, dividends, the economic cycle (GDP, inflation, central-bank rates) and a separate crypto boom/bust cycle. Nothing is scripted: every world is generated from a seed.
 
 ![Market](https://raw.githubusercontent.com/insccoin/picomarket/main/docs/screens/02_market.png) ![Asset](https://raw.githubusercontent.com/insccoin/picomarket/main/docs/screens/03_asset.png) ![Chart](https://raw.githubusercontent.com/insccoin/picomarket/main/docs/screens/24_chart.png)
 
@@ -22,7 +22,7 @@ You trade against up to **48 AI funds**, a crowd of retail traders and a market 
 ## What's in it
 
 **Markets**
-- 0–64 stocks across 10 sectors, 0–32 coins (including a $1 stablecoin that can lose its peg), and 0–48 AI brokers, all set when you start a world
+- 0–128 stocks across 10 sectors, 0–96 coins (including a $1 stablecoin that can lose its peg), and 0–64 AI brokers, all set when you start a world
 - **Bonds and the yield curve:** T-bills, 2/10/30-year government bonds, high-yield, inflation-linked and municipal bond funds. The curve can invert, and a recession often follows.
 - **Index funds:** a whole-market fund plus one ETF for each sector
 - **Futures and currencies:** PX index, crude oil, gold, EUR/USD, GBP/USD, USD/JPY and AUD/USD, with contango/backwardation, carry, daily settlement and rolling

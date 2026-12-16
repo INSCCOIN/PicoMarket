@@ -284,7 +284,7 @@ static const Key KEYS[] = {
     E("volatility", "volatility: calm normal chaotic", volatility, VOLK),
     E("start_cash", "rules for new games: start_cash 10k 25k 50k 100k 250k 1m custom", start_cash, CASHK),
     N("custom_cash", "custom_cash: starting cash when start_cash=custom, 100 to 1000000000", custom_cash, 0, 0),
-    N("stocks", "world size for new games: stocks 0-64, coins 0-32 (no stocks needs 2+ coins), ai_brokers 0-48", stocks, 0, 0),
+    N("stocks", "world size for new games: stocks 0-128, coins 0-96 (no stocks needs 2+ coins), ai_brokers 0-64", stocks, 0, 0),
     N("coins", 0, coins, 0, 0),
     N("ai_brokers", 0, brokers, 0, 0),
     B("journal", "trade journal: trades.csv and networth.csv", csv_on),

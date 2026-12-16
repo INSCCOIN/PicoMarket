@@ -110,10 +110,13 @@ static void spark(int x, int y, int w, int h, const Asset *a) {
 
 /* ================= 1: market ================= */
 static const char *FILTER_NAMES[NUM_F] = { "ALL", "STOCKS", "CRYPTO", "BONDS", "ETFS", "WATCHLIST" };
+/* one list for the market and portfolio screens: each fills it before use */
+static int alist[MAX_ASSETS + MAX_OPTS];
+
 static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap", "price" };
 
 void scr_market(void) {
-    static int list[MAX_ASSETS];
+    int *list = alist;
     int n = visible_assets(list);
     scroll_fix(&U.msel, &U.mscroll, n, CFG.mview == 3 ? BIG_ROWS : LIST_ROWS);
     double si = G.idx_base > 0 ? 1000.0 * index_value(0) / G.idx_base : 0;
@@ -151,7 +154,7 @@ void scr_market(void) {
         if (dv >= 1e9) sprintf(vs, "%.1fB", dv / 1e9);
         else if (dv >= 1e6) sprintf(vs, "%.1fM", dv / 1e6);
         else sprintf(vs, "%.0fK", dv / 1e3);
-        float pos = G.acc[0].pos[i];
+        float pos = G.ppos[i];
         if (pos) fmt_qty(ps, a, pos); else strcpy(ps, "");
         gfx_text(1, row, a->tk, asset_color(a), bg);
         pr[9] = 0; ch[7] = 0; m20[7] = 0; vs[6] = 0; ps[7] = 0;   /* never spill into the next column */
@@ -199,8 +202,8 @@ void scr_market(void) {
             } else if (a->bond) sprintf(yl, "%.1f%%", bond_yield(a) * 100);
             float l, h; range_days(a, 52, &l, &h);
             short_num(lo, l); short_num(hi, h);
-            float pos = G.acc[0].pos[i], pnl = 0;
-            if (pos) { pnl = (a->price - G.acc[0].avg[i]) * pos; short_money(pl, pnl < 0 ? -pnl : pnl);
+            float pos = G.ppos[i], pnl = 0;
+            if (pos) { pnl = (a->price - G.pavg[i]) * pos; short_money(pl, pnl < 0 ? -pnl : pnl);
                        memmove(pl + 1, pl, strlen(pl) + 1); pl[0] = pnl < 0 ? '-' : '+'; }
             cap[7] = pe[4] = yl[5] = lo[8] = hi[8] = pl[8] = 0;
             /* where today's price sits in the range, 0 = at the low */
@@ -237,7 +240,7 @@ void scr_market(void) {
 }
 
 int key_market(int k) {
-    static int list[MAX_ASSETS];
+    int *list = alist;
     int n = visible_assets(list);
     int side;
     if (nav(k, &U.msel, n)) return 1;
@@ -308,7 +311,6 @@ static void book_side(int col, int row, int ai, int asks) {
 void scr_asset(void) {
     int ai = U.cur;
     const Asset *a = &G.a[ai];
-    const Account *me = &G.acc[0];
     char b1[24], b2[24], b3[24];
     gfx_text(0, 2, a->tk, a->crypto ? C_CYAN : C_HI, -1);
     gfx_textf(6, 2, C_FG, -1, "%s", a->name);
@@ -407,12 +409,12 @@ void scr_asset(void) {
     gfx_fill(28 * CW, ROWY(18), 24 * CW, 1, C_DARK);
 
     /* position */
-    float pos = me->pos[ai];
+    float pos = G.ppos[ai];
     gfx_rows(22, 1, pos ? C_PANEL : C_BG);
     if (pos != 0) {
-        fmt_qty(b1, a, pos); fmt_price(b2, me->avg[ai]);
-        float pnl = (a->price - me->avg[ai]) * pos;
-        float pp = me->avg[ai] > 0 ? (a->price / me->avg[ai] - 1) * (pos > 0 ? 1 : -1) : 0;
+        fmt_qty(b1, a, pos); fmt_price(b2, G.pavg[ai]);
+        float pnl = (a->price - G.pavg[ai]) * pos;
+        float pp = G.pavg[ai] > 0 ? (a->price / G.pavg[ai] - 1) * (pos > 0 ? 1 : -1) : 0;
         fmt_money(b3, pnl);
         gfx_textf(0, 22, C_FG, C_PANEL, "%s %s @ %s", pos > 0 ? "LONG" : "SHORT", b1, b2);
         gfx_textf(30, 22, pct_color(pnl), C_PANEL, "%s %+.1f%%", b3, pp * 100);
@@ -454,7 +456,7 @@ int key_asset(int k) {
 /* stock positions, then option positions coded as 1000 + slot */
 static int my_positions(int *out) {
     int n = 0;
-    for (int i = 0; i < G.nassets; i++) if (G.acc[0].pos[i] != 0) out[n++] = i;
+    for (int i = 0; i < G.nassets; i++) if (G.ppos[i] != 0) out[n++] = i;
     for (int i = 0; i < MAX_OPTS; i++) if (G.opt[i].active) out[n++] = 1000 + i;
     return n;
 }
@@ -468,9 +470,9 @@ static void port_analytics(void) {
     for (int k = 0; k < NUM_STOCK_SECTORS + 4; k++) mix[k] = 0;
     double beta = 0, cbeta = 0, shock = 0, gross = 0;
     for (int i = 0; i < G.nassets; i++) {
-        if (me->pos[i] == 0) continue;
+        if (G.ppos[i] == 0) continue;
         const Asset *a = &G.a[i];
-        double v = me->pos[i] * a->price;
+        double v = G.ppos[i] * a->price;
         gross += fabs(v);
         if (a->crypto) { cbeta += v * a->beta; mix[NUM_STOCK_SECTORS + 2] += v; continue; }
         beta += v * a->beta;
@@ -555,7 +557,7 @@ void scr_port(void) {
     }
     fmt_money(b, me->fees); KV(27, 6, "Fees", b, C_DIM);
 #undef KV
-    static int list[MAX_ASSETS + MAX_OPTS];
+    int *list = alist;
     if (U.port_an == 2) { port_review(); return; }
     if (U.port_an) {
         port_analytics();
@@ -591,13 +593,13 @@ void scr_port(void) {
             continue;
         }
         const Asset *a = &G.a[i];
-        fmt_qty(q, a, me->pos[i]); fmt_price(av, me->avg[i]); fmt_price(la, a->price);
-        double val = (double)me->pos[i] * a->price;
+        fmt_qty(q, a, G.ppos[i]); fmt_price(av, G.pavg[i]); fmt_price(la, a->price);
+        double val = (double)G.ppos[i] * a->price;
         if (fabs(val) >= 1e6) sprintf(v, "%.2fM", val / 1e6);
         else { fmt_money(v, val); char *dot = strrchr(v, '.'); if (dot) *dot = 0; }
-        float pp = me->avg[i] > 0 ? (a->price / me->avg[i] - 1) * (me->pos[i] > 0 ? 1 : -1) : 0;
+        float pp = G.pavg[i] > 0 ? (a->price / G.pavg[i] - 1) * (G.ppos[i] > 0 ? 1 : -1) : 0;
         gfx_text(1, row, a->tk, asset_color(a), bg);
-        gfx_textf(6, row, me->pos[i] < 0 ? C_DN : C_FG, bg, "%9s", q);
+        gfx_textf(6, row, G.ppos[i] < 0 ? C_DN : C_FG, bg, "%9s", q);
         gfx_textf(16, row, C_DIM, bg, "%9s", av);
         gfx_textf(26, row, C_FG, bg, "%9s", la);
         gfx_textf(36, row, C_FG, bg, "%9s", v);
@@ -609,7 +611,7 @@ void scr_port(void) {
 }
 
 int key_port(int k) {
-    static int list[MAX_ASSETS + MAX_OPTS];
+    int *list = alist;
     int n = my_positions(list);
     int side;
     if (k == 'a' || k == 'A') { U.port_an = U.port_an == 1 ? 0 : 1; return 1; }
@@ -868,18 +870,18 @@ void scr_brokers(void) {
         int w = list[U.bsel]; const Account *b = &G.acc[w];
         gfx_rows(16, 1, C_PANEL);
         gfx_textf(0, 16, C_DIM, C_PANEL, " TOP HOLDINGS: %.24s  trades %lu", b->name, (unsigned long)b->trades);
-        static int used[MAX_ASSETS]; memset(used, 0, sizeof used);
+        static uint8_t used[MAX_ASSETS]; memset(used, 0, sizeof used);
         for (int r = 0; r < 7; r++) {
             int best = -1; double bv = 0;
             for (int i = 0; i < G.nassets; i++) {
-                double v = fabs((double)b->pos[i] * G.a[i].price);
+                double v = fabs((double)pos_of(w, i) * G.a[i].price);
                 if (!used[i] && v > bv) { bv = v; best = i; }
             }
             if (best < 0) { if (r == 0) gfx_text(1, 17, "All cash", C_DIM, -1); break; }
             used[best] = 1;
-            char v[20], q[16]; fmt_money(v, (double)b->pos[best] * G.a[best].price);
-            fmt_qty(q, &G.a[best], b->pos[best]);
-            gfx_textf(1, 17 + r, b->pos[best] < 0 ? C_DN : C_FG, -1, "%-5s %12s %14s", G.a[best].tk, q, v);
+            char v[20], q[16]; fmt_money(v, (double)pos_of(w, best) * G.a[best].price);
+            fmt_qty(q, &G.a[best], pos_of(w, best));
+            gfx_textf(1, 17 + r, pos_of(w, best) < 0 ? C_DN : C_FG, -1, "%-5s %12s %14s", G.a[best].tk, q, v);
         }
         char c[20]; fmt_money(c, b->cash);
         gfx_textf(36, 17, C_DIM, -1, "cash");
@@ -940,37 +942,49 @@ static void eco_yields(void) {
 #undef YY
 }
 
-/* everything scheduled: rate decisions, jobs reports, earnings, dividends, coin unlocks, halvings, burns, expiries */
-typedef struct { int16_t d; int8_t col; char t[34]; } CalEv;
+/* everything scheduled: rate decisions, jobs reports, earnings, dividends, coin unlocks, halvings, burns, expiries.
+ * Events are kept as 4 bytes in the shared UI scratch area and worded when drawn. */
+enum { CE_RATE, CE_JOBS, CE_EARN, CE_DIV, CE_UNLOCK, CE_SUPPLY, CE_COUPON, CE_EXPIRY };
+typedef struct { int16_t d; uint8_t kind, ai; } CalEv;
+static void cal_text(const CalEv *e, char *t, int len, int *col) {
+    const Asset *a = &G.a[e->ai];
+    int mine = e->kind >= CE_EARN && e->kind <= CE_COUPON && G.ppos[e->ai] != 0;
+    switch (e->kind) {
+        case CE_RATE:   *col = C_HI; snprintf(t, len, "Rate decision (now %.2f%%)", G.m.rate * 100); break;
+        case CE_JOBS:   *col = C_FG; snprintf(t, len, "Jobs report"); break;
+        case CE_EARN:   *col = mine ? C_HI : C_DIM; snprintf(t, len, "%s earnings%s", a->tk, mine ? " (held)" : ""); break;
+        case CE_DIV:    *col = mine ? C_UP : C_DIM; snprintf(t, len, "%s dividend pays", a->tk); break;
+        case CE_UNLOCK: *col = C_ORANGE; snprintf(t, len, "%s unlocks %d%% of supply", a->tk, a->unlock_pct); break;
+        case CE_SUPPLY: *col = C_CYAN; snprintf(t, len, "%s %s", a->tk, a->sector == SEC_C_L1 ? "halving" : "token burn"); break;
+        case CE_COUPON: *col = mine ? C_UP : C_DIM; snprintf(t, len, "%s pays interest", a->tk); break;
+        default:        *col = C_MAG; snprintf(t, len, "Options expire"); break;
+    }
+}
 static void eco_calendar(void) {
-    static CalEv ev[200]; int n = 0;
+    CalEv *ev = (CalEv *)ui_scratch;
+    const int cap = UI_SCRATCH / (int)sizeof(CalEv);
+    int n = 0;
     const int span = 63;
-#define ADD(DD, c, ...) do { if (n < 200 && (DD) >= G.day && (DD) <= G.day + span) { ev[n].d = (int16_t)(DD); ev[n].col = (int8_t)(c); snprintf(ev[n].t, sizeof ev[n].t, __VA_ARGS__); n++; } } while (0)
+#define ADD(DD, K, AI) do { if (n < cap && (DD) >= G.day && (DD) <= G.day + span) { ev[n].d = (int16_t)(DD); ev[n].kind = (K); ev[n].ai = (uint8_t)(AI); n++; } } while (0)
     for (int d = G.day; d <= G.day + span; d++) {
-        if (d % 42 == 20) ADD(d, C_HI, "Rate decision (now %.2f%%)", G.m.rate * 100);
-        if (d % 21 == 7) ADD(d, C_FG, "Jobs report");
+        if (d % 42 == 20) ADD(d, CE_RATE, 0);
+        if (d % 21 == 7) ADD(d, CE_JOBS, 0);
     }
     for (int i = 0; i < G.nstocks; i++) {
         const Asset *a = &G.a[i];
         if (a->delisted) continue;
-        int mine = G.acc[0].pos[i] != 0;
-        if (CFG.f_earnings) {
-            int nd = (EARN_PERIOD - (G.day + a->earn_off) % EARN_PERIOD) % EARN_PERIOD;
-            ADD(G.day + nd, mine ? C_HI : C_DIM, "%s earnings%s", a->tk, mine ? " (held)" : "");
-        }
-        if (a->div_day >= 0) ADD(a->div_day, mine ? C_UP : C_DIM, "%s dividend pays", a->tk);
+        if (CFG.f_earnings) ADD(G.day + (EARN_PERIOD - (G.day + a->earn_off) % EARN_PERIOD) % EARN_PERIOD, CE_EARN, i);
+        if (a->div_day >= 0) ADD(a->div_day, CE_DIV, i);
     }
     if (CFG.f_crypto) for (int i = G.nstocks; i < G.nstocks + n_coins(); i++) {
         const Asset *a = &G.a[i];
         if (a->delisted || a->stable) continue;
-        if (a->unlock_day >= 0) ADD(a->unlock_day, C_ORANGE, "%s unlocks %d%% of supply", a->tk, a->unlock_pct);
-        if (a->supply_day >= 0) ADD(a->supply_day, C_CYAN, "%s %s", a->tk, a->sector == SEC_C_L1 ? "halving" : "token burn");
+        if (a->unlock_day >= 0) ADD(a->unlock_day, CE_UNLOCK, i);
+        if (a->supply_day >= 0) ADD(a->supply_day, CE_SUPPLY, i);
     }
-    if (CFG.f_bonds) for (int i = bond0(); i < etf0(); i++) {
-        int nd = (21 - (G.day + G.a[i].earn_off) % 21) % 21;
-        ADD(G.day + nd, G.acc[0].pos[i] ? C_UP : C_DIM, "%s pays interest", G.a[i].tk);
-    }
-    if (CFG.f_options) for (int k = 0; k < 3; k++) ADD(opt_expiry(k), C_MAG, "Options expire");
+    if (CFG.f_bonds) for (int i = bond0(); i < etf0(); i++)
+        ADD(G.day + (21 - (G.day + G.a[i].earn_off) % 21) % 21, CE_COUPON, i);
+    if (CFG.f_options) for (int k = 0; k < 3; k++) ADD(opt_expiry(k), CE_EXPIRY, 0);
 #undef ADD
     for (int i = 1; i < n; i++) { CalEv t = ev[i]; int j = i - 1; while (j >= 0 && ev[j].d > t.d) { ev[j + 1] = ev[j]; j--; } ev[j + 1] = t; }
     gfx_rows(7, 1, C_PANEL);
@@ -983,7 +997,8 @@ static void eco_calendar(void) {
         char dt[20]; fmt_date(dt, e->d, -1);
         if (nd == 0) gfx_text(1, 8 + r, "today", C_ORANGE, -1); else gfx_textf(1, 8 + r, nd == 1 ? C_ORANGE : C_DIM, -1, "%3dd", nd);
         gfx_textf(7, 8 + r, C_DIM, -1, "%-10.10s", dt);
-        gfx_text(18, 8 + r, e->t, e->col, -1);
+        char t[34]; int col; cal_text(e, t, sizeof t, &col);
+        gfx_text(18, 8 + r, t, col, -1);
     }
     if (!n) gfx_text(1, 9, "Nothing scheduled.", C_DIM, -1);
 }
@@ -1052,7 +1067,7 @@ void scr_macro(void) {
             }
             if (best < 0) break;
             used[best] = 1;
-            int mine = G.acc[0].pos[best] != 0;
+            int mine = G.ppos[best] != 0;
             gfx_textf(41, r, mine ? C_HI : C_FG, -1, "%-5s", G.a[best].tk);
             if (bd == 0) gfx_text(47, r, "today", C_ORANGE, -1);
             else gfx_textf(47, r, bd == 1 ? C_ORANGE : C_DIM, -1, "%3dd", bd);

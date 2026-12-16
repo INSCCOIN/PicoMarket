@@ -122,6 +122,13 @@ static int run_script(const char *fn) {
         else if (!strcmp(line, "wait")) run_frames(atoi(arg));
         else if (!strcmp(line, "ticks")) { int n = atoi(arg); for (int i = 0; i < n; i++) sim_tick(); EV.flags = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "shot")) { ui_frame(); shot(arg); printf("wrote %s\n", arg); }
+        else if (!strcmp(line, "world")) {   /* world SEED STOCKS COINS FUNDS: start a game of that size */
+            NewGameOpts o = { 1, 100000, 24, 10, 24 };
+            sscanf(arg, "%u %d %d %d", &o.seed, &o.nstocks, &o.ncoins, &o.nbrokers);
+            world_new(&o); U.screen = SCR_MARKET; U.dirty = 1; ui_frame();
+        }
+        else if (!strcmp(line, "save")) printf("save %d: %d\n", atoi(arg), save_game(atoi(arg)));
+        else if (!strcmp(line, "load")) { printf("load %d: %d\n", atoi(arg), load_game(atoi(arg))); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "theme")) { CFG.theme = atoi(arg); settings_apply(); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);
     }
@@ -136,7 +143,7 @@ static int fails;
 /* units in existence, in pre-split terms */
 static double total_units(int ai) {
     double s = G.a[ai].mm_inv + G.a[ai].retail_pos;
-    for (int w = 0; w <= G.nbrokers; w++) s += G.acc[w].pos[ai];
+    for (int w = 0; w <= G.nbrokers; w++) s += pos_of(w, ai);
     return s / (G.a[ai].split_factor > 0 ? G.a[ai].split_factor : 1);
 }
 
@@ -207,10 +214,10 @@ static int selftest(void) {
     char err[64]; float avg;
     double u0 = total_units(ai);
     Order o = {0}; o.owner = 0; o.asset = ai; o.side = SIDE_BUY; o.type = OT_MARKET; o.qty = 100;
-    CHECK(place_order(&o, err, 64) && G.acc[0].pos[ai] == 100, "market buy fills: %s", err);
+    CHECK(place_order(&o, err, 64) && G.ppos[ai] == 100, "market buy fills: %s", err);
     o.side = SIDE_SELL; o.qty = 500;
     place_order(&o, err, 64);
-    CHECK(G.acc[0].pos[ai] == 0, "sell more than held is clipped to the position (%s)", err);
+    CHECK(G.ppos[ai] == 0, "sell more than held is clipped to the position (%s)", err);
     o.qty = 10;
     CHECK(!place_order(&o, err, 64), "selling shares not held is rejected: %s", err);
     o.side = SIDE_BUY; o.qty = 1e9f;
@@ -231,7 +238,7 @@ static int selftest(void) {
     CHECK(id > 1 && find_order(id), "limit below market rests: %s", err);
     a->mid *= 0.95f; a->price = a->mid;
     process_orders();
-    CHECK(!find_order(id) && G.acc[0].pos[ai] == 50, "limit fills when the ask trades through (pos %.0f)", G.acc[0].pos[ai]);
+    CHECK(!find_order(id) && G.ppos[ai] == 50, "limit fills when the ask trades through (pos %.0f)", G.ppos[ai]);
 
     /* stop fires */
     Order s = {0}; s.owner = 0; s.asset = ai; s.side = SIDE_SELL; s.type = OT_STOP; s.qty = 50; s.gtc = 1;
@@ -240,7 +247,7 @@ static int selftest(void) {
     EV.flags = 0;
     a->mid *= 0.95f; a->price = a->mid;
     process_orders();
-    CHECK(G.acc[0].pos[ai] == 0 && (EV.flags & EV_PAUSE), "stop fires and asks the UI to pause: %s", EV.msg);
+    CHECK(G.ppos[ai] == 0 && (EV.flags & EV_PAUSE), "stop fires and asks the UI to pause: %s", EV.msg);
     EV.flags = 0;
 
     /* trailing stop follows price up */
@@ -252,7 +259,7 @@ static int selftest(void) {
     Order *to = find_order(id);
     CHECK(to && to->ref >= start * 1.099f, "trailing stop ratchets up (ref %.3f)", to ? to->ref : 0);
     a->mid = a->price = start * 1.10f * 0.94f; process_orders();
-    CHECK(!find_order(id) && G.acc[0].pos[ai] == 0, "trailing stop fires on the way down");
+    CHECK(!find_order(id) && G.ppos[ai] == 0, "trailing stop fires on the way down");
     EV.flags = 0;
 
     /* bracket */
@@ -263,18 +270,18 @@ static int selftest(void) {
     CHECK(legs == 2, "bracket places linked stop-loss and take-profit (%d legs)", legs);
     a->mid = a->price = a->price * 1.15f; process_orders();
     legs = 0; for (int i = 0; i < MAX_ORDERS; i++) if (G.ord[i].active && G.ord[i].owner == 0) legs++;
-    CHECK(G.acc[0].pos[ai] == 0 && legs == 0, "take-profit fills and cancels the stop-loss");
+    CHECK(G.ppos[ai] == 0 && legs == 0, "take-profit fills and cancels the stop-loss");
 
     /* short + margin call */
     G.acc[0].cash = 20000;
     float px = a->price;
     Order sh = {0}; sh.owner = 0; sh.asset = ai; sh.side = SIDE_SHORT; sh.type = OT_MARKET; sh.qty = lot_round(a, 30000 / px);
     place_order(&sh, err, 64);
-    CHECK(G.acc[0].pos[ai] < 0, "short opens: %s", err);
+    CHECK(G.ppos[ai] < 0, "short opens: %s", err);
     a->mid = a->price = px * 1.6f;
     EV.flags = 0;
     margin_check(0);
-    CHECK(G.acc[0].pos[ai] == 0 || equity_of(0) >= 0.3 * short_value(0), "margin call buys in the short: %s", EV.msg);
+    CHECK(G.ppos[ai] == 0 || equity_of(0) >= 0.3 * short_value(0), "margin call buys in the short: %s", EV.msg);
     EV.flags = 0;
 
     /* TWAP */
@@ -282,13 +289,13 @@ static int selftest(void) {
     Order tw = {0}; tw.owner = 0; tw.asset = ai; tw.side = SIDE_BUY; tw.type = OT_TWAP; tw.qty = 700; tw.twap_n = 7;
     id = place_order(&tw, err, 64);
     for (int i = 0; i < 7; i++) process_orders();
-    CHECK(!find_order(id) && fabs(G.acc[0].pos[ai] - 700) < 1, "TWAP works the order over 7 slices (pos %.0f)", G.acc[0].pos[ai]);
+    CHECK(!find_order(id) && fabs(G.ppos[ai] - 700) < 1, "TWAP works the order over 7 slices (pos %.0f)", G.ppos[ai]);
 
     /* crypto fractional */
     int ci = G.nstocks + 3;
     Order cb = {0}; cb.owner = 0; cb.asset = ci; cb.side = SIDE_BUY; cb.type = OT_MARKET; cb.qty = 0.5f;
-    if (G.a[ci].price > 1000) { place_order(&cb, err, 64); CHECK(G.acc[0].pos[ci] > 0.49f, "fractional crypto buy: %s", err); }
-    else { cb.qty = 1000.25f; place_order(&cb, err, 64); CHECK(G.acc[0].pos[ci] > 0, "crypto buy: %s", err); }
+    if (G.a[ci].price > 1000) { place_order(&cb, err, 64); CHECK(G.ppos[ci] > 0.49f, "fractional crypto buy: %s", err); }
+    else { cb.qty = 1000.25f; place_order(&cb, err, 64); CHECK(G.ppos[ci] > 0, "crypto buy: %s", err); }
 
     /* long simulation: stability, conservation, volatility */
     new_world(7, getenv("NB") ? atoi(getenv("NB")) : 24);
@@ -343,7 +350,7 @@ static int selftest(void) {
         new_world(12, 8);
         int mk = etf0();
         CHECK(G.netfs >= 2 && G.a[mk].etf && !strcmp(G.a[mk].tk, "MKT"), "%d index funds listed", G.netfs);
-        G.acc[0].pos[mk] = 100; G.acc[0].cash -= 100 * G.a[mk].price;
+        G.ppos[mk] = 100; G.acc[0].cash -= 100 * G.a[mk].price;
         double i0 = index_value(0), p0 = G.a[mk].price, c0 = G.acc[0].cash;
         for (int d = 0; d < 40 * HOURS_PER_DAY; d++) sim_tick();
         double ir = index_value(0) / i0, er = G.a[mk].price / p0;
@@ -422,7 +429,7 @@ static int selftest(void) {
     double before_bk = equity_of(0);
     int nb_before = G.n_bankrupt;
     force_bankrupt(bi);
-    CHECK(G.a[bi].delisted && G.acc[0].pos[bi] == 0 && G.n_bankrupt == nb_before + 1, "bankruptcy delists %s and wipes holders", oldtk);
+    CHECK(G.a[bi].delisted && G.ppos[bi] == 0 && G.n_bankrupt == nb_before + 1, "bankruptcy delists %s and wipes holders", oldtk);
     CHECK(equity_of(0) < before_bk, "the position is lost");
     CHECK(find_asset(oldtk) < 0, "dead ticker no longer found");
     Order bo2 = bo; bo2.qty = 10;
@@ -446,11 +453,11 @@ static int selftest(void) {
     int si = 1;
     Order so = {0}; so.owner = 0; so.asset = si; so.side = SIDE_BUY; so.type = OT_MARKET; so.qty = 200;
     place_order(&so, err, 64);
-    double eq_s = equity_of(0), pos_s = G.acc[0].pos[si];
+    double eq_s = equity_of(0), pos_s = G.ppos[si];
     G.a[si].mid = G.a[si].price = 2400;
     double eq_hi = equity_of(0);
     split_check();
-    CHECK(G.a[si].price <= MAX_STOCK_PRICE && fabs(G.acc[0].pos[si] - pos_s * 10) < 1e-6, "stock above %.0f splits 10-for-1 (%.2f, %.0f shares)", MAX_STOCK_PRICE, G.a[si].price, G.acc[0].pos[si]);
+    CHECK(G.a[si].price <= MAX_STOCK_PRICE && fabs(G.ppos[si] - pos_s * 10) < 1e-6, "stock above %.0f splits 10-for-1 (%.2f, %.0f shares)", MAX_STOCK_PRICE, G.a[si].price, G.ppos[si]);
     CHECK(fabs(equity_of(0) - eq_hi) < 1, "split keeps your equity (%.0f vs %.0f)", equity_of(0), eq_hi);
     (void)eq_s;
     int okr = 1;
@@ -631,14 +638,14 @@ static int selftest(void) {
               "rate shock: GOV10 %.1f%%, top grower %.1f%%, coin 0", rate_shock(bond0() + 1, 0.01f) * 100, rate_shock(g, 0.01f) * 100);
         /* dividend reinvestment buys more instead of paying cash */
         CFG.drip = 2;
-        int gb = bond0(); G.acc[0].pos[gb] = 1000; G.acc[0].cash = 1e6;
+        int gb = bond0(); G.ppos[gb] = 1000; G.acc[0].cash = 1e6;
         double paid_cash = 0;
         for (int d = 0; d < 22 * HOURS_PER_DAY; d++) {
-            double cb = G.acc[0].cash; float pb = (float)G.acc[0].pos[gb];
+            double cb = G.acc[0].cash; float pb = (float)G.ppos[gb];
             sim_tick();
-            if (G.acc[0].pos[gb] == pb && G.acc[0].cash - cb > 500) paid_cash += G.acc[0].cash - cb;   /* a cash payout */
+            if (G.ppos[gb] == pb && G.acc[0].cash - cb > 500) paid_cash += G.acc[0].cash - cb;   /* a cash payout */
         }
-        CHECK(paid_cash == 0 && G.acc[0].pos[gb] > 1000, "reinvested bond interest: %.0f units now", G.acc[0].pos[gb]);
+        CHECK(paid_cash == 0 && G.ppos[gb] > 1000, "reinvested bond interest: %.0f units now", G.ppos[gb]);
         CFG.drip = 0;
         /* sorting: the second press reverses */
         static int lst[MAX_ASSETS]; U.filter = F_ALL; U.sort = SORT_PRICE; U.sort_rev = 0;
@@ -656,24 +663,24 @@ static int selftest(void) {
         CFG.fees = FEE_FLAT;                                   /* a $5 fee would eat a small dividend */
         snprintf(cmd, sizeof cmd, "admin give %.5s 100", G.a[st].tk); run_command(cmd);
         CFG.drip = 1;
-        double fees0 = G.acc[0].fees, u0 = total_units(st), avg0 = G.acc[0].avg[st];
+        double fees0 = G.acc[0].fees, u0 = total_units(st), avg0 = G.pavg[st];
         snprintf(cmd, sizeof cmd, "admin dividend %.5s 2", G.a[st].tk); run_command(cmd);
         int day0 = G.day; while (G.day == day0) sim_tick();
         const LogEntry *e = &G.mylog[(G.mylog_head - 1 + MAX_MYLOG) % MAX_MYLOG];
-        double dq = G.acc[0].pos[st] - 100;
+        double dq = G.ppos[st] - 100;
         CHECK(dq > 0 && e->kind == 0 && e->side == SIDE_BUY && fabs(e->qty - dq) < 1e-4,
               "stock dividend reinvested: +%.3f shares, logged as a buy", dq);
         CHECK(fabs(dq * e->price - 200) <= e->price * 0.001 + 0.01, "reinvested amount = the dividend ($%.2f of $200.00)", dq * e->price);
         CHECK(G.acc[0].fees == fees0, "reinvesting is commission-free (fees %.2f -> %.2f)", fees0, G.acc[0].fees);
         CHECK(fabs(total_units(st) - u0) < 1e-3, "units conserved through reinvestment");
         double want_avg = (100 * avg0 + dq * e->price) / (100 + dq);
-        CHECK(fabs(G.acc[0].avg[st] - want_avg) < want_avg * 1e-4, "average cost blends in the new shares (%.3f -> %.3f)", avg0, G.acc[0].avg[st]);
+        CHECK(fabs(G.pavg[st] - want_avg) < want_avg * 1e-4, "average cost blends in the new shares (%.3f -> %.3f)", avg0, G.pavg[st]);
         /* off: the same dividend arrives as cash */
         CFG.drip = 0;
-        double p1 = G.acc[0].pos[st], c1 = G.acc[0].cash;
+        double p1 = G.ppos[st], c1 = G.acc[0].cash;
         snprintf(cmd, sizeof cmd, "admin dividend %.5s 2", G.a[st].tk); run_command(cmd);
         day0 = G.day; while (G.day == day0) sim_tick();
-        CHECK(G.acc[0].pos[st] == p1 && G.acc[0].cash > c1 + p1 * 2 * 0.99, "reinvest off: paid as cash");
+        CHECK(G.ppos[st] == p1 && G.acc[0].cash > c1 + p1 * 2 * 0.99, "reinvest off: paid as cash");
         /* whole-unit bond funds: small payouts are set aside until a full unit */
         CFG.drip = 2;
         int gb = bond0();
@@ -683,7 +690,7 @@ static int selftest(void) {
             day0 = G.day; while (G.day == day0) sim_tick();
             if (G.drip_acc[gb] > 0) set_aside = 1;
         }
-        double bp = G.acc[0].pos[gb];
+        double bp = G.ppos[gb];
         CHECK(bp >= 201 && bp == floor(bp) && set_aside && G.drip_acc[gb] < G.a[gb].price,
               "bond interest builds up, then buys whole units (%.0f units, $%.2f waiting)", bp, G.drip_acc[gb]);
         float acc = G.drip_acc[gb];
@@ -693,8 +700,8 @@ static int selftest(void) {
         CFG.drip = 1;
         int mk = etf0();
         snprintf(cmd, sizeof cmd, "admin give %.5s 100", G.a[mk].tk); run_command(cmd);
-        for (int d = 0; d < 22 && G.acc[0].pos[mk] == 100; d++) { G.a[mk].div_amt += 0.05f; day0 = G.day; while (G.day == day0) sim_tick(); }
-        CHECK(G.acc[0].pos[mk] > 100, "index fund payout reinvested under Stocks (%.3f units)", G.acc[0].pos[mk]);
+        for (int d = 0; d < 22 && G.ppos[mk] == 100; d++) { G.a[mk].div_amt += 0.05f; day0 = G.day; while (G.day == day0) sim_tick(); }
+        CHECK(G.ppos[mk] > 100, "index fund payout reinvested under Stocks (%.3f units)", G.ppos[mk]);
         CFG.drip = 0; CFG.fees = FEE_PCT;
     }
 
@@ -704,18 +711,18 @@ static int selftest(void) {
         int st = 0, cn = G.nstocks + 1, bd = bond0();
         char cmd[64];
         snprintf(cmd, sizeof cmd, "buy %.5s 2.5", G.a[st].tk); run_command(cmd);
-        CHECK(fabs(G.acc[0].pos[st] - 2.5) < 1e-6, "bought 2.5 shares of %s", G.a[st].tk);
+        CHECK(fabs(G.ppos[st] - 2.5) < 1e-6, "bought 2.5 shares of %s", G.a[st].tk);
         snprintf(cmd, sizeof cmd, "buy %.5s $100", G.a[st].tk); run_command(cmd);
-        double frac = G.acc[0].pos[st] - floor(G.acc[0].pos[st]);
-        CHECK(frac > 0.0005, "$100 of a stock buys a fractional amount (%.3f)", G.acc[0].pos[st]);
-        snprintf(cmd, sizeof cmd, "sell %.5s 0.75", G.a[st].tk); double p0 = G.acc[0].pos[st]; run_command(cmd);
-        CHECK(fabs(G.acc[0].pos[st] - (p0 - 0.75)) < 1e-3, "sold 0.75 of a share");
+        double frac = G.ppos[st] - floor(G.ppos[st]);
+        CHECK(frac > 0.0005, "$100 of a stock buys a fractional amount (%.3f)", G.ppos[st]);
+        snprintf(cmd, sizeof cmd, "sell %.5s 0.75", G.a[st].tk); double p0 = G.ppos[st]; run_command(cmd);
+        CHECK(fabs(G.ppos[st] - (p0 - 0.75)) < 1e-3, "sold 0.75 of a share");
         snprintf(cmd, sizeof cmd, "buy %s 0.0125", G.a[cn].tk); run_command(cmd);
-        CHECK(fabs(G.acc[0].pos[cn] - 0.0125) < 1e-6, "bought 0.0125 of a coin");
+        CHECK(fabs(G.ppos[cn] - 0.0125) < 1e-6, "bought 0.0125 of a coin");
         snprintf(cmd, sizeof cmd, "buy %s 3.7", G.a[bd].tk); run_command(cmd);
-        CHECK(G.acc[0].pos[bd] == 3, "bonds trade in whole units (3.7 asked, %.1f bought)", G.acc[0].pos[bd]);
-        snprintf(cmd, sizeof cmd, "buy %s 0.5", G.a[bd].tk); double b0 = G.acc[0].pos[bd]; run_command(cmd);
-        CHECK(G.acc[0].pos[bd] == b0, "half a bond unit is refused");
+        CHECK(G.ppos[bd] == 3, "bonds trade in whole units (3.7 asked, %.1f bought)", G.ppos[bd]);
+        snprintf(cmd, sizeof cmd, "buy %s 0.5", G.a[bd].tk); double b0 = G.ppos[bd]; run_command(cmd);
+        CHECK(G.ppos[bd] == b0, "half a bond unit is refused");
         char q[16]; fmt_qty(q, &G.a[st], 2.5f);
         CHECK(!strcmp(q, "2.5"), "fractional shares display as %s", q);
     }
@@ -732,21 +739,21 @@ static int selftest(void) {
         Order bo = { 0 }; bo.asset = (uint8_t)t; bo.side = SIDE_BUY; bo.type = OT_MARKET; bo.qty = 100;
         snprintf(cmd, sizeof cmd, "admin unhalt %s", G.a[t].tk); run_command(cmd);
         double cash0 = G.acc[0].cash; place_order(&bo, err, 64);
-        CHECK(G.acc[0].pos[t] == 100, "bought 100 after admin unhalt: %s", err);
+        CHECK(G.ppos[t] == 100, "bought 100 after admin unhalt: %s", err);
         run_command("admin undo");
-        CHECK(G.acc[0].pos[t] == 0 && fabs(G.acc[0].cash - cash0) < 1e-6, "admin undo reverses the last trade");
+        CHECK(G.ppos[t] == 0 && fabs(G.acc[0].cash - cash0) < 1e-6, "admin undo reverses the last trade");
         double u0 = total_units(t);
         snprintf(cmd, sizeof cmd, "admin give %s 300", G.a[t].tk); run_command(cmd);
-        CHECK(G.acc[0].pos[t] == 300 && fabs(total_units(t) - u0) < 1e-3, "admin give adds shares, units conserved");
+        CHECK(G.ppos[t] == 300 && fabs(total_units(t) - u0) < 1e-3, "admin give adds shares, units conserved");
         double e0 = equity_of(0); float p0 = G.a[t].price;
         snprintf(cmd, sizeof cmd, "admin split %s 3", G.a[t].tk); run_command(cmd);
-        CHECK(G.acc[0].pos[t] == 900 && fabs(equity_of(0) - e0) < e0 * 1e-4 && fabs(G.a[t].price * 3 - p0) < p0 * 0.01f, "admin split 3-for-1 keeps equity");
+        CHECK(G.ppos[t] == 900 && fabs(equity_of(0) - e0) < e0 * 1e-4 && fabs(G.a[t].price * 3 - p0) < p0 * 0.01f, "admin split 3-for-1 keeps equity");
         snprintf(cmd, sizeof cmd, "admin split %s 1:3", G.a[t].tk); run_command(cmd);
-        CHECK(fabs(G.acc[0].pos[t] - 300) < 1e-3, "admin reverse split 1:3");
+        CHECK(fabs(G.ppos[t] - 300) < 1e-3, "admin reverse split 1:3");
         snprintf(cmd, sizeof cmd, "admin rename %s ZZZZ Zed Corp", G.a[t].tk); run_command(cmd);
         CHECK(find_asset("ZZZZ") == t && !strcmp(G.a[t].name, "Zed Corp"), "admin rename");
         run_command("admin clear");
-        int any = 0; for (int i = 0; i < G.nassets; i++) if (G.acc[0].pos[i] != 0) any = 1;
+        int any = 0; for (int i = 0; i < G.nassets; i++) if (G.ppos[i] != 0) any = 1;
         CHECK(!any && fabs(total_units(t) - u0) < 1e-3, "admin clear closes everything, units conserved");
         int nb = G.nbrokers;
         run_command("admin broker add whale");
@@ -754,7 +761,7 @@ static int selftest(void) {
         for (int i = 0; i < 70; i++) sim_tick();
         char first[22]; sscanf(G.acc[1].name, "%21s", first);
         snprintf(cmd, sizeof cmd, "admin broker %s remove", first); run_command(cmd);
-        any = 0; for (int i = 0; i < G.nassets; i++) if (G.acc[1].pos[i] != 0) any = 1;
+        any = 0; for (int i = 0; i < G.nassets; i++) if (pos_of(1, i) != 0) any = 1;
         CHECK(!G.acc[1].active && !any, "admin broker remove liquidates %s", G.acc[1].name);
         int d0 = G.day; run_command("admin skip 5");
         CHECK(G.day == d0 + 5, "admin skip 5 days");
@@ -863,12 +870,12 @@ static int selftest(void) {
         Tip *t = &G.tips[0];
         memset(G.tips, 0, sizeof G.tips);
         t->active = 1; t->asset = (uint8_t)ai; t->insider = 1; t->truth = 1; t->kind = 1; t->dir = 1; t->size = 0.15f;
-        t->reveal = (int16_t)(G.day + 1); t->pos0 = G.acc[0].pos[ai];
+        t->reveal = (int16_t)(G.day + 1); t->pos0 = G.ppos[ai];
         G.acc[0].cash = 1e7;
         char e2[64]; float av;
         Order bo = {0}; bo.owner = 0; bo.asset = ai; bo.side = SIDE_BUY; bo.type = OT_MARKET; bo.qty = 20000;
         place_order(&bo, e2, 64);
-        printf("   bought on the tip: %s (pos %.0f)\n", e2, G.acc[0].pos[ai]);
+        printf("   bought on the tip: %s (pos %.0f)\n", e2, G.ppos[ai]);
         (void)av;
         uint16_t pr0 = G.n_probes;
         while (t->active && t->stage == 0) sim_tick();
@@ -964,7 +971,7 @@ static int selftest(void) {
         }
         scn_start(1);
         int c = G.nstocks + 1; double u = total_units(c);
-        CHECK(G.acc[0].pos[c] > 0 && G.acc[0].cash < G.scn.start_eq * 0.2, "crypto winter starts in coins (cash %.0f)", G.acc[0].cash);
+        CHECK(G.ppos[c] > 0 && G.acc[0].cash < G.scn.start_eq * 0.2, "crypto winter starts in coins (cash %.0f)", G.acc[0].cash);
         for (int d = 0; d < 30 * HOURS_PER_DAY; d++) sim_tick();
         CHECK(fabs(total_units(c) - u) < 1e-3, "coins handed out at the start are conserved");
         scn_start(3);
@@ -1049,7 +1056,7 @@ static int selftest(void) {
         CHECK(G.scn.kind == SK_CUSTOM && G.m.phase == PH_CONTRACTION && fabsf(G.m.rate - 0.05f) < 1e-4f && !G.m.inverted &&
               G.m.c_bull == 0 && G.scn.invest == 50 && fabsf(G.scn.floor - 0.6f) < 1e-4f && G.scn.days == 189,
               "it starts with its conditions (rate %.2f%%, %d days)", G.m.rate * 100, G.scn.days);
-        int held = 0; for (int i = 0; i < G.nassets; i++) if (G.a[i].crypto && G.acc[0].pos[i] > 0) held++;
+        int held = 0; for (int i = 0; i < G.nassets; i++) if (G.a[i].crypto && G.ppos[i] > 0) held++;
         CHECK(held > 0 && G.acc[0].cash < G.scn.start_eq * 0.75, "30%% starts in coins (%d coins)", held);
         CHECK(scn_forbids(R_OPTS) && scn_forbids(R_FUT) && !scn_forbids(R_SHORT), "its rules apply");
         custom_load("Test crash.scn", &d);
@@ -1128,25 +1135,90 @@ static int selftest(void) {
         int ci = -1; for (int i = 0; i < G.nassets; i++) if (G.a[i].crypto && !G.a[i].stable && (ci < 0 || G.a[i].price < G.a[ci].price)) ci = i;
         char err[64];
         Order o = {0}; o.owner = 0; o.type = OT_MARKET; o.side = SIDE_SELL;
-        G.acc[0].pos[si] = 10.0004; G.acc[0].avg[si] = a->price;
+        G.ppos[si] = 10.0004; G.pavg[si] = a->price;
         o.asset = si; o.qty = 10; place_order(&o, err, 64);
-        CHECK(G.acc[0].pos[si] == 0, "selling 10 of 10.0004 shares closes the position (%.6g left)", G.acc[0].pos[si]);
-        G.acc[0].pos[si] = 0.0001; G.acc[0].avg[si] = a->price;
+        CHECK(G.ppos[si] == 0, "selling 10 of 10.0004 shares closes the position (%.6g left)", G.ppos[si]);
+        G.ppos[si] = 0.0001; G.pavg[si] = a->price;
         o.qty = 0.0001f;
-        CHECK(place_order(&o, err, 64) && G.acc[0].pos[si] == 0, "a 0.0001-share sliver can be sold: %s", err);
-        G.acc[0].pos[si] = 10.0004; G.acc[0].avg[si] = a->price;
+        CHECK(place_order(&o, err, 64) && G.ppos[si] == 0, "a 0.0001-share sliver can be sold: %s", err);
+        G.ppos[si] = 10.0004; G.pavg[si] = a->price;
         o.qty = 5; place_order(&o, err, 64);
-        CHECK(fabs(G.acc[0].pos[si] - 5.0004) < 1e-4, "selling part still sells only that part (%.4f left)", G.acc[0].pos[si]);
+        CHECK(fabs(G.ppos[si] - 5.0004) < 1e-4, "selling part still sells only that part (%.4f left)", G.ppos[si]);
         Order l = o; l.type = OT_LIMIT; l.price = bid_of(a) * 0.99f; l.qty = 5; l.gtc = 1;
         place_order(&l, err, 64); process_orders();
-        CHECK(G.acc[0].pos[si] == 0, "a limit order for all of it closes it too (%.6g left)", G.acc[0].pos[si]);
+        CHECK(G.ppos[si] == 0, "a limit order for all of it closes it too (%.6g left)", G.ppos[si]);
         double big = G.a[ci].price * 100 < 2e5 ? 100.5 : 0.50005;
-        G.acc[0].pos[ci] = big; G.acc[0].avg[ci] = G.a[ci].price;
-        o.asset = ci; o.qty = (float)G.acc[0].pos[ci]; place_order(&o, err, 64);
-        CHECK(G.acc[0].pos[ci] == 0, "selling all of %.5g %s leaves nothing (%.6g left)", big, G.a[ci].tk, G.acc[0].pos[ci]);
-        G.acc[0].pos[si] = -7.0003; G.acc[0].avg[si] = a->price;
+        G.ppos[ci] = big; G.pavg[ci] = G.a[ci].price;
+        o.asset = ci; o.qty = (float)G.ppos[ci]; place_order(&o, err, 64);
+        CHECK(G.ppos[ci] == 0, "selling all of %.5g %s leaves nothing (%.6g left)", big, G.a[ci].tk, G.ppos[ci]);
+        G.ppos[si] = -7.0003; G.pavg[si] = a->price;
         o.asset = si; o.side = SIDE_COVER; o.qty = 7; place_order(&o, err, 64);
-        CHECK(G.acc[0].pos[si] == 0, "covering 7 of a 7.0003 short closes it (%.6g left)", G.acc[0].pos[si]);
+        CHECK(G.ppos[si] == 0, "covering 7 of a 7.0003 short closes it (%.6g left)", G.ppos[si]);
+    }
+    {   /* big worlds: AI fund holdings, packed history, share codes */
+        NewGameOpts bo = { 4321, 100000, MAX_STOCKS, MAX_COINS, MAX_BROKERS };
+        world_new(&bo);
+        for (int d = 0; d < 60 * HOURS_PER_DAY; d++) sim_tick();
+        int ok = 1, most = 0, held = 0;
+        for (int w = 1; w <= G.nbrokers; w++) {
+            const Account *b = &G.acc[w];
+            if (b->nhold > MAX_HOLD) ok = 0;
+            if (b->nhold > most) most = b->nhold;
+            int n = 0;
+            for (int i = 0; i < MAX_ASSETS; i++) if ((G.held[i] >> (w - 1)) & 1) {
+                n++;
+                int s = hold_slot(w, i);
+                if (s < 0 || b->h_q[s] == 0) ok = 0;
+            }
+            if (n != b->nhold) ok = 0;
+            held += n;
+        }
+        CHECK(ok && held > 0, "fund holdings stay packed and indexed (%d held, at most %d in one fund)", held, most);
+        int w = 1; Account *b = &G.acc[w];
+        while (b->nhold) pos_put(w, b->h_ai[0], 0, 0);
+        for (int i = 0; i < MAX_HOLD; i++) pos_put(w, i, 1 + i, 10);
+        CHECK(b->nhold == MAX_HOLD && !pos_room(w, MAX_HOLD) && pos_room(w, 3), "a full fund has no room for a new asset, only the ones it holds");
+        pos_put(w, MAX_HOLD, 5, 10);
+        CHECK(pos_of(w, MAX_HOLD) == 0 && b->nhold == MAX_HOLD, "and a new position is not taken");
+        pos_put(w, 4, 0, 0);
+        CHECK(b->nhold == MAX_HOLD - 1 && pos_of(w, 4) == 0 && pos_of(w, MAX_HOLD - 1) == MAX_HOLD && pos_room(w, MAX_HOLD),
+              "closing one frees a slot, the others keep their values");
+        uint64_t keep[MAX_ASSETS]; memcpy(keep, G.held, sizeof keep);
+        acc_reindex(w);
+        int same = !memcmp(keep, G.held, sizeof keep);
+        CHECK(same, "rebuilding the index finds the same holdings");
+        while (b->nhold) pos_put(w, b->h_ai[0], 0, 0);
+
+        static Asset t; memset(&t, 0, sizeof t);
+        t.vol = 0.3f; t.price = 50; bar_scale(&t); t.h_base = logf(50);
+        float worst = 0;
+        for (int i = 0; i < HIST; i++) {
+            float c = 50 * expf(0.02f * (float)i), o = c * 0.99f, h = c * 1.03f, l = c * 0.97f;   /* up 54x */
+            bar_set(&t, i, o, h, l, c, 12345.0f);
+            float e = fabsf(bar_close(&t, i) / c - 1);
+            e = fmaxf(e, fabsf(bar_hi(&t, i) / h - 1)); e = fmaxf(e, fabsf(bar_lo(&t, i) / l - 1));
+            if (e > worst) worst = e;
+        }
+        float first = bar_close(&t, 0), vv = bar_vol(&t, 5);
+        CHECK(worst < 0.003f && fabsf(vv / 12345 - 1) < 0.07f, "6-byte bars keep prices within %.3f%% and volume within 7%% (%.0f)", worst * 100, vv);
+        CHECK(fabsf(first / 50 - 1) < 0.01f, "older bars survive the scale moving with the price (%.2f)", first);
+        static Asset c2; memset(&c2, 0, sizeof c2);
+        c2.vol = 1.6f; bar_scale(&c2);
+        CHECK(c2.h_k < t.h_k, "a wild coin gets a coarser scale than a stock (2^%d vs 2^%d)", c2.h_k, t.h_k);
+
+        Custom cc, dd; char code[32];
+        custom_default(&cc); cc.ns = MAX_STOCKS; cc.nc = MAX_COINS; cc.nb = MAX_BROKERS;
+        share_encode(&cc, code, sizeof code);
+        CHECK(share_decode(code, &dd) && dd.ns == MAX_STOCKS && dd.nc == MAX_COINS && dd.nb == MAX_BROKERS,
+              "share codes carry the biggest worlds: %s", code);
+        custom_builtin(0, &cc);
+        CHECK(share_decode("AA87W-XASSF-FDAAC-ABSD2-G8B", &dd) && dd.seed == cc.seed && dd.ns == cc.ns && dd.nc == cc.nc && dd.nb == cc.nb,
+              "an older 23-letter share code still works");
+        int dupn = 0;
+        for (int i = 1; i <= G.nbrokers; i++) for (int j = i + 1; j <= G.nbrokers; j++) if (!strcmp(G.acc[i].name, G.acc[j].name)) dupn++;
+        int dupc = 0;
+        for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].name, G.a[j].name)) dupc++;
+        CHECK(!dupn && !dupc, "64 funds and 242 assets all have their own names");
     }
     settings_defaults(); settings_save(); settings_apply();
 

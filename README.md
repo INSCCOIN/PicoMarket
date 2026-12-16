@@ -4,7 +4,7 @@ A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
 for the Raspberry Pi **Pico 2 / Pico 2 W** (RP2350).
 
-You trade alongside up to 48 AI funds, a crowd of retail traders and a
+You trade alongside up to 64 AI funds, a crowd of retail traders and a
 market maker, all using one shared order book. Prices move with order flow,
 company news, quarterly earnings, dividends, the economic cycle (GDP,
 inflation, central-bank rates) and a separate crypto boom/bust cycle.
@@ -61,13 +61,14 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   - They are saved as plain text, `NAME.scn` (scenario) or `NAME.chal`
     (challenge), in `PicoMarket/Challenges/`. You can write or edit them on
     a PC too. Each file keeps its own record of tries, wins and best return.
-  - **Share codes:** **S** in the picker shows a 23-character code such as
-    `ACM2E-XA229-98AAE-APSAA-HLX`. Typed into the Code line, it starts the
+  - **Share codes:** **S** in the picker shows a 24-character code such as
+    `AA87W-USECA-WWNAA-JAGAR-AQH6`. Older 23-character codes still work. Typed into the Code line, it starts the
     same scenario anywhere. A code carries everything except the name and
     description.
-- **Worlds generated from a seed.** You choose 0–64 companies across 10
-  sectors, 0–32 coins (including a $1 stablecoin) and 0–48 AI brokers. The
-  same seed and settings always produce the same world.
+- **Worlds generated from a seed.** You choose 0–128 companies across 10
+  sectors, 0–96 coins (including a $1 stablecoin) and 0–64 AI brokers. The
+  same seed and settings always produce the same world. Each AI fund holds up
+  to 32 positions at a time; your own portfolio has no such limit.
 - **Bonds and the yield curve.** Seven bond funds trade beside the stocks
   (new games; older saves keep their three):
   - **BILL:** 3-month T-bills. Yields just under the policy rate and
@@ -189,8 +190,11 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   to match, so the value of what you hold does not change.
 - **World size in Settings.** The NEW WORLDS section sets the default number
   of stocks, coins and AI brokers for new games.
-- **Faster saves.** Price history is stored as packed integers, so saves are
-  about a third smaller and much quicker to write. Older saves still load.
+- **Compact history.** Each day's price bar is packed into 6 bytes, so 242
+  assets with 200 days of history fit in RAM. Saves are smaller and quicker
+  to write. Older saves still load: their history and fund holdings are
+  converted (a fund that held more than 32 positions keeps its 32 largest,
+  and the rest become cash at the day's price).
 - **Order book.** Big orders walk the book and suffer slippage. Resting limit
   orders from you and the AI funds trade against each other.
 - **Order types.** Market, limit (Day/GTC), stop, trailing stop, TWAP
@@ -420,8 +424,10 @@ Pinout, following ClockworkPi's PicoCalc examples:
 - keyboard: I2C1 at 0x1F, GP6/7
 - speakers: PWM on GP26/27
 
-Memory use: about 320 KB of code and 510 KB of the RP2350's 520 KB of RAM.
-The game state is about 390 KB, and a 4-bit framebuffer takes 50 KB.
+Memory use: about 340 KB of code. Of the 512 KB of main RAM, the game state
+takes about 407 KB and a 4-bit framebuffer 50 KB, leaving about 17 KB for the
+heap (the stack has its own 4 KB bank). The build fails if the heap would drop
+below 4 KB.
 
 ## Desktop harness (tests and screenshots)
 
@@ -464,6 +470,10 @@ The self-test checks:
   inflation (and in the save)
 - selling everything: slivers below a lot are sold, partial sales stay
   partial, and limit orders, crypto and covers close out completely
+- big worlds (128 stocks, 96 coins, 64 funds): AI fund holdings stay packed
+  and capped at 32, a full fund takes no new asset, the 6-byte price bars
+  stay within 0.1% (and survive a price that moves 50x), old 23-character
+  share codes still decode, and every fund and asset has its own name
 
 ## Layout
 

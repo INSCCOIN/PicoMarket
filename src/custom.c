@@ -175,7 +175,8 @@ void custom_from_code(uint32_t code, Custom *c) {
 /* share codes                                                         */
 
 static const char ALPHA[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1 */
-#define CODE_CHARS 23
+#define CODE_CHARS 24                 /* codes made before the bigger worlds had 23 */
+#define OLD_CHARS 23
 #define CHECK_BITS 13
 
 typedef struct { uint8_t b[16]; int pos; } Bits;
@@ -189,14 +190,15 @@ static uint32_t get(Bits *r, int n) {
     return v;
 }
 
-/* widths of the fields, in order */
+/* widths of the fields, in order (stocks, coins and funds took a bit more
+ * when worlds grew to 128/96/64; 23-character codes use the old widths) */
 #define NF 19
-static const uint8_t W[NF] = { 1, 20, 5, 7, 6, 6, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
-#define BODY_BITS 102
+static const uint8_t W[NF]     = { 1, 20, 5, 8, 7, 7, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
+static const uint8_t W_OLD[NF] = { 1, 20, 5, 7, 6, 6, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
 
-static uint32_t body_check(const Bits *w) {
+static uint32_t body_check(const Bits *w, int nbytes) {
     uint32_t h = 0x5EED;
-    for (int i = 0; i < 13; i++) h = hash32(h ^ w->b[i]);
+    for (int i = 0; i < nbytes; i++) h = hash32(h ^ w->b[i]);
     return h & ((1u << CHECK_BITS) - 1);
 }
 
@@ -205,7 +207,7 @@ void share_encode(const Custom *c, char *out, int len) {
                        c->curve, c->cmood, c->distress, c->cpct, c->goal, c->tv, c->months, c->restr, c->inv, c->flr };
     Bits w; memset(&w, 0, sizeof w);
     for (int i = 0; i < NF; i++) put(&w, v[i] & ((1u << W[i]) - 1), W[i]);
-    put(&w, body_check(&w), CHECK_BITS);
+    put(&w, body_check(&w, 14), CHECK_BITS);
     Bits r = w; r.pos = 0;
     int k = 0;
     for (int i = 0; i < CODE_CHARS && k < len - 2; i++) {
@@ -226,14 +228,15 @@ int share_decode(const char *s, Custom *c) {
         put(&w, (uint32_t)(p - ALPHA), 5);
         n++;
     }
-    if (n != CODE_CHARS) return 0;
+    if (n != CODE_CHARS && n != OLD_CHARS) return 0;
+    const uint8_t *wd = n == CODE_CHARS ? W : W_OLD;
     Bits r = w; r.pos = 0;
     uint32_t v[NF];
-    for (int i = 0; i < NF; i++) v[i] = get(&r, W[i]);
+    for (int i = 0; i < NF; i++) v[i] = get(&r, wd[i]);
     uint32_t chk = get(&r, CHECK_BITS);
     Bits body; memset(&body, 0, sizeof body);
-    for (int i = 0; i < NF; i++) put(&body, v[i], W[i]);
-    if (body_check(&body) != chk) return 0;
+    for (int i = 0; i < NF; i++) put(&body, v[i], wd[i]);
+    if (body_check(&body, n == CODE_CHARS ? 14 : 13) != chk) return 0;
     custom_default(c);
     c->type = (uint8_t)v[0]; c->seed = v[1] % 1000000;
     c->ci = (uint8_t)(v[2] > 21 ? 21 : v[2]);

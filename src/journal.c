@@ -13,7 +13,7 @@
 #define TRADES_FILE "trades.csv"
 #define WORTH_FILE  "networth.csv"
 
-static char tbuf[6144];   static int tlen;
+static char tbuf[2048];   static int tlen;   /* flushed to the card when full */
 static char wbuf[2048];   static int wlen;
 static int lost;          /* rows dropped because the card was missing */
 

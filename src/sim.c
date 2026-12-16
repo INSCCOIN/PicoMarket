@@ -25,7 +25,7 @@ void add_news(int asset, int tone, const char *fmt, ...) {
     va_end(ap);
     G.news_head = (G.news_head + 1) % MAX_NEWS;
     if (G.news_n < MAX_NEWS) G.news_n++;
-    if (asset < G.nassets && (G.acc[0].pos[asset] != 0 || opt_held(asset))) game_sfx(SFX_NEWS);
+    if (asset < G.nassets && (G.ppos[asset] != 0 || opt_held(asset))) game_sfx(SFX_NEWS);
 }
 
 static void move_yields(float d2, float d10, float dhy);
@@ -382,11 +382,12 @@ static void pay_dividend(int ai) {
     double reinvest = 0;
     for (int w = 0; w <= G.nbrokers; w++) {
         Account *c = &G.acc[w];
-        if (c->pos[ai] == 0) continue;
-        double amt = (double)c->pos[ai] * d;     /* shorts owe it */
+        double q = pos_of(w, ai);
+        if (q == 0) continue;
+        double amt = q * d;     /* shorts owe it */
         c->cash += amt;
         if (w != OWNER_PLAYER) continue;
-        log_player(ai, c->pos[ai] > 0 ? SIDE_BUY : SIDE_SHORT, 1, c->pos[ai], d, 0);
+        log_player(ai, q > 0 ? SIDE_BUY : SIDE_SHORT, 1, (float)q, d, 0);
         if (amt > 0 && CFG.f_tax && CFG.tax_income && a->sector != SEC_B_MUNI) { double tx = amt * CFG.tax_rate / 100.0; tax_income(ai, amt); amt -= tx; }
         char m[20]; fmt_money(m, amt);
         if (amt > 0 && drip_on(a)) reinvest = amt;
@@ -668,11 +669,11 @@ static void end_of_day(void) {
             if (w == OWNER_PLAYER) tax_income(255, in);
         }
         double fee = 0;
-        for (int i = 0; i < G.nassets; i++) if (c->pos[i] < 0) {
+        for (int i = 0; i < G.nassets; i++) if (pos_of(w, i) < 0) {
             Asset *a = &G.a[i];
             float flt = (a->crypto ? a->supply : a->shares) * 1e6f;
             float rate = 0.01f + 0.25f * clampf(a->short_int / flt * 20.0f, 0, 4);
-            fee += -(double)c->pos[i] * a->price * rate / DAYS_PER_YEAR;
+            fee += -pos_of(w, i) * a->price * rate / DAYS_PER_YEAR;
         }
         c->cash -= fee; c->fees += fee;
     }
@@ -927,7 +928,7 @@ void sim_tick(void) {
 int asset_listed(int ai) { return ai >= 0 && ai < G.nassets && !G.a[ai].delisted; }
 
 static int player_exposed(int ai) {
-    if (G.acc[0].pos[ai] != 0) return 1;
+    if (G.ppos[ai] != 0) return 1;
     for (int k = 0; k < MAX_OPTS; k++) if (G.opt[k].active && G.opt[k].asset == ai) return 1;
     return 0;
 }
@@ -939,14 +940,15 @@ static void delist(int ai, float px) {
     for (int i = 0; i < MAX_ORDERS; i++) if (G.ord[i].active && G.ord[i].asset == ai) G.ord[i].active = 0;
     for (int w = 0; w <= G.nbrokers; w++) {
         Account *c = &G.acc[w];
-        double q = c->pos[ai];
+        double q = pos_of(w, ai);
+        float qavg = avg_of(w, ai);
         if (q == 0) continue;
-        float pnl = (float)(((double)px - c->avg[ai]) * q);
+        float pnl = (float)(((double)px - qavg) * q);
         c->cash += q * px;
         c->realized += pnl;
-        c->pos[ai] = 0; c->avg[ai] = 0;
+        pos_put(w, ai, 0, 0);
         if (w == OWNER_PLAYER) { log_player(ai, q > 0 ? SIDE_SELL : SIDE_COVER, 4, (float)q, px, pnl);
-                                 tax_gain(ai, ai, pnl); review_fill(ai, a->tk, q, 0, pnl, fabs(q) * c->avg[ai]); }
+                                 tax_gain(ai, ai, pnl); review_fill(ai, a->tk, q, 0, pnl, fabs(q) * qavg); }
         if (c->whale_target == ai) { c->whale_target = -1; c->whale_days = 10; }
     }
     opt_settle_asset(ai, px);
@@ -1090,13 +1092,11 @@ static void apply_split(int ai, double f) {
     a->adv *= ff; a->vol_today *= ff; a->mm_recent *= ff; a->flow *= ff;
     a->mm_inv *= f; a->retail_pos *= f; a->short_int *= f;
     a->price = tick_round(a, a->price);
-    int32_t dc = (int32_t)lrint(log(f) * 65536);
-    int dv = (int)lrint(log2(f) * 1024);
-    for (int k = 0; k < HIST; k++) {
-        a->h_c[k] -= dc;
-        if (a->h_v[k]) { int v = a->h_v[k] + dv; a->h_v[k] = (uint16_t)(v < 1 ? 1 : v > 65535 ? 65535 : v); }
-    }
-    for (int w = 0; w <= G.nbrokers; w++) { G.acc[w].pos[ai] *= f; G.acc[w].avg[ai] *= inv; }
+    a->h_base -= (float)log(f);         /* every past close divides by f */
+    int dv = (int)lrint(log2(f) * 6);
+    for (int k = 0; k < HIST; k++)
+        if (a->h_v[k]) { int v = a->h_v[k] + dv; a->h_v[k] = (uint8_t)(v < 1 ? 1 : v > 255 ? 255 : v); }
+    for (int w = 0; w <= G.nbrokers; w++) { double q = pos_of(w, ai); if (q != 0) pos_put(w, ai, q * f, avg_of(w, ai) * inv); }
     for (int i = 0; i < MAX_ORDERS; i++) {
         Order *o = &G.ord[i];
         if (!o->active || o->asset != ai) continue;
@@ -1108,7 +1108,7 @@ static void apply_split(int ai, double f) {
         if (o->active && o->asset == ai) { o->strike *= inv; o->qty *= ff; o->cost *= inv; }
     }
     a->split_factor *= f;
-    if (G.acc[0].pos[ai] != 0 || opt_held(ai)) journal_event(ai, f > 1 ? "split" : "reverse split", ff);
+    if (G.ppos[ai] != 0 || opt_held(ai)) journal_event(ai, f > 1 ? "split" : "reverse split", ff);
 }
 
 void split_check(void) {

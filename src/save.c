@@ -1,13 +1,13 @@
 /* Saved games as readable text files on the SD card (PicoMarket/saveN.txt).
  *
  *   # PicoMarket saved game
- *   format=PicoMarket-4
+ *   format=PicoMarket-6
  *   day=212
  *   ...
  *   [asset 3]
  *   tk=NOVA
  *   price=41.37
- *   h_close=40.1,40.6,...
+ *   h_c=120,131,...
  *   ...
  *   checksum=1A2B3C4D
  *
@@ -22,9 +22,19 @@
 #include <math.h>
 #include "game.h"
 #include "platform.h"
+#include "settings.h"
 
-#define SAVE_FORMAT "PicoMarket-5"
-#define SAVE_FORMAT_V4 "PicoMarket-4"   /* still loads: history is converted */
+#define SAVE_FORMAT "PicoMarket-6"
+#define SAVE_FORMAT_V5 "PicoMarket-5"   /* older saves still load: history and */
+#define SAVE_FORMAT_V4 "PicoMarket-4"   /* holdings are converted */
+#define OLD_MAX_ASSETS 114              /* MAX_ASSETS in format 4 and 5 */
+
+static int fmt_version(const char *l) {
+    if (!strcmp(l, "format=" SAVE_FORMAT)) return 6;
+    if (!strcmp(l, "format=" SAVE_FORMAT_V5)) return 5;
+    if (!strcmp(l, "format=" SAVE_FORMAT_V4)) return 4;
+    return 0;
+}
 
 enum { T_U8, T_I8, T_I16, T_U16, T_U32, T_I32, T_U64, T_F32, T_F64, T_STR };
 static const uint8_t TSIZE[] = { 1, 1, 2, 2, 4, 4, 8, 4, 8, 1 };
@@ -48,7 +58,7 @@ static const Fld F_GAME[] = {
     F(Game, idx_base, T_F32), F(Game, cidx_base, T_F32),
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
-    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16), F(Game, drip_acc, T_F32),
+    F(Game, idx_hist, T_F32), F(Game, cidx_hist, T_F32), F(Game, eq_hist, T_F64), F(Game, y2_hist, T_I16), F(Game, y10_hist, T_I16), F(Game, ppos, T_F64), F(Game, pavg, T_F32), F(Game, drip_acc, T_F32),
     F(Game, d_hist_n, T_I16), F(Game, d_hist_pos, T_I16),
     F(Game, rv_open, T_I32), F(Game, rv_pnl, T_F32), F(Game, rv_cost, T_F32), F(Game, rv_n, T_U32), F(Game, rv_wins, T_U32),
     F(Game, rv_won, T_F64), F(Game, rv_lost, T_F64), F(Game, rv_hours, T_F64),
@@ -84,7 +94,8 @@ static const Fld F_ASSET[] = {
     F(Asset, bond, T_U8), F(Asset, h, T_F32), F(Asset, mom, T_F32), F(Asset, drift_gap, T_F32),
     F(Asset, hype, T_F32), F(Asset, hype_left, T_I16), F(Asset, hype_up, T_U8),
     F(Asset, unlock_day, T_I16), F(Asset, unlock_pct, T_U8), F(Asset, supply_day, T_I16), F(Asset, peg, T_F32), F(Asset, etf_sec, T_U8), F(Asset, etf_ref, T_F32), F(Asset, pead, T_I16),
-    F(Asset, h_c, T_I32), F(Asset, h_o, T_I16), F(Asset, h_h, T_I16), F(Asset, h_l, T_I16), F(Asset, h_v, T_U16),
+    F(Asset, h_base, T_F32), F(Asset, h_k, T_U8),
+    F(Asset, h_c, T_I16), F(Asset, h_o, T_I8), F(Asset, h_h, T_I8), F(Asset, h_l, T_I8), F(Asset, h_v, T_U8),
     END
 };
 
@@ -94,7 +105,7 @@ static const Fld F_ACCT[] = {
     F(Account, cash, T_F64), F(Account, start, T_F64), F(Account, realized, T_F64), F(Account, fees, T_F64),
     F(Account, trades, T_U32), F(Account, eq_prev, T_F64),
     F(Account, whale_target, T_I16), F(Account, whale_days, T_I16),
-    F(Account, pos, T_F64), F(Account, avg, T_F32),
+    F(Account, nhold, T_U8), F(Account, h_ai, T_U8), F(Account, h_q, T_F64), F(Account, h_avg, T_F32),
     END
 };
 
@@ -206,17 +217,20 @@ int delete_save(int slot) { return plat_fremove(slot_file(slot)); }
 /* ------------------------------------------------------------------ */
 /* writing                                                             */
 
-static struct { void *f; char buf[2048]; int n; uint32_t sum; int err; } W;
+/* the write buffer and the read line share the UI scratch area: saving and
+ * loading never overlap with each other, the settings file or the heatmap */
+#define WBUF ((char *)ui_scratch)
+static struct { void *f; int n; uint32_t sum; int err; } W;
 
 static void w_flush(void) {
-    if (W.n && !W.err && plat_fwrite(W.f, W.buf, W.n) != W.n) W.err = 1;
+    if (W.n && !W.err && plat_fwrite(W.f, WBUF, W.n) != W.n) W.err = 1;
     W.n = 0;
 }
 
 static void w_raw(const char *s, int len, int count) {
     for (int i = 0; i < len; i++) {
-        if (W.n == (int)sizeof W.buf) w_flush();
-        W.buf[W.n++] = s[i];
+        if (W.n == UI_SCRATCH) w_flush();
+        WBUF[W.n++] = s[i];
         if (count) { W.sum ^= (uint8_t)s[i]; W.sum *= 16777619u; }
     }
 }
@@ -294,8 +308,8 @@ int save_game(int slot) {
     char b[96], m[24];
     w_str("# PicoMarket saved game. Plain text: read it with any editor.\n");
     w_str("# Editing it is allowed, but the game will notice and say so.\n");
-    w_str("# Price history is packed: close = exp(h_c/65536), open/high/low =\n");
-    w_str("# close*exp(h_o|h_h|h_l/4096), volume = 2^(h_v/1024)-1.\n");
+    w_str("# Price history is packed: close = exp(h_base + h_c/2^(h_k+3)), open/high/low\n");
+    w_str("# = close*exp(x*|x|/16129) for x = h_o|h_h|h_l, volume = 2^(h_v/6)-1.\n");
     w_str("format=" SAVE_FORMAT "\n");
     snprintf(b, sizeof b, "summary_day=%ld\n", (long)G.day); w_str(b);
     fmt_f64(m, G.hdr_eq); snprintf(b, sizeof b, "summary_equity=%s\n", m); w_str(b);
@@ -325,7 +339,8 @@ int save_game(int slot) {
 /* reading                                                             */
 
 static struct { void *f; char buf[1024]; int pos, len, eof; } R;
-static char line[8192];
+#define line ((char *)ui_scratch)
+#define LINE_CAP UI_SCRATCH
 
 /* next line without its newline; returns length, -1 at end of file.
  * Lines longer than the buffer are cut (only an edited file has those). */
@@ -340,7 +355,7 @@ static int r_line(uint32_t *sum) {
         char c = R.buf[R.pos++];
         got = 1;
         if (c == '\n') break;
-        if (n < (int)sizeof line - 1) line[n++] = c;
+        if (n < LINE_CAP - 1) line[n++] = c;
     }
     line[n] = 0;
     if (!got) return -1;
@@ -376,37 +391,107 @@ static void set_value(uint8_t *p, int type, const char *s) {
     }
 }
 
-/* version 4 saves kept history as floats: convert while loading */
-static float old_o[HIST], old_h[HIST], old_l[HIST], old_c[HIST];
-static int old_have;
+/* ---------- older formats, converted as they are read ----------
+ * Format 4 kept history as floats (h_open, h_hi, h_lo, h_close, h_vol),
+ * format 5 as h_c = log(close)*65536, h_o/h_h/h_l = log(x/close)*4096 and
+ * h_v = log2(1+vol)*1024. Both kept every account's positions in dense pos and
+ * avg arrays of OLD_MAX_ASSETS. Each value is converted straight into place:
+ * there is no RAM to spare for a copy. */
+static int ver;                          /* format of the file being read */
 
-static void parse_floats(float *out, const char *val) {
-    for (int i = 0; i < HIST; i++) out[i] = 0;
-    for (int i = 0; i < HIST && *val; i++) {
-        out[i] = strtof(val, NULL);
-        while (*val && *val != ',') val++;
-        if (*val == ',') val++;
-    }
+/* next number of a comma-separated list; 0 once the list runs out */
+static double next_num(const char **v) {
+    if (!**v) return 0;
+    double x = strtod(*v, NULL);
+    while (**v && **v != ',') (*v)++;
+    if (**v == ',') (*v)++;
+    return x;
+}
+
+static int16_t clamp16(double x) { return (int16_t)(x > 32767 ? 32767 : x < -32767 ? -32767 : lrint(x)); }
+
+static void old_scale(Asset *a) {
+    if (a->h_k >= 4 && a->h_k <= 10) return;
+    bar_scale(a);
+    a->h_base = logf(a->price > 0 ? a->price : 1);
 }
 
 static int load_old_history(Asset *a, const char *key, const char *val) {
-    if (!strcmp(key, "h_open")) { parse_floats(old_o, val); old_have |= 1; return 1; }
-    if (!strcmp(key, "h_hi"))   { parse_floats(old_h, val); old_have |= 2; return 1; }
-    if (!strcmp(key, "h_lo"))   { parse_floats(old_l, val); old_have |= 4; return 1; }
-    if (!strcmp(key, "h_close")) {
-        parse_floats(old_c, val);
-        for (int i = 0; i < HIST; i++) {
-            float c = old_c[i] > 0 ? old_c[i] : 1;
-            bar_set(a, i, (old_have & 1) ? old_o[i] : c, (old_have & 2) ? old_h[i] : c, (old_have & 4) ? old_l[i] : c, c, 0);
+    static const char *KEYS[] = { "h_c", "h_o", "h_h", "h_l", "h_v", "h_open", "h_hi", "h_lo", "h_close", "h_vol" };
+    if (ver >= 6) return 0;
+    int hist = 0;
+    for (int j = 0; j < 10; j++) if (!strcmp(key, KEYS[j])) hist = 1;
+    if (!hist) return 0;
+    old_scale(a);                        /* price and vol come earlier in the record */
+    float cs = bar_cscale(a);
+    if (ver == 5) {
+        int8_t *rel = !strcmp(key, "h_o") ? a->h_o : !strcmp(key, "h_h") ? a->h_h : !strcmp(key, "h_l") ? a->h_l : NULL;
+        if (!strcmp(key, "h_c")) {
+            for (int i = 0; i < HIST; i++) a->h_c[i] = clamp16((next_num(&val) / 65536 - a->h_base) * cs);
+            return 1;
         }
-        old_have = 0;
+        if (rel) { for (int i = 0; i < HIST; i++) rel[i] = bar_rel8((float)(next_num(&val) / 4096)); return 1; }
+        if (!strcmp(key, "h_v")) {
+            for (int i = 0; i < HIST; i++) {
+                double q = next_num(&val) * 6 / 1024;
+                a->h_v[i] = (uint8_t)(q <= 0 ? 0 : q < 1 ? 1 : q > 255 ? 255 : lrint(q));
+            }
+            return 1;
+        }
+        return 0;
+    }
+    /* format 4: the open/high/low came before the close, so they are rebuilt
+     * from the closes (each bar opens at the close before) */
+    if (!strcmp(key, "h_open") || !strcmp(key, "h_hi") || !strcmp(key, "h_lo")) return 1;
+    if (!strcmp(key, "h_close")) {
+        float prev = 0;
+        for (int i = 0; i < HIST; i++) {
+            float c = (float)next_num(&val);
+            if (!(c > 0)) c = expf(a->h_base);
+            float o = prev > 0 ? prev : c;
+            uint8_t v = a->h_v[i];
+            bar_set(a, i, o, fmaxf(o, c), fminf(o, c), c, 0);
+            a->h_v[i] = v;
+            prev = c;
+        }
         return 1;
     }
     if (!strcmp(key, "h_vol")) {
-        parse_floats(old_c, val);
         for (int i = 0; i < HIST; i++) {
-            float vq = old_c[i] > 0 ? log2f(1 + old_c[i]) * 1024 : 0;
-            a->h_v[i] = (uint16_t)(vq > 65535 ? 65535 : lrintf(vq));
+            double x = next_num(&val), q = x > 0 ? log2(1 + x) * 6 : 0;
+            a->h_v[i] = (uint8_t)(q <= 0 ? 0 : q < 1 ? 1 : q > 255 ? 255 : lrint(q));
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static int load_old_holdings(int w, const char *key, const char *val) {
+    if (ver >= 6 || w < 0 || w >= MAX_ACCTS) return 0;
+    if (!strcmp(key, "pos")) {
+        for (int i = 0; i < OLD_MAX_ASSETS && *val; i++) {
+            double q = next_num(&val);
+            if (w == 0) { G.ppos[i] = q; continue; }
+            if (q == 0) continue;
+            /* a fund keeps its MAX_HOLD biggest positions; the rest are sold at today's price */
+            Account *b = &G.acc[w];
+            if (!pos_room(w, i)) {
+                int lo = 0;
+                for (int k = 1; k < b->nhold; k++)
+                    if (fabs(b->h_q[k] * G.a[b->h_ai[k]].price) < fabs(b->h_q[lo] * G.a[b->h_ai[lo]].price)) lo = k;
+                if (fabs(q * G.a[i].price) <= fabs(b->h_q[lo] * G.a[b->h_ai[lo]].price)) { b->cash += q * G.a[i].price; continue; }
+                b->cash += b->h_q[lo] * G.a[b->h_ai[lo]].price;
+                pos_put(w, b->h_ai[lo], 0, 0);
+            }
+            pos_put(w, i, q, 0);
+        }
+        return 1;
+    }
+    if (!strcmp(key, "avg")) {
+        for (int i = 0; i < OLD_MAX_ASSETS && *val; i++) {
+            float x = (float)next_num(&val);
+            if (w == 0) G.pavg[i] = x;
+            else { int s = hold_slot(w, i); if (s >= 0) G.acc[w].h_avg[s] = x; }
         }
         return 1;
     }
@@ -486,6 +571,8 @@ static void sanitize(void) {
     if (!G.rng) G.rng = 1;
     if (!(G.start_cash > 0)) G.start_cash = 1;
     G.acc[0].active = 1;
+    for (int w = 1; w < MAX_ACCTS; w++) acc_reindex(w);
+    for (int i = 0; i < G.nassets; i++) if (G.a[i].h_k < 4 || G.a[i].h_k > 10) bar_scale(&G.a[i]);
 }
 
 /* 1 = read through, checksum line found; *match tells whether it agreed */
@@ -494,7 +581,7 @@ static int verify(int slot, int *match) {
     uint32_t sum = 2166136261u, want = 0;
     int have_fmt = 0, have_sum = 0, n;
     while ((n = r_line(&sum)) >= 0) {
-        if (!strcmp(line, "format=" SAVE_FORMAT) || !strcmp(line, "format=" SAVE_FORMAT_V4)) have_fmt = 1;
+        if (fmt_version(line)) { have_fmt = 1; ver = fmt_version(line); }
         else if (!strncmp(line, "checksum=", 9)) { want = (uint32_t)strtoul(line + 9, NULL, 16); have_sum = 1; }
     }
     r_close();
@@ -510,7 +597,7 @@ int load_game(int slot) {
     if (v <= 0) return v;
     if (!r_open(slot)) return 0;
     memset(&G, 0, sizeof G);
-    old_have = 0;
+
     const Sect *S = NULL; uint8_t *base = NULL;
     while (r_line(NULL) >= 0) {
         char *l = line;
@@ -535,9 +622,17 @@ int load_game(int slot) {
         size_t vl = strlen(val);
         while (vl && (val[vl - 1] == '\r' || val[vl - 1] == ' ')) val[--vl] = 0;
         if (S->f == F_ASSET && load_old_history((Asset *)base, key, val)) continue;
+        if (S->f == F_ACCT && load_old_holdings((int)(((Account *)base) - G.acc), key, val)) continue;
         for (const Fld *f = S->f; f->name; f++) if (!strcmp(f->name, key)) { load_field(base, f, val); break; }
     }
     r_close();
+    if (ver < 6) {   /* futures' review slots sat right after the old asset table */
+        for (int i = NUM_DRV - 1; i >= 0; i--) {
+            int o = OLD_MAX_ASSETS + i, n = MAX_ASSETS + i;
+            G.rv_open[n] = G.rv_open[o]; G.rv_pnl[n] = G.rv_pnl[o]; G.rv_cost[n] = G.rv_cost[o];
+            G.rv_open[o] = 0; G.rv_pnl[o] = G.rv_cost[o] = 0;
+        }
+    }
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
     sanitize();
     G.hdr_eq = equity_of(0);
@@ -549,7 +644,7 @@ int slot_info(int slot, int32_t *day, double *eq, uint32_t *seed) {
     if (!plat_fs_ready() || !r_open(slot)) return 0;
     int ok = 0;
     for (int i = 0; i < 12 && r_line(NULL) >= 0; i++) {
-        if (!strcmp(line, "format=" SAVE_FORMAT) || !strcmp(line, "format=" SAVE_FORMAT_V4)) ok = 1;
+        if (fmt_version(line)) ok = 1;
         else if (!strncmp(line, "summary_day=", 12)) *day = (int32_t)strtol(line + 12, NULL, 10);
         else if (!strncmp(line, "summary_equity=", 15)) *eq = strtod(line + 15, NULL);
         else if (!strncmp(line, "summary_seed=", 13)) *seed = (uint32_t)strtoul(line + 13, NULL, 10);

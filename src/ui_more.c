@@ -274,7 +274,7 @@ void scr_heat(void) {
             shadow_text(r.x + (r.w - len * CW) / 2, y, a->tk, l);
             if (two) shadow_text(r.x + (r.w - (int)strlen(p) * CW) / 2, y + CH, p, l);
         }
-        if (G.acc[0].pos[tiles[t].ai] != 0 && r.w >= 9 && r.h >= 9) {   /* you hold it */
+        if (G.ppos[tiles[t].ai] != 0 && r.w >= 9 && r.h >= 9) {   /* you hold it */
             gfx_fill(r.x + r.w - 8, r.y + 2, 5, 5, C_BG);
             gfx_fill(r.x + r.w - 7, r.y + 3, 3, 3, C_HI);
         }
@@ -563,7 +563,7 @@ void port_review(void) {
     }
     /* open round trips, longest first */
     gfx_text(27, 18, "OPEN, LONGEST HELD", C_DIM, -1);
-    int used[REV_SLOTS] = { 0 };
+    uint8_t used[REV_SLOTS] = { 0 };
     int now = G.day * HOURS_PER_DAY + G.hour;
     for (int r = 0; r < 4; r++) {
         int best = -1;

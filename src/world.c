@@ -48,9 +48,13 @@ static const char *SUF[NUM_STOCK_SECTORS][5] = {
 };
 static const char *COIN_PRE[] = {
     "Byte", "Moon", "Pixel", "Lumi", "Astra", "Flux", "Doge", "Nebula", "Quanta", "Hyper",
-    "Pepe", "Shard", "Vault", "Glim", "Rocket", "Satori", "Tango", "Kumo", "Bonk", "Orbi"
+    "Pepe", "Shard", "Vault", "Glim", "Rocket", "Satori", "Tango", "Kumo", "Bonk", "Orbi",
+    /* more, used when a name is already taken: big worlds have up to 95 coins */
+    "Zap", "Comet", "Prime", "Echo", "Nova", "Wisp", "Krypt", "Mint", "Halo", "Rune",
+    "Ziggy", "Fable", "Sonic", "Ember", "Meta", "Volt", "Yeti", "Oasis", "Pulse", "Gecko"
 };
-#define NCPRE (int)(sizeof COIN_PRE / sizeof COIN_PRE[0])
+#define NCPRE 20                         /* first try: the original list, so old worlds keep their names */
+#define NCPRE_ALL (int)(sizeof COIN_PRE / sizeof COIN_PRE[0])
 static const char *COIN_SUF[] = { "Coin", "Chain", "Token", "Cash", "Swap", "Net", "Protocol", "Inu" };
 
 static const char *FIRM_A[] = { "Copper", "Granite", "Blue", "North", "Silver", "Iron", "Red", "Black",
@@ -97,18 +101,38 @@ static const float SEC_P[NUM_STOCK_SECTORS][6] = {
     { 0.14f, 0.02f, 0.20f, 0.70f, -0.5f, 0.60f },
 };
 
-static int16_t rel16(float x, float c) {
-    float q = x > 0 && c > 0 ? logf(x / c) * 4096 : 0;
-    return (int16_t)(q > 32767 ? 32767 : q < -32767 ? -32767 : lrintf(q));
+/* Bars are packed to 6 bytes (see Asset in game.h). A close moves 1/2^(k+3)
+ * per step and the int16 reaches +-2^(12-k) in log terms around h_base, which
+ * follows the price (bar_set moves it when needed). */
+void bar_scale(Asset *a) {
+    a->h_k = (uint8_t)(a->vol > 0.8f ? 8 : a->vol > 0.4f ? 9 : 10);
+}
+
+static int8_t rel8(float x, float c) {
+    return x > 0 && c > 0 ? bar_rel8(logf(x / c)) : 0;
 }
 
 void bar_set(Asset *a, int i, float o, float h, float l, float c, float v) {
     if (!(c > 1e-12f)) c = 1e-12f;
-    a->h_c[i] = (int32_t)lrintf(logf(c) * 65536);
+    if (a->h_k < 4 || a->h_k > 10) bar_scale(a);
+    float cs = bar_cscale(a), lc = logf(c);
+    float q = (lc - a->h_base) * cs;
+    if (q > 32000 || q < -32000) {
+        /* the price has wandered off the scale: move the base to it and shift
+         * the stored bars (any too far away are clipped) */
+        int32_t d = (int32_t)lrintf((a->h_base - lc) * cs);
+        a->h_base -= (float)d / cs;          /* d < 0 when the price rose */
+        for (int k = 0; k < HIST; k++) {
+            int32_t x = a->h_c[k] + d;
+            a->h_c[k] = (int16_t)(x > 32767 ? 32767 : x < -32767 ? -32767 : x);
+        }
+        q = (lc - a->h_base) * cs;
+    }
+    a->h_c[i] = (int16_t)(q > 32767 ? 32767 : q < -32767 ? -32767 : lrintf(q));
     float cq = bar_close(a, i);           /* offsets against the stored close */
-    a->h_o[i] = rel16(o, cq); a->h_h[i] = rel16(h, cq); a->h_l[i] = rel16(l, cq);
-    float vq = v > 0 ? log2f(1 + v) * 1024 : 0;
-    a->h_v[i] = (uint16_t)(vq > 65535 ? 65535 : lrintf(vq));
+    a->h_o[i] = rel8(o, cq); a->h_h[i] = rel8(h, cq); a->h_l[i] = rel8(l, cq);
+    float vq = v > 0 ? log2f(1 + v) * 6 : 0;
+    a->h_v[i] = (uint8_t)(vq > 255 ? 255 : vq > 0 && vq < 1 ? 1 : lrintf(vq));
 }
 
 static void init_history(Asset *a) {
@@ -117,6 +141,8 @@ static void init_history(Asset *a) {
     float p = a->price;
     float sd = a->vol / sqrtf((float)DAYS_PER_YEAR);
     float closes[60];
+    bar_scale(a);
+    a->h_base = logf(p > 1e-12f ? p : 1e-12f);
     for (int i = n - 1; i >= 0; i--) {
         closes[i] = p;
         p = p / expf(sd * rnd_gauss() * 0.9f);
@@ -161,6 +187,7 @@ static void make_etfs(void) {
         }
         e->beta = (float)(b / cap); e->cyc = (float)(c / cap); e->vol = (float)(v / cap) * (s < 0 ? 0.45f : 0.65f);
         e->price = e->mid = e->fair = s < 0 ? 100.0f : 50.0f;
+        bar_scale(e); e->h_base = logf(e->price);
         for (int k = 0; k < G.hist_n; k++) {   /* value-weighted history, scaled to today's price */
             double cv = 0;
             for (int i = 0; i < G.nstocks; i++) if (etf_holds(e, &G.a[i])) cv += (double)bar_close(&G.a[i], k) * G.a[i].shares;
@@ -229,7 +256,7 @@ static void make_stock(Asset *a, int sector) {
 
 static const int COIN_CATS[] = { SEC_C_L1, SEC_C_L1, SEC_C_DEFI, SEC_C_MEME, SEC_C_PAY, SEC_C_GAME, SEC_C_MEME, SEC_C_DEFI };
 
-static void make_coin(Asset *a, int cat) {
+static void make_coin(Asset *a, int cat, int retry) {
     memset(a, 0, sizeof *a);
     a->listed_day = -1;
     a->crypto = 1;
@@ -247,7 +274,7 @@ static void make_coin(Asset *a, int cat) {
         init_history(a);
         return;
     }
-    const char *p = COIN_PRE[rnd_int(NCPRE)];
+    const char *p = COIN_PRE[rnd_int(retry ? NCPRE_ALL : NCPRE)];
     const char *s = COIN_SUF[rnd_int(8)];
     if (cat == SEC_C_MEME && rnd_f() < 0.6f) s = "Inu";
     snprintf(a->name, sizeof a->name, "%s%s", p, s);
@@ -338,7 +365,7 @@ void world_new(const NewGameOpts *o) {
         int cat = i == 0 ? SEC_C_STABLE : COIN_CATS[(i - 1) % 8];
         G.nassets = ns + i;
         for (int tries = 0; tries < 12; tries++) {
-            make_coin(&G.a[ns + i], cat);
+            make_coin(&G.a[ns + i], cat, tries);
             if (!name_taken(G.a[ns + i].name, ns + i)) break;
         }
         init_history(&G.a[ns + i]);
@@ -380,7 +407,22 @@ void world_new(const NewGameOpts *o) {
 
     int nb = o->nbrokers > MAX_BROKERS ? MAX_BROKERS : o->nbrokers < 0 ? 0 : o->nbrokers;
     G.nbrokers = nb;
-    for (int i = 1; i <= nb; i++) broker_init(&G.acc[i], i - 1);
+    for (int i = 1; i <= nb; i++) {
+        broker_init(&G.acc[i], i - 1);
+        /* a name already used gets a number (no extra random draws, so a seed
+         * still makes the same world) */
+        for (int n = 2, dup = 1; dup && n < 100; n++) {
+            dup = 0;
+            for (int j = 1; j < i; j++) if (!strcmp(G.acc[j].name, G.acc[i].name)) dup = 1;
+            if (dup) {
+                char base[sizeof G.acc[i].name];
+                snprintf(base, sizeof base, "%s", G.acc[i].name);
+                char *sp = strrchr(base, ' ');
+                if (sp && sp[1] >= '2' && sp[1] <= '9') *sp = 0;
+                snprintf(G.acc[i].name, sizeof G.acc[i].name, "%.*s %d", (int)sizeof G.acc[i].name - 4, base, n);
+            }
+        }
+    }
 
     G.idx_base = (float)index_value(0);
     G.cidx_base = (float)index_value(1);
@@ -413,7 +455,7 @@ void world_ipo_stock(int i) {
     Asset *a = &G.a[i];
     int sector = rnd_int(NUM_STOCK_SECTORS);
     a->tk[0] = 0;                      /* the old ticker is free again */
-    static Asset fresh;                /* 4 KB: too big for the Pico stack */
+    static Asset fresh;                /* too big for the Pico stack */
     for (int tries = 0; tries < 20; tries++) {
         make_stock(&fresh, sector);
         if (find_asset(fresh.tk) < 0) break;
@@ -430,6 +472,8 @@ void world_ipo_stock(int i) {
     fresh.price = fresh.mid = fresh.prev_close = fresh.open = fresh.hi = fresh.lo = ipo;
     fresh.adv = fresh.shares * 1e6f * rnd_range(0.01f, 0.025f);
     fresh.spread = clampf(0.0006f + 30.0f / (ipo * 1000.0f) + fresh.vol * 0.002f, 0.0004f, 0.01f);
+    bar_scale(&fresh);
+    fresh.h_base = logf(ipo);
     for (int k = 0; k < HIST; k++) bar_set(&fresh, k, ipo, ipo, ipo, ipo, 0);
     fresh.listed_day = (int16_t)(G.day + 1);
     fresh.split_factor = 1;

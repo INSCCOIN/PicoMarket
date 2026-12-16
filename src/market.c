@@ -58,17 +58,64 @@ float lot_round(const Asset *a, float q) {
     return floorf(q * 10000.0f) / 10000.0f;
 }
 
+/* ---------- positions ----------
+ * The player has a full table (G.ppos/G.pavg). An AI fund holds up to MAX_HOLD
+ * positions in slots 0..nhold-1; G.held has a bit per fund for a quick "none". */
+int pos_room(int who, int ai) {
+    if (who == 0) return 1;
+    return hold_slot(who, ai) >= 0 || G.acc[who].nhold < MAX_HOLD;
+}
+
+void pos_put(int who, int ai, double q, float avg) {
+    if (who == 0) { G.ppos[ai] = q; G.pavg[ai] = q != 0 ? avg : 0; return; }
+    Account *c = &G.acc[who];
+    uint64_t bit = (uint64_t)1 << (who - 1);
+    int s = hold_slot(who, ai);
+    if (q == 0) {
+        if (s < 0) return;
+        int last = c->nhold - 1;
+        if (s != last) { c->h_ai[s] = c->h_ai[last]; c->h_q[s] = c->h_q[last]; c->h_avg[s] = c->h_avg[last]; }
+        c->h_ai[last] = 0; c->h_q[last] = 0; c->h_avg[last] = 0;
+        c->nhold--; G.held[ai] &= ~bit;
+        return;
+    }
+    if (s < 0) {
+        if (c->nhold >= MAX_HOLD) return;   /* callers check pos_room first */
+        s = c->nhold++;
+        c->h_ai[s] = (uint8_t)ai; G.held[ai] |= bit;
+    }
+    c->h_q[s] = q; c->h_avg[s] = avg;
+}
+
+void acc_reindex(int who) {
+    Account *c = &G.acc[who];
+    uint64_t bit = (uint64_t)1 << (who - 1);
+    for (int i = 0; i < MAX_ASSETS; i++) G.held[i] &= ~bit;
+    if (c->nhold > MAX_HOLD) c->nhold = MAX_HOLD;
+    int n = 0;
+    for (int k = 0; k < c->nhold; k++) {   /* drop bad, empty or repeated entries, keep the rest packed */
+        int ai = c->h_ai[k];
+        if (ai >= G.nassets || c->h_q[k] == 0 || (G.held[ai] & bit)) continue;
+        c->h_ai[n] = (uint8_t)ai; c->h_q[n] = c->h_q[k]; c->h_avg[n] = c->h_avg[k];
+        G.held[ai] |= bit; n++;
+    }
+    for (int k = n; k < MAX_HOLD; k++) { c->h_ai[k] = 0; c->h_q[k] = 0; c->h_avg[k] = 0; }
+    c->nhold = (uint8_t)n;
+}
+
 /* ---------- account valuation ---------- */
-double long_value(int who) {
-    const Account *c = &G.acc[who]; double v = 0;
-    for (int i = 0; i < G.nassets; i++) if (c->pos[i] > 0) v += (double)c->pos[i] * G.a[i].price;
+static double side_value(int who, int sign) {
+    double v = 0;
+    if (who == 0) {
+        for (int i = 0; i < G.nassets; i++) { double q = G.ppos[i]; if (q * sign > 0) v += q * sign * G.a[i].price; }
+    } else {
+        const Account *c = &G.acc[who];
+        for (int k = 0; k < c->nhold; k++) { double q = c->h_q[k]; if (q * sign > 0) v += q * sign * G.a[c->h_ai[k]].price; }
+    }
     return v;
 }
-double short_value(int who) {
-    const Account *c = &G.acc[who]; double v = 0;
-    for (int i = 0; i < G.nassets; i++) if (c->pos[i] < 0) v -= (double)c->pos[i] * G.a[i].price;
-    return v;
-}
+double long_value(int who)  { return side_value(who, 1); }
+double short_value(int who) { return side_value(who, -1); }
 double equity_of(int who) {
     return G.acc[who].cash + long_value(who) - short_value(who) + (who == OWNER_PLAYER ? opt_value() + drv_unreal() : 0);
 }
@@ -87,7 +134,7 @@ void log_player(int ai, int side, int kind, float qty, float price, float pnl) {
     e->cash_after = G.acc[0].cash;
     if (kind < 5) journal_trade(ai, side, kind, qty, price, (float)last_fee, pnl);
     last_fee = 0;
-    e->pos_after = ai < G.nassets ? G.acc[0].pos[ai] : 0;
+    e->pos_after = ai < G.nassets ? G.ppos[ai] : 0;
     G.mylog_head = (G.mylog_head + 1) % MAX_MYLOG;
     if (G.mylog_n < MAX_MYLOG) G.mylog_n++;
 }
@@ -107,25 +154,26 @@ static bool is_acct(int who) { return who != OWNER_MM && who != OWNER_RETAIL; }
 static float settle_acct(int who, int ai, float dq, float price) {
     Account *c = &G.acc[who];
     Asset *a = &G.a[ai];
-    double old = c->pos[ai], nw = old + dq; float pnl = 0;
+    double old = pos_of(who, ai), nw = old + dq; float pnl = 0;
+    float avg = avg_of(who, ai);
     if (old == 0 || (old > 0) == (dq > 0)) {
-        c->avg[ai] = (fabs(old) * c->avg[ai] + fabs(dq) * price) / fabs(nw);
+        avg = (float)((fabs(old) * avg + fabs(dq) * price) / fabs(nw));
     } else {
         float closing = fminf(fabs(dq), fabs(old));
-        pnl = closing * (price - c->avg[ai]) * (old > 0 ? 1 : -1);
+        pnl = closing * (price - avg) * (old > 0 ? 1 : -1);
         c->realized += pnl;
-        if (fabs(dq) > fabs(old) + 1e-9f) c->avg[ai] = price;
+        if (fabs(dq) > fabs(old) + 1e-9f) avg = price;
     }
     /* closing out: float order sizes can't hold a double position exactly */
     if (fabs(nw) < 1e-7f || (who == OWNER_PLAYER && fabs(nw) < fabs(old) * 1e-6)) nw = 0;
     if (who == OWNER_PLAYER && pnl) tax_gain(ai, ai, pnl);
-    if (who == OWNER_PLAYER) review_fill(ai, a->tk, old, nw, pnl, fmax(fabs(old), fabs(nw)) * (old ? c->avg[ai] : price));
-    if (nw == 0) c->avg[ai] = 0;
+    if (who == OWNER_PLAYER) review_fill(ai, a->tk, old, nw, pnl, fmax(fabs(old), fabs(nw)) * (old ? avg : price));
+    if (nw == 0) avg = 0;
     /* short interest bookkeeping */
     double so = old < 0 ? -old : 0, sn = nw < 0 ? -nw : 0;
     a->short_int += sn - so;
     if (a->short_int < 0) a->short_int = 0;
-    c->pos[ai] = nw;
+    pos_put(who, ai, nw, avg);
     double notional = (double)fabsf(dq) * price;
     double fee;
     if (who == OWNER_PLAYER) fee = player_fee(a, notional);
@@ -150,12 +198,12 @@ static void record_trade(int ai, float q, float price) {
 float drip_buy(int ai, double cash) {
     Asset *a = &G.a[ai];
     Account *c = &G.acc[OWNER_PLAYER];
-    if (!(cash > 0) || !(a->price > 0) || c->pos[ai] <= 0 || a->delisted) return 0;
+    if (!(cash > 0) || !(a->price > 0) || G.ppos[ai] <= 0 || a->delisted) return 0;
     float q = lot_round(a, (float)(cash / a->price));
     if (q <= 0) return 0;
-    double old = c->pos[ai];
-    c->avg[ai] = (float)((old * c->avg[ai] + (double)q * a->price) / (old + q));
-    c->pos[ai] = old + q;
+    double old = G.ppos[ai];
+    G.pavg[ai] = (float)((old * G.pavg[ai] + (double)q * a->price) / (old + q));
+    G.ppos[ai] = old + q;
     c->cash -= (double)q * a->price;
     a->mm_inv -= q;
     last_fee = 0;                               /* commission-free */
@@ -177,12 +225,12 @@ static float pending_qty(int owner, int ai, int side) {
 /* how many units may this account trade on this side at most (ignoring cash) */
 float position_limit(int who, int ai, int side) {
     if (!is_acct(who)) return 1e30f;
-    float p = G.acc[who].pos[ai];
+    float p = (float)pos_of(who, ai);
     switch (side) {
         case SIDE_SELL:  return p > 0 ? p : 0;
         case SIDE_COVER: return p < 0 ? -p : 0;
-        case SIDE_SHORT: return p > 0 ? 0 : 1e30f;
-        default:         return p < 0 ? 0 : 1e30f;   /* BUY: cover a short first */
+        case SIDE_SHORT: return p > 0 || !pos_room(who, ai) ? 0 : 1e30f;
+        default:         return p < 0 || !pos_room(who, ai) ? 0 : 1e30f;   /* BUY: cover a short first; AI funds need a free slot */
     }
 }
 
@@ -418,21 +466,26 @@ static void on_order_fill(Order *o, float q, float px) {
     if (o->qty <= (G.a[o->asset].crypto ? 1e-5f : 0.5f)) o->active = 0;
 }
 
-/* ---------- admin undo: the state before the player's last trade ---------- */
+/* ---------- admin undo: the state before the player's last trade ----------
+ * A trade touches one asset (or none, for options), so only that asset's
+ * books are kept, with the player's account. */
 static struct {
-    int valid, day;
+    int valid, day, ai;
     Account acc;
     OptPos opt[MAX_OPTS];
-    double mm_inv[MAX_ASSETS], retail[MAX_ASSETS], short_int[MAX_ASSETS];
+    double pos, mm_inv, retail, short_int;
+    float avg;
     uint32_t next_oid;
 } undo;
 
-void undo_snapshot(void) {
-    undo.valid = 1; undo.day = G.day;
+void undo_snapshot(int ai) {
+    undo.valid = 1; undo.day = G.day; undo.ai = ai;
     undo.acc = G.acc[0];
     memcpy(undo.opt, G.opt, sizeof undo.opt);
-    for (int i = 0; i < G.nassets; i++) {
-        undo.mm_inv[i] = G.a[i].mm_inv; undo.retail[i] = G.a[i].retail_pos; undo.short_int[i] = G.a[i].short_int;
+    if (ai >= 0 && ai < G.nassets) {
+        const Asset *a = &G.a[ai];
+        undo.pos = G.ppos[ai]; undo.avg = G.pavg[ai];
+        undo.mm_inv = a->mm_inv; undo.retail = a->retail_pos; undo.short_int = a->short_int;
     }
     undo.next_oid = G.next_oid;
 }
@@ -443,8 +496,10 @@ int admin_undo(void) {
     if (!undo.valid) return 0;
     G.acc[0] = undo.acc;
     memcpy(G.opt, undo.opt, sizeof undo.opt);
-    for (int i = 0; i < G.nassets; i++) {
-        G.a[i].mm_inv = undo.mm_inv[i]; G.a[i].retail_pos = undo.retail[i]; G.a[i].short_int = undo.short_int[i];
+    if (undo.ai >= 0 && undo.ai < G.nassets) {
+        Asset *a = &G.a[undo.ai];
+        G.ppos[undo.ai] = undo.pos; G.pavg[undo.ai] = undo.avg;
+        a->mm_inv = undo.mm_inv; a->retail_pos = undo.retail; a->short_int = undo.short_int;
     }
     /* orders placed since then go too */
     for (int i = 0; i < MAX_ORDERS; i++)
@@ -463,7 +518,7 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
     o.qty = qty_round(o.owner, o.asset, o.side, o.qty);
     if (o.qty <= 0) { snprintf(err, errlen, "Quantity must be positive"); return 0; }
     if (o.owner == OWNER_PLAYER) {
-        undo_snapshot();
+        undo_snapshot(o.asset);
         bool opening = o.side == SIDE_BUY || o.side == SIDE_SHORT;
         if (a->crypto && !CFG.f_crypto && opening) { snprintf(err, errlen, "Crypto is turned off in Settings"); return 0; }
         if (a->etf && !CFG.f_etfs && opening) { snprintf(err, errlen, "Index funds are turned off in Settings"); return 0; }
@@ -483,8 +538,8 @@ uint32_t place_order(const Order *in, char *err, int errlen) {
         float pend = (o.type == OT_STOP || o.type == OT_TRAIL) ? 0 : pending_qty(o.owner, o.asset, o.side);
         lim -= pend;
         if (lim <= 0) {
-            snprintf(err, errlen, o.side == SIDE_SELL ? (G.acc[o.owner].pos[o.asset] > 0 ? "Already in open sell orders" : "You don't hold %s (use short)")
-                                                      : (G.acc[o.owner].pos[o.asset] < 0 ? "Already in open cover orders" : "No short in %s to cover"), a->tk);
+            snprintf(err, errlen, o.side == SIDE_SELL ? (pos_of(o.owner, o.asset) > 0 ? "Already in open sell orders" : "You don't hold %s (use short)")
+                                                      : (pos_of(o.owner, o.asset) < 0 ? "Already in open cover orders" : "No short in %s to cover"), a->tk);
             return 0;
         }
         if (o.qty > lim) o.qty = qty_round(o.owner, o.asset, o.side, lim);
@@ -612,17 +667,16 @@ void margin_check(int who) {
     if (sv <= 0) return;
     double eq = equity_of(who);
     if (eq >= MARGIN_CALL * sv) return;
-    Account *c = &G.acc[who];
     /* forced buy-in, largest shorts first, until back above 45% */
     for (int guard = 0; guard < G.nassets && eq < 0.45 * sv && sv > 0; guard++) {
         int worst = -1; double wv = 0;
         for (int i = 0; i < G.nassets; i++) {
-            double v = c->pos[i] < 0 ? -(double)c->pos[i] * G.a[i].price : 0;
+            double v = pos_of(who, i) < 0 ? -pos_of(who, i) * G.a[i].price : 0;
             if (v > wv && !G.a[i].halted) { wv = v; worst = i; }
         }
         if (worst < 0) break;
         float avg;
-        float q = -c->pos[worst];
+        float q = (float)-pos_of(who, worst);
         cancel_matching(who, worst);
         float f = execute(who, worst, SIDE_COVER, q, 0, &avg);
         if (who == OWNER_PLAYER) {
