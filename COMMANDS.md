@@ -1,0 +1,178 @@
+# PicoMarket commands
+
+Press **`:`** or **`/`** in a game to open the command line, type a command,
+then press **Enter**. Up/Down on the command line recalls your last 16
+commands. Tickers are not case-sensitive (`nova` = `NOVA`).
+
+In the examples, `NOVA` stands for any ticker.
+
+---
+
+## Keys
+
+| Key | What it does |
+|---|---|
+| `Space` | Pause / resume the clock |
+| `+` / `-` | Speed: x0.25 up to x100, then MAX (16 steps) |
+| `.` / `F2` / `F3` | Step 1 hour / 1 day / 1 week |
+| `1`..`9`, `0` | Screens: Market, Asset, Portfolio, News, Log, Orders, Brokers, Economy, Saves, Help |
+| `Esc` | Back to the market |
+| `:` or `/` | Command line |
+| `M` | Main menu |
+| `F1` | Help |
+| `F4` | Futures & currencies |
+| `F5` | Quick save |
+| `F6` | Scenario goal |
+| `B` `S` `H` `C` | Buy, sell, short, cover (Market and Asset screens) |
+| `Q` | Heatmap (Market screen) |
+| `G` / `O` | Big chart / option chain (Asset screen) |
+
+One tick is one hour. A trading day is 7 hours (10:00-16:00). Steps and the
+clock stop when a stop order or an alert triggers.
+
+---
+
+## Trading
+
+| Command | Example | What it does |
+|---|---|---|
+| `buy` (or `b`) | `buy NOVA 100` | Market buy of 100 shares |
+| | `buy NOVA $5000` | Buy $5,000 worth |
+| | `buy NOVA 100 @ 41.5` | Limit order (rests in the book) |
+| | `buy NOVA 100 @ 41.5 gtc` | Limit, good till cancelled |
+| | `buy NOVA 5000 twap 7` | Split into 7 hourly slices |
+| | `buy NOVA 100 sl 38 tp 50` | Bracket: stop-loss and take-profit |
+| `sell` (or `s`) | `sell NOVA all` | Sell the whole position |
+| | `sell NOVA 100 stop 38` | Stop order |
+| | `sell NOVA all trail 8` | 8% trailing stop |
+| `short` | `short NOVA 50` | Short 50 shares |
+| `cover` | `cover NOVA all` | Buy back a short |
+| `close` | `close NOVA` | Close a position at market (stock, coin, bond, ETF or future) |
+| | `close all` | Close everything |
+| `cancel` | `cancel 1234` | Cancel order 1234 |
+| | `cancel all` | Cancel every working order |
+| `amend` | `amend 1234 price 41 qty 50` | Change an order's price and/or quantity |
+
+Futures and currencies use the same commands with the contract name:
+`buy OIL 2`, `sell EURUSD 5000`, `close PX`. Contracts are PX, OIL, GOLD,
+EURUSD, GBPUSD, USDJPY and AUDUSD.
+
+---
+
+## Alerts, navigation and watchlist
+
+| Command | Example | What it does |
+|---|---|---|
+| `alert` | `alert NOVA > 50` | Alert when the price reaches 50 or more |
+| | `alert NOVA < 30` | Alert when the price falls to 30 or less |
+| | `alert clear` | Remove all alerts |
+| `go` (or `goto`) | `go NOVA` | Open the asset's page |
+| `watch` | `watch NOVA` | Add to / remove from the watchlist |
+| `heat` (or `heatmap`) | `heat` | Heatmap |
+| `fut` (or `futures`, `fx`) | `fut` | Futures & currencies |
+| `goal` | `goal` | Scenario / challenge goal screen |
+| `review` | `review` | Trade review: win rate, holds, best and worst trades |
+| `help` (or `?`) | `help` | The help pages |
+
+---
+
+## Time, saves and games
+
+| Command | Example | What it does |
+|---|---|---|
+| `speed` | `speed x3` | Set a speed multiplier |
+| | `speed 3s` | 3 real seconds per game hour |
+| | `speed max` | Fastest |
+| | `speed` | Show the current speed |
+| `step` | `step 6h` / `step 2d` / `step 1w` | Jump ahead while paused (a day is 7 hours, a week 5 days) |
+| `save` | `save 2` | Save to slot 2 (1-8); `save` alone uses the quick-save slot |
+| `load` | `load 2` | Load slot 2 |
+| `new` | `new` / `new 123456` | New game, with an optional world seed |
+| `admin` | `admin help` | Admin and sandbox commands (below) |
+
+---
+
+## Admin commands
+
+Type `admin` followed by the command, e.g. `admin crash 20`.
+`admin help` opens their help pages.
+
+> Every admin command is logged in the News, and the game is marked as
+> using them. A scenario or challenge played with admin commands is
+> **unranked**.
+
+### Market and time
+
+| Command | What it does |
+|---|---|
+| `admin crash [PCT]` | Market-wide crash |
+| `admin boom [PCT]` | Market-wide boom |
+| `admin news TK\|sector\|market\|crypto PCT` | Fake news moving a ticker, a sector, the market or crypto |
+| `admin pump TK PCT` | Push a price up |
+| `admin dump TK PCT` | Push a price down |
+| `admin price TK P` | Set a price |
+| `admin vol TK PCT` | Set an asset's volatility (1-300% a year) |
+| `admin halt TK [HRS]` | Halt trading |
+| `admin unhalt TK` | Resume trading |
+| `admin phase expansion\|peak\|contraction\|trough\|recovery` | Set the economic phase |
+| `admin rate PCT` | Set the central-bank rate |
+| `admin freeze` | Freeze / unfreeze prices |
+| `admin skip DAYS` | Skip ahead |
+| `admin day N` | Jump forward to day N (time only goes forward) |
+
+### Companies
+
+| Command | What it does |
+|---|---|
+| `admin ipo` | A new company lists now |
+| `admin takeover TK [PCT]` | Cash takeover at a premium |
+| `admin split TK 3` / `admin split TK 1:10` | Stock split / reverse split |
+| `admin crisis TK` | Start a debt crisis |
+| `admin dividend TK AMT` | Declare a dividend |
+| `admin earnings TK` | Report earnings now |
+| `admin bankrupt TK` | Bankrupt the company |
+| `admin rename TK NEW [Name]` | New ticker and, optionally, a new name |
+
+### You and the brokers
+
+| Command | What it does |
+|---|---|
+| `admin cash N` | Add cash (negative takes cash away) |
+| `admin give TK QTY` | Add a position (negative = short) |
+| `admin clear` | Close all positions at market |
+| `admin undo` | Undo your last trade |
+| `admin resetstats` | Count returns from now |
+| `admin broker add [strategy]` | Add an AI fund |
+| `admin broker NAME cash N` | Set a fund's cash |
+| `admin broker NAME remove` | Remove a fund |
+
+`NAME` is the first word of the fund's name.
+
+### Utility
+
+| Command | What it does |
+|---|---|
+| `admin fair [TK]` | Fair value against the price |
+| `admin reveal` | Show fair values on charts |
+| `admin nomargin` | Margin calls on / off |
+| `admin freetrade` | Fees on / off |
+| `admin log` | How many admin commands were used |
+
+### Rates and bonds
+
+| Command | What it does |
+|---|---|
+| `admin yield 2y\|10y\|hy PCT` | Set a yield (`hy` = high-yield spread over government) |
+| `admin invert [PCT]` | 10Y below 2Y by PCT (default 0.5) |
+
+### Crypto events
+
+| Command | What it does |
+|---|---|
+| `admin depeg [PCT]` | Stablecoin off its peg (default -20, `0` fixes it) |
+| `admin unlock COIN [PCT]` | Token unlock now |
+| `admin halving COIN` | Cut new supply |
+| `admin burn COIN [PCT]` | Burn supply |
+| `admin hype COIN -1..1` | Set the coin's own hype |
+
+Bonds and index funds can't split, report earnings or go bankrupt.

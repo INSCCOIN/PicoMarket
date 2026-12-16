@@ -429,6 +429,8 @@ takes about 407 KB and a 4-bit framebuffer 50 KB, leaving about 17 KB for the
 heap (the stack has its own 4 KB bank). The build fails if the heap would drop
 below 4 KB.
 
+The full list of typed commands and admin commands is in [COMMANDS.md](COMMANDS.md).
+
 ## Desktop harness (tests and screenshots)
 
 The same game code builds on Linux and macOS without any graphics library:
