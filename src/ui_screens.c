@@ -1432,7 +1432,7 @@ static const char *HELP[][18] = {
     " admin nomargin       margin calls on/off",
     " admin freetrade      fees on/off",
     " admin log            how many were used",
-    " admin loan N   admin credit AAA..CCC" },
+    " admin bank ...       see the next pages" },
     { "ADMIN COMMANDS 3/3",
     "RATES & BONDS",
     " admin yield 2y|10y|hy PCT   set a yield",
@@ -1450,11 +1450,29 @@ static const char *HELP[][18] = {
     "Bonds and index funds can't split, report",
     "earnings or go bankrupt.",
     "" },
+    { "ADMIN: THE BANK",
+    " admin loan N         set the credit line",
+    " admin credit GRADE   AAA AA A BBB BB B CCC",
+    " admin deposit AMT [TERM]  a free deposit",
+    "                      (1m..30y, default 3m)",
+    " admin mature [N|all] pay deposits out now,",
+    "                      full-term interest",
+    " admin tloan AMT TERM [monthly|yearly]",
+    "                      a term loan, no limit",
+    " admin forgive [all|line|N]  write debt off",
+    "                      (N = Nth term loan)",
+    " admin freeloans      loan interest on/off",
+    " admin loancall       a loan margin call now",
+    " admin bankreset      no deposits or loans,",
+    "                      grade A (cash kept)",
+    "",
+    "Any rate: admin rate PCT moves the policy",
+    "rate; the bank's curve follows." },
 };
 #define NHELP (int)(sizeof HELP / sizeof HELP[0])
 
 void scr_help(void) {
-    if (U.hpage == 99) U.hpage = NHELP - 3;         /* admin help: its first page */
+    if (U.hpage == 99) U.hpage = NHELP - 4;         /* admin help: its first page */
     if (U.hpage >= NHELP) U.hpage = NHELP - 1;
     gfx_textf(44, 2, C_DIM, -1, "page %d/%d", U.hpage + 1, NHELP);
     for (int i = 0; i < 18 && HELP[U.hpage][i]; i++)

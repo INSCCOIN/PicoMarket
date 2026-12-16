@@ -387,8 +387,10 @@ V5 keeps the Release-Test game and redesigns how you move around it.
     `rename TK NEW [Name]`.
   - **You and the brokers:** `cash N`, `give TK QTY` (negative = short),
     `clear`, `undo` (your last trade), `resetstats`, `broker add
-    [strategy]`, `broker NAME cash N`, `broker NAME remove`, `loan N`,
-    `credit GRADE`.
+    [strategy]`, `broker NAME cash N`, `broker NAME remove`.
+  - **The bank:** `loan N`, `credit GRADE`, `deposit AMT [TERM]`, `mature
+    [N|all]`, `tloan AMT TERM [monthly|yearly]`, `forgive [all|line|N]`,
+    `freeloans`, `loancall`, `bankreset`.
   - **Utility:** `fair [TK]`, `reveal`, `nomargin`, `freetrade`, `log`.
 
 ## Controls
