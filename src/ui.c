@@ -306,7 +306,7 @@ void draw_header(void) {
     for (int i = 0; i < n; i++) used += (int)strlen(txt[i]) + 1;
     int c = 0, y0 = ROWY(0);
     /* the logo: a badge in the accent colour */
-    const char *logo = used + 12 <= right ? "PicoMarket" : used + 4 <= right ? "PM" : NULL;
+    const char *logo = used + 4 <= right ? "PM" : NULL;   /* always the short logo */
     if (logo) {
         int lw = (int)strlen(logo);
         gfx_round(0, y0, lw * CW + 3, CH - 1, C_HI);
