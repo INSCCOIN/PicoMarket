@@ -27,7 +27,7 @@ In the examples, `NOVA` stands for any ticker.
 | `F7` | Heatmap |
 | `F8` | Full-screen chart |
 | `F9` | Option chain |
-| `F10` | Admin menu (pick a command, fill in its values, `Enter`) |
+| `F10` | Admin menu: `←`/`→` group, `↑`/`↓` or a letter picks a command, `Enter` fills in and runs it |
 | `B` `S` `H` `C` | Buy, sell, short, cover (Market and Asset screens) |
 | `Q` | Heatmap (Market screen) |
 | `G` / `O` | Big chart / option chain (Asset screen) |
