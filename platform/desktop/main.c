@@ -1349,6 +1349,16 @@ static int selftest(void) {
         CHECK(!U.hlist && U.hpage == 2, "Enter reads a topic");
         push_key(K_F1); ui_frame(); CHECK(U.screen == SCR_MARKET, "F1 again closes help");
     }
+    {   /* options: digits switch hubs until Enter starts a quantity */
+        int st = -1;
+        for (int i = 0; i < G.nassets; i++) if (is_stock(&G.a[i]) && !G.a[i].delisted) { st = i; break; }
+        U.cur = st; U.screen = SCR_OPTIONS; U.op_qty = 1; U.op_entry = 0; U.cmd_on = U.t_on = 0;
+        push_key('7'); ui_frame(); CHECK(U.screen == SCR_BANK && U.op_qty == 1, "7 on Options goes to the Bank");
+        U.screen = SCR_OPTIONS;
+        push_key(K_ENTER); ui_frame(); push_key('3'); ui_frame();
+        CHECK(U.screen == SCR_OPTIONS && U.op_entry && U.op_qty == 3, "Enter, then digits type contracts");
+        push_key(K_ESC); ui_frame(); CHECK(U.screen == SCR_OPTIONS && !U.op_entry, "Esc cancels the entry");
+    }
     settings_defaults(); settings_save(); settings_apply();
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);

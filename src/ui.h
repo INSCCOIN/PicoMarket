@@ -66,7 +66,7 @@ typedef struct {
     int ch_range, ch_cursor, ch_ma, ch_back;
     /* options chain */
     int op_exp, op_row, op_put, op_qty;
-    int op_typed;
+    int op_typed, op_entry;   /* op_entry: typing a quantity (Enter started it) */
     /* scenarios & challenges */
     int scn_sel, scn_scroll;
     char scn_code[32];
