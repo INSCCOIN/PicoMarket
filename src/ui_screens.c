@@ -1240,7 +1240,7 @@ static const char *HELP[][18] = {
     "a PUT if it ends below. 1 contract = 100 shares;",
     "the most you can lose is what you paid.",
     "  Up/Down strike   Left/Right call or put",
-    "  [ ] expiry       digits contracts  Enter buy",
+    "  [ ] expiry   Enter, digits, Enter: buy",
     "Expiries come every 21 trading days. At the",
     "close on expiry day options in the money pay",
     "out in cash; the rest expire worthless.",

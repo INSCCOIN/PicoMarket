@@ -453,7 +453,7 @@ static void draw_footer(void) {
     };
     const char *h = U.screen < NUM_SCR ? hints[U.screen]
                   : U.screen == SCR_CHART ? "</>:day [ ]:range V:candle M:avg Esc"
-                  : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:buy"
+                  : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:how many"
                   : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4"
                   : U.screen == SCR_HELP ? (U.hlist ? "Up/Dn Ent:read Esc:market" : "</>:topic Esc:topics")

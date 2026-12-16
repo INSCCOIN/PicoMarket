@@ -480,7 +480,10 @@ void scr_options(void) {
     gfx_textf(18, 13, C_FG, C_PANEL, "x%d = %s", U.op_qty, b2);
     gfx_textf(0, 14, C_DIM, -1, "Break-even %s  Delta %+.2f  Theo %.2f", b3, dl, th);
     char fc[24]; fmt_money(fc, free_cash(0));
-    gfx_textf(0, 15, C_DIM, -1, "Contracts: type a number. Free cash %s", fc);
+    if (U.op_entry) {
+        gfx_rows(15, 1, C_SEL);
+        gfx_textf(0, 15, C_HI, C_SEL, " Contracts: %d_   Enter buys, Esc cancels", U.op_qty);
+    } else gfx_textf(0, 15, C_DIM, -1, "Enter: pick how many and buy. Free cash %s", fc);
     gfx_text(0, 16, call ? "Pays if the price ends above the strike." : "Pays if the price ends below the strike.", C_DIM, -1);
 
     /* holdings on this stock */
@@ -501,7 +504,7 @@ void scr_options(void) {
 
 int key_options(int k) {
     const Asset *a = &G.a[U.cur];
-    if (k == K_ESC || k == 'o' || k == 'O') { U.screen = SCR_ASSET; return 1; }
+    if (!U.op_entry && (k == K_ESC || k == 'o' || k == 'O')) { U.screen = SCR_ASSET; return 1; }
     if (!is_stock(a) || a->delisted) return 0;
     if (k == K_UP) { if (U.op_row > 0) U.op_row--; return 1; }
     if (k == K_DOWN) { if (U.op_row < OPT_ROWS - 1) U.op_row++; return 1; }
@@ -509,6 +512,12 @@ int key_options(int k) {
     if (k == K_RIGHT) { U.op_put = 1; return 1; }
     if (k == '[') { if (U.op_exp > 0) U.op_exp--; return 1; }
     if (k == ']') { if (U.op_exp < 2) U.op_exp++; return 1; }
+    /* digits are the hub keys until Enter starts a quantity */
+    if (!U.op_entry) {
+        if (k == K_ENTER) { U.op_entry = 1; U.op_typed = 0; return 1; }
+        return 0;
+    }
+    if (k == K_ESC) { U.op_entry = 0; return 1; }
     if (k >= '0' && k <= '9') {
         int q = U.op_qty * 10 + (k - '0');
         if (U.op_qty == 1 && !U.op_typed) q = k - '0';
@@ -524,8 +533,9 @@ int key_options(int k) {
         if (opt_buy(U.cur, !U.op_put, strike, opt_expiry(U.op_exp), (float)U.op_qty, err, sizeof err)) {
             ui_msg(C_UP, "%s", EV.msg); EV.msg[0] = 0;
         } else { ui_msg(C_DN, "%s", err); game_sfx(SFX_ERROR); }
-        U.op_typed = 0;
+        U.op_typed = 0; U.op_entry = 0;
         return 1;
     }
+    U.op_entry = 0;   /* any other key ends the entry */
     return 0;
 }
