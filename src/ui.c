@@ -239,11 +239,12 @@ typedef struct { const char *name; int scr; int an; } SubPage;
 typedef struct { const char *name; char key; int n; SubPage p[4]; } Hub;
 static const Hub HUBS[] = {
     { "Mkt", '1', 2, { { "List", SCR_MARKET, 0 }, { "Heat", SCR_HEAT, 0 } } },
-    { "Ast", '2', 3, { { "Quote", SCR_ASSET, 0 }, { "Chart", SCR_CHART, 0 }, { "Opt", SCR_OPTIONS, 0 } } },
+    { "Ast", '2', 2, { { "Quote", SCR_ASSET, 0 }, { "Chart", SCR_CHART, 0 } } },
     { "Me",     '3', 4, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Bank", SCR_BANK, 0 }, { "Rev", SCR_PORT, 2 } } },
     { "World",  '4', 3, { { "News", SCR_NEWS, 0 }, { "Eco", SCR_MACRO, 0 }, { "Brk", SCR_BROKERS, 0 } } },
     { "Desk",   '5', 2, { { "FutFX", SCR_DERIV, 0 }, { "Log", SCR_LOG, 0 } } },
-    { "Save",   '0', 1, { { "", SCR_SAVES, 0 } } },
+    { "Save",   '6', 1, { { "", SCR_SAVES, 0 } } },
+    { "Opt",    '0', 1, { { "", SCR_OPTIONS, 0 } } },
 };
 #define NHUBS (int)(sizeof HUBS / sizeof HUBS[0])
 static int hub_last[NHUBS];
@@ -280,7 +281,8 @@ static void hub_key(int h) {
         i %= HUBS[h].n;
         if (sub_ok(&HUBS[h].p[i])) { open_sub(h, i); return; }
     }
-    ui_msg(C_DIM, "That page is off in Settings");
+    if (HUBS[h].p[0].scr == SCR_OPTIONS && CFG.f_options) ui_msg(C_DIM, "Options are on stocks: open one first");
+    else ui_msg(C_DIM, "That page is off in Settings");
 }
 
 void draw_header(void) {
@@ -339,8 +341,13 @@ void draw_header(void) {
     c = 0;
     int sub = 0, cur = hub_of(&sub);
     if (cur < 0) cur = U.screen == SCR_GOAL || U.screen == SCR_HELP ? -1 : 0;
+    /* if the open hub's pages would not fit, the other hubs show just their number */
+    int subw = 0, full = 0;
+    if (cur >= 0 && HUBS[cur].n > 1) for (int i = 0; i < HUBS[cur].n; i++) subw += (int)strlen(HUBS[cur].p[i].name) + 1;
+    for (int h = 0; h < NHUBS; h++) full += (int)strlen(HUBS[h].name) + 2;
+    int compact = subw && full + subw + 1 > COLS;
     for (int h = 0; h < NHUBS; h++) {
-        const char *nm = HUBS[h].name;
+        const char *nm = compact && h != cur ? "" : HUBS[h].name;
         int on = h == cur, len = (int)strlen(nm) + 1, x = c * CW, y = ROWY(1);
         char d[2] = { HUBS[h].key, 0 };
         if (on) {

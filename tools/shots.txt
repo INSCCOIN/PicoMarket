@@ -38,7 +38,7 @@ key 4 4 4
 shot OUT/11_brokers.ppm
 key 4 4 4
 shot OUT/12_macro.ppm
-key 0
+key 6
 shot OUT/13_saves.ppm
 key f1
 shot OUT/14_help.ppm
@@ -71,6 +71,10 @@ key esc
 key f1
 shot OUT/1c_ctxhelp.ppm
 key f1
+key 1
+key 0
+shot OUT/1d_opt0.ppm
+key esc
 text :tour
 key enter
 wait 7000

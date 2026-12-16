@@ -369,7 +369,7 @@ estimated fill, slippage, fee and your cash after the trade.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`5`, `0` | Hubs: Market, Asset, Me (portfolio, orders, bank, review), World (news, economy, brokers), Desk (futures & FX, log), Saves. The same number again steps through the hub's pages. `Esc` returns to Market |
+| `1`…`6`, `0` | Hubs: Market, Asset, Me (portfolio, orders, bank, review), World (news, economy, brokers), Desk (futures & FX, log), 6 Saves, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
 | `F1` | Help for the screen you are on (`F1` again goes back) |
 | `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
 | `↑` `↓` `Enter` | Move through lists and open items |
