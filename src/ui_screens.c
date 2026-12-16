@@ -557,44 +557,86 @@ static void port_analytics(void) {
     gfx_textf(1, 18, C_DIM, -1, "Based on %d days of history", n);
 }
 
+/* a return that stays readable: +12.3%, +1,234%, then x52 */
+static void ret_txt(char *o, double r) {
+    if (r >= 9.995) sprintf(o, "x%.0f", r + 1);
+    else if (fabs(r) >= 0.9995) sprintf(o, "%+.0f%%", r * 100);
+    else sprintf(o, "%+.1f%%", r * 100);
+}
+static void kmoney(char *o, double v) {   /* $9.97M, -$21.7K */
+    double a = fabs(v); const char *sg = v < 0 ? "-" : "";
+    if (a >= 1e9) sprintf(o, "%s$%.2fB", sg, a / 1e9);
+    else if (a >= 1e6) sprintf(o, "%s$%.2fM", sg, a / 1e6);
+    else if (a >= 1e4) sprintf(o, "%s$%.1fK", sg, a / 1e3);
+    else sprintf(o, "%s$%.0f", sg, a);
+}
+
 void scr_port(void) {
     const Account *me = &G.acc[0];
-    char b[24];
+    char b[24], c[24];
     double eq = equity_of(0), lv = long_value(0), sv = short_value(0);
-    double day = eq - me->eq_prev;
-    /* two aligned columns: label at 0 / 27, value at 9 / 36 */
-#define KV(col, row, label, val, c) do { gfx_text(col, row, label, C_DIM, -1); gfx_text((col) + 9, row, val, c, -1); } while (0)
-    fmt_money(b, eq); KV(0, 2, "Equity", b, C_HI);
-    float tr = (float)(eq / G.start_cash - 1); char p[12]; fmt_pct(p, tr);
-    KV(27, 2, "Return", p, pct_color(tr));
-    fmt_money(b, me->cash); KV(0, 3, "Cash", b, C_FG);
-    fmt_money(b, day); KV(27, 3, "Today", b, pct_color((float)day));
-    fmt_money(b, lv); KV(0, 4, "Long", b, C_FG);
-    fmt_money(b, free_cash(0)); KV(27, 4, "Free", b, C_FG);
-    fmt_money(b, sv); KV(0, 5, "Short", b, C_FG);
-    fmt_money(b, me->realized); KV(27, 5, "Realized", b, pct_color((float)me->realized));
+    double day = eq - me->eq_prev, dep = bank_deposits(), debt = bank_debt();
+
+    /* net worth and how it has done */
+    fmt_money(b, eq);
+    gfx_text(1, 2, "NET WORTH", C_DIM, -1);
+    gfx_text(11, 2, b, C_HI, -1);
+    double tr = eq / G.start_cash - 1; ret_txt(c, tr);
+    gfx_textf(COLS - 1 - 18, 2, C_DIM, -1, "since start");
+    gfx_textf(COLS - 1 - 6, 2, pct_color((float)tr), -1, "%6s", c);
+
+    /* where the money is: cash, holdings, the bank, shorts */
+    double cash = me->cash > 0 ? me->cash : 0;
+    double part[4] = { cash, lv, dep, sv };
+    static const int pc[4] = { C_FG, C_UP, C_CYAN, C_DN };
+    static const char *pn[4] = { "cash", "long", "bank", "short" };
+    double tot = part[0] + part[1] + part[2] + part[3];
+    {
+        int x = CW, y = ROWY(3) + 3, w = (COLS - 2) * CW;
+        gfx_fill(x, y, w, CH - 6, C_DARK);
+        if (tot > 0) for (int i = 0, at = 0; i < 4; i++) {
+            int pw = (int)(w * part[i] / tot + 0.5);
+            if (i == 3) pw = w - at;
+            if (pw > 0 && part[i] > 0) gfx_fill(x + at, y, pw, CH - 6, pc[i]);
+            at += pw;
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        int col = 1 + i * 13;
+        kmoney(b, i == 0 ? me->cash : part[i]);
+        gfx_fill(col * CW, ROWY(4) + 3, 5, 5, pc[i]);
+        gfx_text(col + 1, 4, pn[i], C_DIM, -1);
+        gfx_text(col + 1 + (int)strlen(pn[i]) + 1, 4, b, part[i] > 0 || (i == 0 && me->cash < 0) ? (i == 0 && me->cash < 0 ? C_DN : C_FG) : C_DARK, -1);
+    }
+
+    /* the numbers, on a fixed grid: three columns of label + value */
+#define KV(col, row, label, val, c) do { gfx_text(col, row, label, C_DIM, -1); gfx_text((col) + 6, row, val, c, -1); } while (0)
+    kmoney(b, day); KV(1, 5, "today", b, pct_color((float)day));
+    kmoney(b, me->realized); KV(19, 5, "real.", b, pct_color((float)me->realized));
+    kmoney(b, me->fees); KV(37, 5, "fees", b, C_DIM);
+    kmoney(b, free_cash(0)); KV(1, 6, "free", b, C_FG);
     if (sv > 0) {
         float ml = (float)(eq / sv);
-        gfx_textf(0, 6, ml < 0.45f ? C_DN : C_DIM, -1, "Margin %.0f%% (call <30%%)", ml * 100);
+        if (ml >= 2) strcpy(b, "OK"); else snprintf(b, sizeof b, "%.0f%%", ml * 100);
+        KV(19, 6, "mrgn", b, ml < 0.45f ? C_DN : ml < 0.8f ? C_ORANGE : C_FG);
     } else {
         float dd = (float)(eq / G.peak_eq - 1);
-        float rr = (float)(eq / G.start_cash / price_level() - 1);   /* what the money buys vs day one */
-        gfx_textf(0, 6, C_DIM, -1, "Drawdown %.1f%%", dd * 100);
-        gfx_textf(15, 6, pct_color(rr), -1, "Real %+.1f%%", rr * 100);
+        snprintf(b, sizeof b, "%.1f%%", dd * 100); KV(19, 6, "drawd", b, dd < -0.2f ? C_DN : C_DIM);
     }
-    fmt_money(b, me->fees); KV(27, 6, "Fees", b, C_DIM);
+    if (debt > 0) { kmoney(b, debt); KV(37, 6, "owe", b, C_ORANGE); }
+    else { double rr = eq / G.start_cash / price_level() - 1; ret_txt(b, rr); KV(37, 6, "real", b, pct_color((float)rr)); }
 #undef KV
     int *list = alist;
     if (U.port_an == 2) { port_review(); return; }
     if (U.port_an) {
         port_analytics();
-        gfx_text(0, 19, "Equity history", C_DIM, -1);
+        gfx_rows(19, 1, C_PANEL); gfx_text(1, 19, "NET WORTH  120 days", C_DIM, C_PANEL);
         draw_series(0, ROWY(20), SCR_W, 4 * CH - 2, NULL, G.eq_hist, 120, C_HI);
         return;
     }
     int n = my_positions(list);
     gfx_rows(7, 1, C_PANEL);
-    gfx_text(0, 7, " TICK       QTY       AVG      LAST     VALUE   P&L%", C_DIM, C_PANEL);
+    gfx_text(0, 7, " HOLDING    QTY       AVG      LAST     VALUE   P&L%", C_DIM, C_PANEL);
     int rows = 11;
     static int scroll;
     scroll_fix(&U.psel, &scroll, n, rows);
@@ -632,8 +674,29 @@ void scr_port(void) {
         gfx_textf(36, row, C_FG, bg, "%9s", v);
         gfx_textf(46, row, pct_color(pp), bg, "%+6.1f", pp * 100);
     }
-    if (!n) gfx_text(1, 9, "No positions. Press 1, pick an asset, B to buy.", C_DIM, -1);
-    gfx_text(0, 19, "Equity history", C_DIM, -1);
+    if (!n) {
+        gfx_text(1, 9, "No positions.", C_DIM, -1);
+        gfx_text(1, 10, "1", C_HI, -1); gfx_text(3, 10, "market, pick one,", C_DIM, -1);
+        gfx_text(21, 10, "B", C_HI, -1); gfx_text(23, 10, "to buy", C_DIM, -1);
+    } else gfx_textf(COLS - 12, 18, C_DARK, -1, "%d position%s", n, n == 1 ? "" : "s");
+    gfx_rows(19, 1, C_PANEL);
+    gfx_text(1, 19, "NET WORTH", C_DIM, C_PANEL);
+    gfx_text(11, 19, "120 days", C_DARK, C_PANEL);
+    {
+        double hi = 0, lo = 0; int got = 0;
+        for (int i = 0; i < 120 && i < HIST; i++) {
+            double v = G.eq_hist[(G.hist_pos - 1 - i + HIST * 4) % HIST];
+            if (v <= 0) continue;
+            if (!got || v > hi) hi = v;
+            if (!got || v < lo) lo = v;
+            got = 1;
+        }
+        if (got) {
+            kmoney(b, hi); kmoney(c, lo);
+            gfx_textf(25, 19, C_DIM, C_PANEL, "high"); gfx_text(30, 19, b, C_UP, C_PANEL);
+            gfx_textf(39, 19, C_DIM, C_PANEL, "low");  gfx_text(43, 19, c, C_DN, C_PANEL);
+        }
+    }
     draw_series(0, ROWY(20), SCR_W, 4 * CH - 2, NULL, G.eq_hist, 120, C_HI);
 }
 
