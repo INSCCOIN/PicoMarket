@@ -71,7 +71,7 @@ EURUSD, GBPUSD, USDJPY and AUDUSD.
 | `deposit AMT [TERM]` | Lock cash in a term deposit of 1 to 360 months: `3m`, `18m`, `5y`, `30y` (default 3m; `all` = all free cash). Up to 6 |
 | `withdraw N` | Break deposit N early: principal back less 1%, no interest |
 | `borrow AMT` / `borrow max` | Borrow on the credit line (floating rate) |
-| `borrow AMT TERM` | A fixed-rate term loan of 1 to 360 months, e.g. `borrow 50000 10y`. Up to 4. The balance is due at the end |
+| `borrow AMT TERM [monthly\|yearly]` | A fixed-rate term loan of 1 to 360 months, e.g. `borrow 50000 10y monthly`. `monthly` or `yearly` pays it off in equal instalments taken from cash; without either, the whole balance is due at the end. Up to 4 |
 | `repay AMT` / `repay all` | Pay debt down from free cash: the credit line first, then the term loans that end soonest. No fee |
 
 On the Bank screen: `D` deposit, `X` break the selected deposit, `L` borrow,
@@ -80,8 +80,9 @@ On the Bank screen: `D` deposit, `X` break the selected deposit, `L` borrow,
 little more out to 30 years. Deposits pay the curve less 0.5%; loans cost the
 curve plus a spread set by your credit grade (AAA 1% … CCC 10%), and the
 credit line floats at the policy rate plus that spread. Interest is added to
-a loan daily. When a term loan ends its balance is taken from free cash, and
-what cash can't cover moves onto the credit line. Your limit is your equity times 100% (AAA), 90%,
+a loan daily. Instalments (every 21 trading days for monthly, 252 for yearly)
+and a loan's final balance are taken from free cash; what cash can't cover
+moves onto the credit line, and a missed instalment costs a credit grade. Your limit is your equity times 100% (AAA), 90%,
 80%, 60%, 40%, 20% or 0% (CCC). The grade is reviewed every 21 trading days.
 If equity falls below a third of all your debt, the bank makes a loan margin call.
 
