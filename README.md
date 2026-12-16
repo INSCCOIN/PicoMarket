@@ -379,7 +379,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`7`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Saves, 7 Bank, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
+| `1`…`7`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Options (on the open stock), 7 Bank, 0 Saves. The same number again steps through the hub's pages. `Esc` returns to Market |
 | `F1` | Help: a list of topics, `Enter` reads one, `←`/`→` the next |
 | `F7` `F8` `F9` | Heatmap, full chart, option chain |
 | `F10` | Admin menu: `←`/`→` group, `↑`/`↓` command (or type its first letter), `Enter` to fill in its values, `Enter` again runs it |

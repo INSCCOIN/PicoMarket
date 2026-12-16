@@ -1344,7 +1344,7 @@ static const char *HELP[][18] = {
     " 3 Me     Portfolio, Orders, Review",
     " 4 World  News, Economy, Brokers",
     " 5 Desk   Futures & FX, Log",
-    " 6 Save   7 Bank   0 Options (open stock)",
+    " 6 Options (open stock)   7 Bank   0 Save",
     " :  a command     /  an admin command",
     " F1 Help   F2/F3 step a day/week  F4 futures",
     " F5 quick save  F6 goal  F7 heatmap  F8 chart",
