@@ -43,7 +43,7 @@ void ui_msg(int col, const char *fmt, ...) {
     vsnprintf(U.msg, sizeof U.msg, fmt, ap);
     va_end(ap);
     U.msg_col = col;
-    U.msg_until = plat_ms() + 6000;
+    U.msg_until = plat_ms() + 6000; U.msg_seen = 0;
     U.dirty = 1;
 }
 
@@ -233,6 +233,56 @@ static void no_cents(char *e) {
     if (dot && dot[1] >= '0' && dot[1] <= '9' && strlen(e) > 8) *dot = 0;
 }
 
+/* ---------- hubs: five groups of screens, each with its sub-pages ----------
+ * A sub-page is a screen, plus the portfolio's review mode for "Review". */
+typedef struct { const char *name; int scr; int an; } SubPage;
+typedef struct { const char *name; char key; int n; SubPage p[4]; } Hub;
+static const Hub HUBS[] = {
+    { "Mkt", '1', 2, { { "List", SCR_MARKET, 0 }, { "Heat", SCR_HEAT, 0 } } },
+    { "Ast", '2', 3, { { "Quote", SCR_ASSET, 0 }, { "Chart", SCR_CHART, 0 }, { "Opt", SCR_OPTIONS, 0 } } },
+    { "Me",     '3', 4, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Bank", SCR_BANK, 0 }, { "Rev", SCR_PORT, 2 } } },
+    { "World",  '4', 3, { { "News", SCR_NEWS, 0 }, { "Eco", SCR_MACRO, 0 }, { "Brk", SCR_BROKERS, 0 } } },
+    { "Desk",   '5', 2, { { "FutFX", SCR_DERIV, 0 }, { "Log", SCR_LOG, 0 } } },
+    { "Save",   '0', 1, { { "", SCR_SAVES, 0 } } },
+};
+#define NHUBS (int)(sizeof HUBS / sizeof HUBS[0])
+static int hub_last[NHUBS];
+
+/* where the open screen sits: hub and sub-page, or -1 */
+static int hub_of(int *sub) {
+    for (int h = 0; h < NHUBS; h++)
+        for (int i = 0; i < HUBS[h].n; i++) {
+            const SubPage *p = &HUBS[h].p[i];
+            if (p->scr != U.screen) continue;
+            if (p->scr == SCR_PORT && (p->an == 2) != (U.port_an == 2)) continue;
+            if (sub) *sub = i;
+            return h;
+        }
+    return -1;
+}
+static int sub_ok(const SubPage *p) {
+    if (p->scr == SCR_BROKERS) return CFG.f_leaders;
+    if (p->scr == SCR_DERIV) return CFG.f_futures;
+    if (p->scr == SCR_OPTIONS) return CFG.f_options && U.have_game && is_stock(&G.a[U.cur]);
+    return 1;
+}
+static void open_sub(int h, int i) {
+    const SubPage *p = &HUBS[h].p[i];
+    U.screen = p->scr;
+    if (p->scr == SCR_PORT) U.port_an = p->an;
+    hub_last[h] = i;
+}
+/* a hub key: open the hub where it was left; again steps to its next sub-page */
+static void hub_key(int h) {
+    int sub = 0, cur = hub_of(&sub);
+    int i = cur == h ? sub + 1 : hub_last[h];
+    for (int t = 0; t < HUBS[h].n; t++, i++) {
+        i %= HUBS[h].n;
+        if (sub_ok(&HUBS[h].p[i])) { open_sub(h, i); return; }
+    }
+    ui_msg(C_DIM, "That page is off in Settings");
+}
+
 void draw_header(void) {
     gfx_fill(0, 0, SCR_W, ROWY(0) + CH, C_BAR);   /* up to the top edge, no underline */
     /* the items the settings ask for, left to right */
@@ -285,23 +335,39 @@ void draw_header(void) {
         for (int dy = -3; dy <= 3; dy++) gfx_fill(cx - half[dy + 3], cy + dy, half[dy + 3] * 2 + 1, 1, dc);
     }
 
-    static const char *tabs[NUM_SCR] = { "Mkt", "Ast", "Port", "Ord", "Bank", "News", "Log", "Eco", "Brk", "Save" };
     gfx_rows(1, 1, C_PANEL);
     c = 0;
-    for (int i = 0; i < NUM_SCR; i++) {
-        if (i == SCR_BROKERS && !CFG.f_leaders) continue;
-        int on = U.screen == i || (i == SCR_ASSET && (U.screen == SCR_CHART || U.screen == SCR_OPTIONS)) || (i == SCR_MARKET && U.screen == SCR_HEAT);
-        int len = (int)strlen(tabs[i]) + 1, x = c * CW, y = ROWY(1);
-        char d[2] = { (char)('0' + (i + 1) % 10), 0 };
-        if (on) {   /* the open tab: a pill in the accent colour */
+    int sub = 0, cur = hub_of(&sub);
+    if (cur < 0) cur = U.screen == SCR_GOAL || U.screen == SCR_HELP ? -1 : 0;
+    for (int h = 0; h < NHUBS; h++) {
+        const char *nm = HUBS[h].name;
+        int on = h == cur, len = (int)strlen(nm) + 1, x = c * CW, y = ROWY(1);
+        char d[2] = { HUBS[h].key, 0 };
+        if (on) {
             gfx_round(x, y, len * CW + 3, CH - 1, C_HI);
             gfx_text_px(x + 1, y, d, C_BG, -1);
-            gfx_text_px(x + 1 + CW, y, tabs[i], C_BG, -1);
+            gfx_text_px(x + 1 + CW, y, nm, C_BG, -1);
         } else {
             gfx_text_px(x + 1, y, d, C_HI, -1);
-            gfx_text_px(x + 1 + CW, y, tabs[i], C_DIM, -1);
+            gfx_text_px(x + 1 + CW, y, nm, C_DIM, -1);
         }
         c += len + 1;
+    }
+    /* the open hub's sub-pages, right-aligned: the open one bright, the rest dim */
+    if (cur >= 0 && HUBS[cur].n > 1) {
+        int w = 0;
+        for (int i = 0; i < HUBS[cur].n; i++) w += (int)strlen(HUBS[cur].p[i].name) + 1;
+        int x0 = COLS - w;
+        if (x0 >= c) {
+            gfx_fill((x0 - 1) * CW, ROWY(1) + 2, 1, CH - 4, C_DARK);
+            for (int i = 0; i < HUBS[cur].n; i++) {
+                const SubPage *p = &HUBS[cur].p[i];
+                int on = i == sub;
+                if (on) gfx_fill(x0 * CW, ROWY(1) + CH - 2, (int)strlen(p->name) * CW, 1, C_HI);
+                gfx_text(x0, 1, p->name, on ? C_FG : sub_ok(p) ? C_DIM : C_DARK, -1);
+                x0 += (int)strlen(p->name) + 1;
+            }
+        }
     }
     if (CFG.boxed) {
         gfx_fill(0, ROWY(1) + (CFG.tabs_bottom ? 0 : CH - 1), SCR_W, 1, C_DARK);
@@ -349,21 +415,91 @@ void draw_keys(int col, int row, const char *s) {
     }
 }
 
+/* ---------- the status bar: what you are worth and what is at risk, on every screen ---------- */
+static void kfmt(char *o, double v) {
+    const char *sg = v < 0 ? "-" : ""; double a = v < 0 ? -v : v;
+    if (a >= 1e9) sprintf(o, "%s%.2fB", sg, a / 1e9);
+    else if (a >= 1e6) sprintf(o, "%s%.2fM", sg, a / 1e6);
+    else if (a >= 1e4) sprintf(o, "%s%.0fK", sg, a / 1e3);
+    else sprintf(o, "%s%.0f", sg, a);
+}
+static int sb_item(int c, const char *label, const char *val, int vc) {
+    if (c >= COLS) return c;
+    gfx_text(c, 24, label, C_DIM, -1);
+    c += (int)strlen(label);
+    gfx_text(c, 24, val, vc, -1);
+    c += (int)strlen(val);
+    gfx_fill(c * CW + CW / 2, ROWY(24) + 2, 1, CH - 4, C_DARK);   /* a thin divider in a one-column gap */
+    return c + 1;
+}
+/* a warning stays up while paused, until a key is pressed; the rest time out
+ * so the status bar comes back */
+static int msg_sticky(void) { return !U.running && (U.msg_col == C_ORANGE || U.msg_col == C_DN) && !U.msg_seen; }
+/* the first-game tour: five steps, each done by doing it */
+static const char *const TOUR[] = {
+    "TOUR 1/5: Space starts the clock (+/- speed)",
+    "TOUR 2/5: pick a stock, Enter, then B to buy",
+    "TOUR 3/5: press 4 for World: news and economy",
+    "TOUR 4/5: press 3 until Bank: save or borrow",
+    "TOUR 5/5: F5 quick-saves. F1 is help anytime",
+};
+static int tour_on(void) {
+    if (!CFG.tour || !U.have_game) return 0;
+    int s = U.tour_step, done = 0;
+    if (s == 0) done = U.running;
+    else if (s == 1) { for (int i = 0; i < G.nassets && !done; i++) done = G.ppos[i] != 0; }
+    else if (s == 2) done = U.screen == SCR_NEWS || U.screen == SCR_MACRO;
+    else if (s == 3) done = U.screen == SCR_BANK;
+    else if (s == 4) done = U.tour_saved;
+    if (done) {
+        if (++U.tour_step >= (int)(sizeof TOUR / sizeof *TOUR)) {
+            CFG.tour = 0; settings_save();
+            ui_msg(C_UP, "Tour done. Type tour to see it again.");
+            return 0;
+        }
+    }
+    return 1;
+}
+static void status_bar(int y) {
+    if (tour_on()) {
+        gfx_fill(0, y, SCR_W, CH, C_SEL);
+        gfx_fill(0, y + 1, 3, CH - 2, C_HI);
+        gfx_text_px(5, y, TOUR[U.tour_step], C_HI, -1);
+        return;
+    }
+    gfx_fill(0, y, SCR_W, CH, C_PANEL);
+    char v[24], w[32];
+    double eq = equity_of(0);
+    float ret = G.start_cash > 0 ? (float)(eq / G.start_cash - 1) : 0;
+    int c = 0;
+    kfmt(v, eq); c = sb_item(c, "NET ", v, ret >= 0 ? C_UP : C_DN);
+    kfmt(v, G.acc[0].cash); c = sb_item(c, "CASH ", v, G.acc[0].cash < 0 ? C_DN : C_FG);
+    if (G.loan > 0) { kfmt(v, G.loan); snprintf(w, sizeof w, "%s %s", v, credit_name(credit_grade())); c = sb_item(c, "LOAN ", w, C_ORANGE); }
+    double sv = short_value(0);
+    if (sv > 0) {
+        float m = (float)(eq / sv);   /* a call comes below 30% */
+        if (m >= 1) strcpy(w, "OK"); else snprintf(w, sizeof w, "%.0f%%", m * 100);
+        c = sb_item(c, "MGN ", w, m < 0.45f ? C_DN : m < 0.8f ? C_ORANGE : C_FG);
+    }
+    if (G.loan > 0 && eq < G.loan / 2) c = sb_item(c, "", "LOAN RISK", C_DN);
+    if (G.idx_base > 0) {
+        float px = (float)(1000.0 * index_value(0) / G.idx_base);
+        float prev = G.hist_n ? G.idx_hist[(G.hist_pos - 1 + HIST) % HIST] : 0;
+        float d = prev > 0 ? px / prev - 1 : 0;
+        snprintf(w, sizeof w, "%.0f %+.1f%%", px, d * 100);
+        if (c + 3 + (int)strlen(w) <= COLS) c = sb_item(c, "PX ", w, pct_color(d));
+    }
+}
+
 static void draw_footer(void) {
     gfx_rows(24, 2, C_BG);
     int y = ROWY(24);
-    if (U.msg[0] && (plat_ms() < U.msg_until || !U.running)) {
+    if (U.msg[0] && (plat_ms() < U.msg_until || msg_sticky())) {
         /* a message: tinted band with a marker in its colour */
         gfx_fill(0, y, SCR_W, CH, U.msg_col == C_ORANGE || U.msg_col == C_DN ? C_DNBG : U.msg_col == C_UP ? C_UPBG : C_PANEL);
         gfx_fill(0, y + 1, 3, CH - 2, U.msg_col);
         gfx_text_px(5, y, U.msg, U.msg_col == C_DIM ? C_FG : U.msg_col, -1);
-    } else if (G.news_n) {
-        /* the newest headline, with a bullet in its tone */
-        const News *n = &G.news[(G.news_head - 1 + MAX_NEWS) % MAX_NEWS];
-        int tc = n->tone > 0 ? C_UP : n->tone < 0 ? C_DN : C_DIM;
-        gfx_fill(1, y + 4, 3, 4, tc);
-        gfx_text_px(6, y, n->text, n->tone ? tc : C_LIGHT, -1);
-    }
+    } else status_bar(y);
     if (U.cmd_on) { cmd_draw(); return; }
     static const char *hints[NUM_SCR] = {
         "Ent:open B/S/H/C T:filter O:sort V W Q:heat",
@@ -544,6 +680,7 @@ static int global_key(int k) {
     if (k == K_F5) {
         if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 1; }
         int ok = ui_save(CFG.quick_slot);
+        if (ok) U.tour_saved = 1;
         ui_msg(ok ? C_UP : C_DN, ok ? "Quick-saved to %s" : "Save to %s failed", slot_file(CFG.quick_slot));
         return 1;
     }
@@ -553,7 +690,7 @@ static int global_key(int k) {
         if (!CFG.f_futures) { ui_msg(C_DIM, "Futures & currencies are off in Settings"); return 1; }
         U.screen = U.screen == SCR_DERIV ? SCR_MARKET : SCR_DERIV; return 1;
     }
-    /* F7-F10: the heatmap, the open asset's chart and options, the trade review */
+    /* F7-F10: quick ways to the heatmap, chart, options and trade review */
     if (k == K_F7) { U.screen = U.screen == SCR_HEAT ? SCR_MARKET : SCR_HEAT; return 1; }
     if (k == K_F8) { U.screen = U.screen == SCR_CHART ? SCR_ASSET : SCR_CHART; return 1; }
     if (k == K_F9) {
@@ -562,11 +699,7 @@ static int global_key(int k) {
         U.screen = U.screen == SCR_OPTIONS ? SCR_ASSET : SCR_OPTIONS; return 1;
     }
     if (k == K_F10) { U.screen = SCR_PORT; U.port_an = 2; return 1; }
-    if (k >= '0' && k <= '9') {
-        int sc = k == '0' ? SCR_SAVES : k - '1';
-        if (sc == SCR_BROKERS && !CFG.f_leaders) { ui_msg(C_DIM, "The broker leaderboard is off in Settings"); return 1; }
-        U.screen = sc; return 1;
-    }
+    for (int h = 0; h < NHUBS; h++) if (k == HUBS[h].key) { hub_key(h); return 1; }
     if (k == K_ESC) { U.screen = SCR_MARKET; return 1; }
     if (k == 'm' || k == 'M') {
         U.running = 0;
@@ -594,6 +727,7 @@ void ui_frame(void) {
     while ((k = plat_key()) >= 0) {
         got = 1;
         U.dirty = 1;
+        if (U.msg[0] && plat_ms() > U.msg_until) U.msg_seen = 1;
         if (U.screen == SCR_MENU) { key_menu(k); continue; }
         if (U.screen == SCR_NEWGAME) { key_newgame(k); continue; }
         if (U.screen == SCR_SCEN) { key_scen(k); continue; }
@@ -654,7 +788,7 @@ void ui_frame(void) {
     if (in_game && G.scn.kind && G.scn.state != SS_RUNNING && !G.scn.seen) {   /* the goal was decided */
         G.scn.seen = 1; U.running = 0; U.screen = SCR_GOAL; U.t_on = U.cmd_on = 0; U.dirty = 1;
     }
-    if (U.msg[0] && now > U.msg_until && U.running) { U.msg[0] = 0; U.dirty = 1; }
+    if (U.msg[0] && now > U.msg_until && !msg_sticky()) { U.msg[0] = 0; U.dirty = 1; }
     if (U.dirty) { U.dirty = 0; draw(); }
     else if (!got) plat_idle();
 }

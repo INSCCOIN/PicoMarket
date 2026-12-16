@@ -45,6 +45,7 @@ typedef struct {
     int font;                     /* 0 Spleen, 1 Tamzen, 2 Gohu, 3 Crisp */              /* run at 150 MHz, boost to cpu_speed when busy */                  /* news says why markets moved */                /* chart colours: 0 standard, 1 hollow up candles, 2 colour-blind */              /* dollars, used when start_cash is Custom */
     /* look */
     int short_nums, money_dec, price_dec, date_fmt, accent;
+    int tour;                     /* the first-game tour is still to show */
     int hdr_date, hdr_speed, hdr_cash, hdr_equity, hdr_daypl, hdr_return;
     /* sounds (CFG.sound is the master switch) */
     int s_trade, s_alert, s_news, s_bell, s_fill, s_bankrupt, s_week, s_month, s_year;

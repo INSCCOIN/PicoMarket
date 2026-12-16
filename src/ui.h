@@ -37,7 +37,8 @@ typedef struct {
 
     /* message line */
     char msg[64];
-    int msg_col;
+    int msg_col, msg_seen;
+    int tour_step, tour_saved;
     uint32_t msg_until;
 
     /* command line */

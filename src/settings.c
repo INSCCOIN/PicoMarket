@@ -125,6 +125,7 @@ void settings_defaults(void) {
     memset(&CFG, 0, sizeof CFG);
     CFG.autosave = 3;            /* 20 days */
     CFG.save_on_menu = 1;
+    CFG.tour = 1;
     CFG.confirm_overwrite = 1;
     CFG.quick_slot = 1;
     CFG.sound = 1;
@@ -234,6 +235,7 @@ static const Key KEYS[] = {
     N("money_decimals", "money_decimals: 0-2", money_dec, 0, 0),
     E("price_decimals", "price_decimals: auto 0 1 2 3 4 6", price_dec, PDECK),
     E("date", "date: month (Mar 3 Y1), day (Day 45) or hidden", date_fmt, DATEK),
+    B("tour", "tour: the five-step tour in your next game", tour),
     B("header_date", "header bar items", hdr_date),
     B("header_speed", 0, hdr_speed),
     B("header_cash", 0, hdr_cash),

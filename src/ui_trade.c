@@ -1,5 +1,6 @@
 /* Order ticket and the command line. */
 #include <string.h>
+#include <strings.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -304,7 +305,99 @@ static void hist_show(void) {
     U.cmd_len = (int)strlen(U.cmd);
 }
 
+/* ---- typing help: the usage of the command being typed, tickers after a trade verb ---- */
+static const char *const USAGE[][2] = {
+    { "buy", "buy TK QTY|$AMT [@ P] [gtc] [sl P tp P] [twap N]" },
+    { "sell", "sell TK QTY|all [@ P] [stop P] [trail PCT]" },
+    { "short", "short TK QTY|$AMT [@ P]" },
+    { "cover", "cover TK QTY|all [@ P]" },
+    { "close", "close TK|all   close at market" },
+    { "cancel", "cancel ID|all" },
+    { "amend", "amend ID price P qty Q" },
+    { "alert", "alert TK >|< PRICE" },
+    { "goto", "goto TK   open an asset" },
+    { "watch", "watch TK   add/remove on the watchlist" },
+    { "bank", "bank   open the Bank" },
+    { "deposit", "deposit AMT|all [1m|3m|12m]" },
+    { "withdraw", "withdraw N   break deposit N (1% fee)" },
+    { "borrow", "borrow AMT|max" },
+    { "repay", "repay AMT|all" },
+    { "save", "save SLOT" },
+    { "load", "load SLOT" },
+    { "speed", "speed x1.5 | speed 3s | speed max" },
+    { "step", "step 6h | step 2d | step 1w" },
+    { "heat", "heat   the heatmap" },
+    { "fut", "fut   futures & currencies" },
+    { "goal", "goal   scenario goal and progress" },
+    { "review", "review   your trade review" },
+    { "new", "new [SEED]   a new world" },
+    { "help", "help   the help pages" },
+    { "tour", "tour   the five-step tour on/off" },
+    { "admin", "admin COMMAND ...   (admin help)" },
+};
+#define NUSAGE (int)(sizeof USAGE / sizeof USAGE[0])
+
+static int verb_len(void) { int n = 0; while (U.cmd[n] && U.cmd[n] != ' ') n++; return n; }
+/* the one command that starts with what was typed, or -1 */
+static int verb_match(int *count) {
+    int n = verb_len(), hit = -1, c = 0;
+    if (!n) { if (count) *count = 0; return -1; }
+    for (int i = 0; i < NUSAGE; i++) if (!strncasecmp(USAGE[i][0], U.cmd, n)) { if (hit < 0 || (int)strlen(USAGE[i][0]) == n) hit = i; c++; }
+    if (count) *count = c;
+    return hit;
+}
+static int trade_verb(void) {
+    int n = verb_len();
+    static const char *V[] = { "buy", "b", "sell", "s", "short", "cover", "close", "goto", "go", "watch", "alert" };
+    for (unsigned i = 0; i < sizeof V / sizeof *V; i++) if ((int)strlen(V[i]) == n && !strncasecmp(V[i], U.cmd, n)) return 1;
+    return 0;
+}
+static void cmd_hint(void) {
+    gfx_rows(24, 1, C_PANEL);
+    int n = verb_len();
+    if (U.cmd[n] == ' ' && trade_verb()) {   /* tickers that start with what follows */
+        const char *t = U.cmd + n + 1;
+        int tl = 0; while (t[tl] && t[tl] != ' ') tl++;
+        if (t[tl] == 0) {
+            int c = 0;
+            gfx_text(0, 24, "tickers:", C_DIM, -1); c = 9;
+            for (int i = 0; i < G.nassets && c < COLS - 5; i++) {
+                const Asset *a = &G.a[i];
+                if (a->delisted || asset_hidden(a) || strncasecmp(a->tk, t, tl)) continue;
+                gfx_text(c, 24, a->tk, asset_color(a), -1); c += (int)strlen(a->tk) + 1;
+            }
+            if (c == 9) gfx_text(c, 24, "none match", C_DN, -1);
+            return;
+        }
+    }
+    int cnt, v = verb_match(&cnt);
+    if (v >= 0 && (cnt == 1 || U.cmd[n] == ' ')) gfx_text(0, 24, USAGE[v][1], C_CYAN, -1);
+    else if (cnt > 1) {
+        int c = 0;
+        for (int i = 0; i < NUSAGE && c < COLS - 6; i++)
+            if (!strncasecmp(USAGE[i][0], U.cmd, n)) { gfx_text(c, 24, USAGE[i][0], C_CYAN, -1); c += (int)strlen(USAGE[i][0]) + 1; }
+    } else if (!n) gfx_text(0, 24, "type a command. Tab completes, Up/Dn = last 16", C_DIM, -1);
+    else gfx_text(0, 24, "unknown here: Enter tries it anyway, or try help", C_DIM, -1);
+}
+/* Tab: finish the command word, or the ticker after a trade verb */
+static void cmd_complete(void) {
+    int n = verb_len();
+    if (U.cmd[n] == ' ' && trade_verb()) {
+        const char *t = U.cmd + n + 1;
+        int tl = (int)strlen(t), hit = -1, c = 0;
+        if (strchr(t, ' ')) return;
+        for (int i = 0; i < G.nassets; i++)
+            if (!G.a[i].delisted && !asset_hidden(&G.a[i]) && !strncasecmp(G.a[i].tk, t, tl)) { if (hit < 0) hit = i; c++; }
+        if (c == 1) { snprintf(U.cmd + n + 1, sizeof U.cmd - n - 1, "%s ", G.a[hit].tk); U.cmd_len = (int)strlen(U.cmd); }
+        return;
+    }
+    if (U.cmd[n]) return;
+    int cnt, v = verb_match(&cnt);
+    if (v >= 0 && cnt == 1) { snprintf(U.cmd, sizeof U.cmd, "%s ", USAGE[v][0]); U.cmd_len = (int)strlen(U.cmd); }
+}
+
 void cmd_draw(void) {
+    cmd_hint();
     gfx_rows(25, 1, C_SEL);
     gfx_textf(0, 25, C_HI, -1, ":%s_", U.cmd);
     if (hist_pos >= 0) gfx_textf(47, 25, C_DIM, -1, "%2d/%-2d", hist_pos + 1, hist_n);
@@ -328,6 +421,7 @@ int cmd_key(int k) {
         if (hist_pos >= 0) { hist_pos--; hist_show(); }
         return 1;
     }
+    if (k == K_TAB) { cmd_complete(); return 1; }
     if (k == K_BS) { if (U.cmd_len) U.cmd[--U.cmd_len] = 0; else { U.cmd_on = 0; hist_pos = -1; } return 1; }
     if (k >= 32 && k < 127 && U.cmd_len < 50) { U.cmd[U.cmd_len++] = (char)k; U.cmd[U.cmd_len] = 0; }
     return 1;
@@ -937,6 +1031,10 @@ void run_command(const char *line_in) {
         ui_msg(C_HI, "New world #%lu. Space to start.", (unsigned long)o.seed);
     }
     else if (eq(c, "bank")) U.screen = SCR_BANK;
+    else if (eq(c, "tour")) {
+        CFG.tour = !CFG.tour; U.tour_step = 0; U.tour_saved = 0; settings_save();
+        ui_msg(C_HI, CFG.tour ? "Tour on: follow the bar at the bottom" : "Tour off");
+    }
     else if (eq(c, "deposit") || eq(c, "dep")) {
         if (ntok < 2) { ui_msg(C_DIM, "deposit AMT [1m|3m|12m]   (default 3m)"); return; }
         double v = eq(tok[1], "all") ? floor(free_cash(OWNER_PLAYER)) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
@@ -961,7 +1059,7 @@ void run_command(const char *line_in) {
         if (ntok < 2) { ui_msg(C_DIM, "borrow AMT | borrow max"); return; }
         double v = eq(tok[1], "max") ? floor(borrow_room()) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
         EV.msg[0] = 0;
-        if (bank_borrow(v)) { char m[24]; fmt_money(m, v); ui_msg(C_ORANGE, "Borrowed %s at %.2f%%", m, loan_rate() * 100); }
+        if (bank_borrow(v)) { char m[24]; fmt_money(m, v); ui_msg(C_HI, "Borrowed %s at %.2f%%", m, loan_rate() * 100); }
         else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
         EV.msg[0] = 0;
     }

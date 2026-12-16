@@ -15,9 +15,9 @@ In the examples, `NOVA` stands for any ticker.
 | `Space` | Pause / resume the clock |
 | `+` / `-` | Speed: x0.25 up to x100, then MAX (16 steps) |
 | `.` / `F2` / `F3` | Step 1 hour / 1 day / 1 week |
-| `1`..`9`, `0` | Screens: 1 Market, 2 Asset, 3 Portfolio, 4 Orders, 5 Bank, 6 News, 7 Log, 8 Economy, 9 Brokers, 0 Saves |
+| `1`..`5`, `0` | Hubs: 1 Market (List, Heatmap), 2 Asset (Quote, Chart, Options), 3 Me (Portfolio, Orders, Bank, Review), 4 World (News, Economy, Brokers), 5 Desk (Futures & FX, Log), 0 Saves. Press the number again for the hub's next page |
 | `Esc` | Back to the market |
-| `:` or `/` | Command line |
+| `:` or `/` | Command line. `Tab` completes the command or ticker; the line above shows its usage |
 | `M` | Main menu |
 | `F1` | Help |
 | `F4` | Futures & currencies |
@@ -67,7 +67,7 @@ EURUSD, GBPUSD, USDJPY and AUDUSD.
 
 | Command | What it does |
 |---|---|
-| `bank` | Open the Bank screen (`5`) |
+| `bank` | Open the Bank (hub `3`, page Bank) |
 | `deposit AMT [1m\|3m\|12m]` | Lock cash in a term deposit (default 3m; `all` = all free cash). Up to 6 |
 | `withdraw N` | Break deposit N early: principal back less 1%, no interest |
 | `borrow AMT` / `borrow max` | Borrow against your net worth |
@@ -94,6 +94,7 @@ If equity falls below a third of the loan, the bank makes a loan margin call.
 | `fut` (or `futures`, `fx`) | `fut` | Futures & currencies |
 | `goal` | `goal` | Scenario / challenge goal screen |
 | `review` | `review` | Trade review: win rate, holds, best and worst trades |
+| `tour` | `tour` | Turn the five-step first-game tour on or off |
 | `help` (or `?`) | `help` | The help pages |
 
 ---

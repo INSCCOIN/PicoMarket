@@ -205,7 +205,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   fees rise as short interest grows, and shorts pay out dividends. If your
   equity drops below 30% of your short exposure, a margin call forces a
   buy-in.
-- **Bank (screen 5).** Idle cash earns savings interest. Lock cash in up to
+- **Bank (hub 3, Me).** Idle cash earns savings interest. Lock cash in up to
   six 1, 3 or 12 month term deposits for a better rate (break early for a
   1% fee). Borrow against your net worth at the policy rate plus a spread
   set by your credit grade, AAA to CCC, which is reviewed monthly. If equity
@@ -352,6 +352,10 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 
 ## Controls
 
+The bottom bar always shows your net worth, cash, any bank loan and its
+grade, your short margin and the index. Warnings and messages cover it for a
+few seconds. A new player gets a five-step tour there (`tour` toggles it).
+
 | Key | Action |
 |---|---|
 | `Space` | Pause or resume the clock |
@@ -361,12 +365,12 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`9`, `0` | Market, Asset, Portfolio, Orders, Bank, News, Log, Economy, Brokers, Saves. `Esc` returns to Market |
+| `1`…`5`, `0` | Hubs: Market, Asset, Me (portfolio, orders, bank, review), World (news, economy, brokers), Desk (futures & FX, log), Saves. The same number again steps through the hub's pages. `Esc` returns to Market |
 | `F1` | Help |
 | `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |
-| `:` or `/` or `Tab` | Open the command line (`help` lists commands) |
+| `:` or `/` or `Tab` | Open the command line (`help` lists commands). `Tab` there completes commands and tickers |
 | `↑` `↓` on the command line | Recall the last 16 commands |
 | `F5` | Quick-save (slot chosen in Settings) |
 | `F6` | Scenario or challenge goal and progress |

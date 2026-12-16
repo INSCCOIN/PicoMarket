@@ -115,6 +115,21 @@ static int alist[MAX_ASSETS + MAX_OPTS];
 
 static const char *SORT_NAMES[NUM_SORT] = { "list", "day%", "20d%", "$vol", "cap", "price" };
 
+/* which way each price moved on the last tick: the price cell flashes while the clock runs */
+static int8_t tick_dir(int i) {
+    static float snap[MAX_ASSETS]; static int8_t dir[MAX_ASSETS]; static int32_t stamp = -1;
+    int32_t now = G.day * 24 + G.hour;
+    if (now != stamp) {
+        for (int j = 0; j < G.nassets; j++) {
+            float p = G.a[j].price;
+            dir[j] = stamp < 0 || !(snap[j] > 0) ? 0 : p > snap[j] ? 1 : p < snap[j] ? -1 : 0;
+            snap[j] = p;
+        }
+        stamp = now;
+    }
+    return U.running ? dir[i] : 0;
+}
+
 void scr_market(void) {
     int *list = alist;
     int n = visible_assets(list);
@@ -158,7 +173,9 @@ void scr_market(void) {
         if (pos) fmt_qty(ps, a, pos); else strcpy(ps, "");
         gfx_text(1, row, a->tk, asset_color(a), bg);
         pr[9] = 0; ch[7] = 0; m20[7] = 0; vs[6] = 0; ps[7] = 0;   /* never spill into the next column */
-        gfx_textf(6, row, C_FG, bg, "%9s", pr);
+        int td = sel ? 0 : tick_dir(i);
+        if (td) gfx_fill(7 * CW, ROWY(row) + 1, 8 * CW + 2, CH - 2, td > 0 ? C_UPBG : C_DNBG);
+        gfx_textf(6, row, td > 0 ? C_UP : td < 0 ? C_DN : C_FG, td ? -1 : bg, "%9s", pr);
         gfx_textf(16, row, pct_color(dc), bg, "%7s", ch);
         gfx_textf(24, row, pct_color(ret_days(a, 20)), bg, "%7s", m20);
         gfx_textf(32, row, C_DIM, bg, "%6s", vs);
@@ -1179,7 +1196,7 @@ static const char *HELP[][18] = {
     "  Space   pause / resume",
     "  + / -   x0.25 .. x100, MAX (16 steps)",
     "  .  F2  F3  step 1 hour / 1 day / 1 week",
-    "  1..9,0  screens  F1 help   Esc  market",
+    "  1-5,0   hubs (again: next page)  F1 help",
     "  : or /  type a command     F5 quick save",
     "  M       main menu          (Up/Dn on : = last 16)",
     "speed x7 | speed 3s (3 real s per game hour)",
@@ -1217,7 +1234,7 @@ static const char *HELP[][18] = {
     "Earnings come every 63 days; payers declare a",
     "dividend paid ten days later.",
     "Defensive sectors hold up in contractions,",
-    "cyclicals lead recoveries (screen 8)." },
+    "cyclicals lead recoveries (4 World > Eco)." },
   { "COMMANDS  (press : then type)",
     "buy NOVA 100          sell NOVA all",
     "buy NOVA $5000        buy NOVA 100 @ 41.5 gtc",
@@ -1280,7 +1297,7 @@ static const char *HELP[][18] = {
     "spreadsheet on a PC. Pick what is recorded",
     "and how often it is written: every day, week,",
     "month or only when you save.",
-    "The Economy tab (8) lists the next earnings." },
+    "Economy (4 World) lists the next earnings." },
     { "BONDS, INDEX FUNDS & ANALYSIS",
     "BONDS: BILL GOV2 GOV10 GOV30 HYLD INFL MUNI pay",
     "monthly. Rising yields push their prices down,",
@@ -1294,7 +1311,7 @@ static const char *HELP[][18] = {
     "PORTFOLIO (3), A: beta, mix, bond share, max",
     "drawdown, Sharpe ratio, and what a 1% rise in",
     "rates or a 10% fall in stocks would cost you.",
-    "ECONOMY (8), V again: the calendar of rate",
+    "ECONOMY (4 World), V: the calendar of rate",
     "decisions, jobs reports, earnings, dividends,",
     "coin unlocks, halvings, burns and expiries.",
     "Settings: reinvest, chart colours, explain news,",
@@ -1335,18 +1352,23 @@ static const char *HELP[][18] = {
     "saves the game's goal as your own. Admin",
     "commands make a result unranked." },
     { "KEYS & SCREENS",
-    " 1 Market   2 Asset    3 Portfolio  4 Orders",
-    " 5 Bank     6 News     7 Log        8 Economy",
-    " 9 Brokers  0 Saves",
-    " F1 Help         F2 step a day   F3 a week",
-    " F4 Futures/FX   F5 quick save   F6 goal",
-    " F7 Heatmap      F8 full chart   F9 options",
-    " F10 Trade review",
-    " F7/F8/F9/F10 again go back.",
-    "",
-    "Or type: bank, heat, fut, goal, review,",
-    "help." },
-    { "THE BANK (5)",
+    "Five hubs. Press a hub's number again to step",
+    "through its pages (shown at the right of the",
+    "tab bar):",
+    " 1 Mkt    List, Heatmap",
+    " 2 Asset  Quote, Chart, Options",
+    " 3 Me     Portfolio, Orders, Bank, Review",
+    " 4 World  News, Economy, Brokers",
+    " 5 Desk   Futures & FX, Log",
+    " 0 Save",
+    " F1 Help   F2/F3 step a day/week  F4 futures",
+    " F5 quick save  F6 goal  F7 heatmap  F8 chart",
+    " F9 options  F10 trade review",
+    "Bottom bar: net worth, cash, loan, short margin",
+    "and the index. On the command line Tab",
+    "completes commands and tickers.",
+    "tour: replay the five-step tour." },
+    { "THE BANK (3 Me > Bank)",
     "SAVINGS: idle cash earns policy rate - 1%.",
     "DEPOSITS: lock cash for 1, 3 or 12 months at",
     "a better rate; paid out with interest when due.",
