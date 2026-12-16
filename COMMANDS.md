@@ -153,7 +153,7 @@ If equity falls below a third of all your debt, the bank makes a loan margin cal
 
 Press `F10` for the admin menu: pick a group and a command, fill in its
 values and press `Enter`. Or press `/` and type the command, e.g. `/crash 20`.
-`/help` opens their help pages.
+`/help` opens the admin menu too.
 
 > Every admin command is logged in the News, and the game is marked as
 > using them. A scenario or challenge played with admin commands is
