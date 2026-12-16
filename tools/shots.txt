@@ -26,19 +26,19 @@ key enter
 ticks 70
 key 3
 shot OUT/06_portfolio.ppm
-key 6
+key 4
 shot OUT/07_news.ppm
-key 7
+key 5 5
 shot OUT/08_log.ppm
 key t
 shot OUT/09_tape.ppm
-key 4
+key 3 3
 shot OUT/10_orders.ppm
-key 9
+key 4 4 4
 shot OUT/11_brokers.ppm
-key 8
+key 4 4 4
 shot OUT/12_macro.ppm
-key 0
+key 6
 shot OUT/13_saves.ppm
 key f1
 shot OUT/14_help.ppm
@@ -47,8 +47,42 @@ key enter
 text :borrow 50000
 key enter
 ticks 30
-key 5
+text :bank
+key enter
+wait 7000
 shot OUT/16_bank.ppm
+key 1
+key space
+ticks 3
+shot OUT/17_flash.ppm
+key space
+text :bu
+shot OUT/18_cmd_verb.ppm
+key esc
+text :buy Q
+shot OUT/19_cmd_tick.ppm
+key esc
+text :deposit 5000 1m
+key enter
+key 2
+key b
+shot OUT/1b_ticket_asset.ppm
+key esc
+key f1
+shot OUT/1c_ctxhelp.ppm
+key f1
+key 1
+key 0
+shot OUT/1d_opt0.ppm
+key esc
+text :tour
+key enter
+wait 7000
+text :short UMBB 20
+key enter
+wait 7000
+key 3
+shot OUT/1a_status.ppm
 key 1 t t
 shot OUT/15_crypto.ppm
 print

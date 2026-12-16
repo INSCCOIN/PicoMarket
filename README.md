@@ -6,7 +6,7 @@
 > | Branch | What it is |
 > |---|---|
 > | [main](https://github.com/insccoin/picomarket/tree/main) | **Stable release.** The version to flash and play. Updated from Release-Test once a build has been tested. |
-> | **Release-Test** (this branch) | **Next release, being tested.** New gameplay (the bank, the 1-9/0 + F1-F10 key layout, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
+> | **Release-Test** (this branch) | **Next release, being tested.** New gameplay (the bank, the hub menus and F1-F10 keys, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
 > | [V3-Test](https://github.com/insccoin/picomarket/tree/V3-Test) | **Look experiment: "Aurora".** A full graphical redesign (new theme, title screen, panels). Branched before the bank, so it has the older 1-9/0 screen keys. |
 > | [V4-Test](https://github.com/insccoin/picomarket/tree/V4-Test) | **Look experiment: retro MS-DOS.** Text only, drawn like a DOS program with the 16 PC text-mode colours. Branched before the bank, so it has the older 1-9/0 screen keys. |
 > | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** on top of Release-Test: screens grouped into hubs, a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
@@ -216,7 +216,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
   fees rise as short interest grows, and shorts pay out dividends. If your
   equity drops below 30% of your short exposure, a margin call forces a
   buy-in.
-- **Bank (screen 5).** Idle cash earns savings interest. Lock cash in up to
+- **Bank (hub 3, Me).** Idle cash earns savings interest. Lock cash in up to
   six 1, 3 or 12 month term deposits for a better rate (break early for a
   1% fee). Borrow against your net worth at the policy rate plus a spread
   set by your credit grade, AAA to CCC, which is reviewed monthly. If equity
@@ -372,7 +372,7 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`9`, `0` | Market, Asset, Portfolio, Orders, Bank, News, Log, Economy, Brokers, Saves. `Esc` returns to Market |
+| `1`…`6`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, bank, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Saves, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
 | `F1` | Help |
 | `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
 | `↑` `↓` `Enter` | Move through lists and open items |

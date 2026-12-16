@@ -233,6 +233,58 @@ static void no_cents(char *e) {
     if (dot && dot[1] >= '0' && dot[1] <= '9' && strlen(e) > 8) *dot = 0;
 }
 
+/* ---------- hubs: five groups of screens, each with its sub-pages ----------
+ * A sub-page is a screen, plus the portfolio's review mode for "Review". */
+typedef struct { const char *name; int scr; int an; } SubPage;
+typedef struct { const char *name; char key; int n; SubPage p[4]; } Hub;
+static const Hub HUBS[] = {
+    { "Mkt", '1', 2, { { "List", SCR_MARKET, 0 }, { "Heat", SCR_HEAT, 0 } } },
+    { "Ast", '2', 2, { { "Quote", SCR_ASSET, 0 }, { "Chart", SCR_CHART, 0 } } },
+    { "Me",     '3', 4, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Bank", SCR_BANK, 0 }, { "Rev", SCR_PORT, 2 } } },
+    { "World",  '4', 3, { { "News", SCR_NEWS, 0 }, { "Eco", SCR_MACRO, 0 }, { "Brk", SCR_BROKERS, 0 } } },
+    { "Desk",   '5', 2, { { "FutFX", SCR_DERIV, 0 }, { "Log", SCR_LOG, 0 } } },
+    { "Save",   '6', 1, { { "", SCR_SAVES, 0 } } },
+    { "Opt",    '0', 1, { { "", SCR_OPTIONS, 0 } } },
+};
+#define NHUBS (int)(sizeof HUBS / sizeof HUBS[0])
+static int hub_last[NHUBS];
+
+/* where the open screen sits: hub and sub-page, or -1 */
+static int hub_of(int *sub) {
+    for (int h = 0; h < NHUBS; h++)
+        for (int i = 0; i < HUBS[h].n; i++) {
+            const SubPage *p = &HUBS[h].p[i];
+            if (p->scr != U.screen) continue;
+            if (p->scr == SCR_PORT && (p->an == 2) != (U.port_an == 2)) continue;
+            if (sub) *sub = i;
+            return h;
+        }
+    return -1;
+}
+static int sub_ok(const SubPage *p) {
+    if (p->scr == SCR_BROKERS) return CFG.f_leaders;
+    if (p->scr == SCR_DERIV) return CFG.f_futures;
+    if (p->scr == SCR_OPTIONS) return CFG.f_options && U.have_game && is_stock(&G.a[U.cur]);
+    return 1;
+}
+static void open_sub(int h, int i) {
+    const SubPage *p = &HUBS[h].p[i];
+    U.screen = p->scr;
+    if (p->scr == SCR_PORT) U.port_an = p->an;
+    hub_last[h] = i;
+}
+/* a hub key: open the hub where it was left; again steps to its next sub-page */
+static void hub_key(int h) {
+    int sub = 0, cur = hub_of(&sub);
+    int i = cur == h ? sub + 1 : hub_last[h];
+    for (int t = 0; t < HUBS[h].n; t++, i++) {
+        i %= HUBS[h].n;
+        if (sub_ok(&HUBS[h].p[i])) { open_sub(h, i); return; }
+    }
+    if (HUBS[h].p[0].scr == SCR_OPTIONS && CFG.f_options) ui_msg(C_DIM, "Options are on stocks: open one first");
+    else ui_msg(C_DIM, "That page is off in Settings");
+}
+
 void draw_header(void) {
     gfx_fill(0, 0, SCR_W, ROWY(0) + CH, C_BAR);   /* up to the top edge, no underline */
     /* the items the settings ask for, left to right */
@@ -285,23 +337,44 @@ void draw_header(void) {
         for (int dy = -3; dy <= 3; dy++) gfx_fill(cx - half[dy + 3], cy + dy, half[dy + 3] * 2 + 1, 1, dc);
     }
 
-    static const char *tabs[NUM_SCR] = { "Mkt", "Ast", "Port", "Ord", "Bank", "News", "Log", "Eco", "Brk", "Save" };
     gfx_rows(1, 1, C_PANEL);
     c = 0;
-    for (int i = 0; i < NUM_SCR; i++) {
-        if (i == SCR_BROKERS && !CFG.f_leaders) continue;
-        int on = U.screen == i || (i == SCR_ASSET && (U.screen == SCR_CHART || U.screen == SCR_OPTIONS)) || (i == SCR_MARKET && U.screen == SCR_HEAT);
-        int len = (int)strlen(tabs[i]) + 1, x = c * CW, y = ROWY(1);
-        char d[2] = { (char)('0' + (i + 1) % 10), 0 };
-        if (on) {   /* the open tab: a pill in the accent colour */
+    int sub = 0, cur = hub_of(&sub);
+    if (cur < 0) cur = U.screen == SCR_GOAL || U.screen == SCR_HELP ? -1 : 0;
+    /* if the open hub's pages would not fit, the other hubs show just their number */
+    int subw = 0, full = 0;
+    if (cur >= 0 && HUBS[cur].n > 1) for (int i = 0; i < HUBS[cur].n; i++) subw += (int)strlen(HUBS[cur].p[i].name) + 1;
+    for (int h = 0; h < NHUBS; h++) full += (int)strlen(HUBS[h].name) + 2;
+    int compact = subw && full + subw + 1 > COLS;
+    for (int h = 0; h < NHUBS; h++) {
+        const char *nm = compact && h != cur ? "" : HUBS[h].name;
+        int on = h == cur, len = (int)strlen(nm) + 1, x = c * CW, y = ROWY(1);
+        char d[2] = { HUBS[h].key, 0 };
+        if (on) {
             gfx_round(x, y, len * CW + 3, CH - 1, C_HI);
             gfx_text_px(x + 1, y, d, C_BG, -1);
-            gfx_text_px(x + 1 + CW, y, tabs[i], C_BG, -1);
+            gfx_text_px(x + 1 + CW, y, nm, C_BG, -1);
         } else {
             gfx_text_px(x + 1, y, d, C_HI, -1);
-            gfx_text_px(x + 1 + CW, y, tabs[i], C_DIM, -1);
+            gfx_text_px(x + 1 + CW, y, nm, C_DIM, -1);
         }
         c += len + 1;
+    }
+    /* the open hub's sub-pages, right-aligned: the open one bright, the rest dim */
+    if (cur >= 0 && HUBS[cur].n > 1) {
+        int w = 0;
+        for (int i = 0; i < HUBS[cur].n; i++) w += (int)strlen(HUBS[cur].p[i].name) + 1;
+        int x0 = COLS - w;
+        if (x0 >= c) {
+            gfx_fill((x0 - 1) * CW, ROWY(1) + 2, 1, CH - 4, C_DARK);
+            for (int i = 0; i < HUBS[cur].n; i++) {
+                const SubPage *p = &HUBS[cur].p[i];
+                int on = i == sub;
+                if (on) gfx_fill(x0 * CW, ROWY(1) + CH - 2, (int)strlen(p->name) * CW, 1, C_HI);
+                gfx_text(x0, 1, p->name, on ? C_FG : sub_ok(p) ? C_DIM : C_DARK, -1);
+                x0 += (int)strlen(p->name) + 1;
+            }
+        }
     }
     if (CFG.boxed) {
         gfx_fill(0, ROWY(1) + (CFG.tabs_bottom ? 0 : CH - 1), SCR_W, 1, C_DARK);
@@ -562,11 +635,7 @@ static int global_key(int k) {
         U.screen = U.screen == SCR_OPTIONS ? SCR_ASSET : SCR_OPTIONS; return 1;
     }
     if (k == K_F10) { U.screen = SCR_PORT; U.port_an = 2; return 1; }
-    if (k >= '0' && k <= '9') {
-        int sc = k == '0' ? SCR_SAVES : k - '1';
-        if (sc == SCR_BROKERS && !CFG.f_leaders) { ui_msg(C_DIM, "The broker leaderboard is off in Settings"); return 1; }
-        U.screen = sc; return 1;
-    }
+    for (int h = 0; h < NHUBS; h++) if (k == HUBS[h].key) { hub_key(h); return 1; }
     if (k == K_ESC) { U.screen = SCR_MARKET; return 1; }
     if (k == 'm' || k == 'M') {
         U.running = 0;
