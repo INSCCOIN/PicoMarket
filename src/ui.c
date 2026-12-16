@@ -243,9 +243,9 @@ static const Hub HUBS[] = {
     { "Me",     '3', 3, { { "Port", SCR_PORT, 0 }, { "Ord", SCR_ORDERS, 0 }, { "Rev", SCR_PORT, 2 } } },
     { "World",  '4', 3, { { "News", SCR_NEWS, 0 }, { "Eco", SCR_MACRO, 0 }, { "Brk", SCR_BROKERS, 0 } } },
     { "Desk",   '5', 2, { { "FutFX", SCR_DERIV, 0 }, { "Log", SCR_LOG, 0 } } },
-    { "Save",   '6', 1, { { "", SCR_SAVES, 0 } } },
+    { "Opt",    '6', 1, { { "", SCR_OPTIONS, 0 } } },
     { "Bank",   '7', 1, { { "", SCR_BANK, 0 } } },
-    { "Opt",    '0', 1, { { "", SCR_OPTIONS, 0 } } },
+    { "Save",   '0', 1, { { "", SCR_SAVES, 0 } } },
 };
 #define NHUBS (int)(sizeof HUBS / sizeof HUBS[0])
 static int hub_last[NHUBS];

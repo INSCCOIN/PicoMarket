@@ -43,9 +43,9 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   | `3` | Me | Portfolio, Orders, Trade review |
   | `4` | World | News, Economy, Brokers |
   | `5` | Desk | Futures & FX, Log |
-  | `6` | Save | Save slots |
+  | `6` | Options | The option chain of the selected stock |
   | `7` | Bank | Three banks: deposits, loans, credit |
-  | `0` | Options | The option chain of the selected stock |
+  | `0` | Save | Save slots |
 
 - **Status bar** on every screen: net worth, cash, bank loan and grade, short
   margin, term deposits and the index. It turns amber or red as risk rises.
@@ -416,7 +416,7 @@ estimated fill, slippage, fee and your cash after the trade.
 | `Q` | On Market: heatmap |
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
-| `1`…`7`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Saves, 7 Bank, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
+| `1`…`7`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Options (on the open stock), 7 Bank, 0 Saves. The same number again steps through the hub's pages. `Esc` returns to Market |
 | `F1` | Help for the screen you are on (`F1` again goes back); `Esc` there lists every topic |
 | `F7` `F8` `F9` | Heatmap, full chart, option chain |
 | `F10` | Admin menu: `←`/`→` group, `↑`/`↓` command (or type its first letter), `Enter` to fill in its values, `Enter` again runs it |

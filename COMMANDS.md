@@ -15,7 +15,7 @@ In the examples, `NOVA` stands for any ticker.
 | `Space` | Pause / resume the clock |
 | `+` / `-` | Speed: x0.25 up to x100, then MAX (16 steps) |
 | `.` / `F2` / `F3` | Step 1 hour / 1 day / 1 week |
-| `1`..`7`, `0` | Hubs: 1 Market (List, Heatmap), 2 Asset (Quote, Chart), 3 Me (Portfolio, Orders, Review), 4 World (News, Economy, Brokers), 5 Desk (Futures & FX, Log), 6 Saves, 7 Bank, 0 Options (on the open stock). Press the number again for the hub's next page |
+| `1`..`7`, `0` | Hubs: 1 Market (List, Heatmap), 2 Asset (Quote, Chart), 3 Me (Portfolio, Orders, Review), 4 World (News, Economy, Brokers), 5 Desk (Futures & FX, Log), 6 Options (on the open stock), 7 Bank, 0 Saves. Press the number again for the hub's next page |
 | `Esc` | Back to the market |
 | `:` | Command line. `Tab` completes the command or ticker; the line above shows its usage |
 | `/` | Command line, started with `/` for an admin command |

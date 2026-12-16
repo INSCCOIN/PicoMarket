@@ -38,7 +38,7 @@ key 4 4 4
 shot OUT/11_brokers.ppm
 key 4 4 4
 shot OUT/12_macro.ppm
-key 6
+key 0
 shot OUT/13_saves.ppm
 key f1
 shot OUT/14_help.ppm

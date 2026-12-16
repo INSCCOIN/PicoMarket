@@ -28,7 +28,7 @@ key enter
 key esc
 key 3
 shot OUT/27_portfolio_opts.ppm
-key 6
+key 0
 shot OUT/28_saves.ppm
 key down s
 shot OUT/29_saved.ppm
