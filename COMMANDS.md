@@ -68,16 +68,22 @@ EURUSD, GBPUSD, USDJPY and AUDUSD.
 | Command | What it does |
 |---|---|
 | `bank` | Open the Bank screen (`5`) |
-| `deposit AMT [1m\|3m\|12m]` | Lock cash in a term deposit (default 3m; `all` = all free cash). Up to 6 |
+| `deposit AMT [TERM]` | Lock cash in a term deposit of 1 to 360 months: `3m`, `18m`, `5y`, `30y` (default 3m; `all` = all free cash). Up to 6 |
 | `withdraw N` | Break deposit N early: principal back less 1%, no interest |
-| `borrow AMT` / `borrow max` | Borrow against your net worth |
-| `repay AMT` / `repay all` | Pay the loan down from free cash |
+| `borrow AMT` / `borrow max` | Borrow on the credit line (floating rate) |
+| `borrow AMT TERM` | A fixed-rate term loan of 1 to 360 months, e.g. `borrow 50000 10y`. Up to 4. The balance is due at the end |
+| `repay AMT` / `repay all` | Pay debt down from free cash: the credit line first, then the term loans that end soonest. No fee |
 
 On the Bank screen: `D` deposit, `X` break the selected deposit, `L` borrow,
-`R` repay. The loan rate is the policy rate plus a spread set by your credit
-grade (AAA 1% … CCC 10%). Your limit is your equity times 100% (AAA), 90%,
+`R` repay. Rates follow the yield curve for the term: the policy rate up to
+3 months, the 2-year yield at 2 years, the 10-year yield at 10 years and a
+little more out to 30 years. Deposits pay the curve less 0.5%; loans cost the
+curve plus a spread set by your credit grade (AAA 1% … CCC 10%), and the
+credit line floats at the policy rate plus that spread. Interest is added to
+a loan daily. When a term loan ends its balance is taken from free cash, and
+what cash can't cover moves onto the credit line. Your limit is your equity times 100% (AAA), 90%,
 80%, 60%, 40%, 20% or 0% (CCC). The grade is reviewed every 21 trading days.
-If equity falls below a third of the loan, the bank makes a loan margin call.
+If equity falls below a third of all your debt, the bank makes a loan margin call.
 
 ---
 

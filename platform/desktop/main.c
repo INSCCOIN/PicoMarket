@@ -1255,6 +1255,27 @@ static int selftest(void) {
         save_game(3); G.loan = 0; G.dep_amt[0] = G.dep_amt[1] = G.dep_amt[2] = 0; G.credit = 0;
         load_game(3);
         CHECK(fabs(G.loan - 1234) < 0.01 && G.credit == CR_BB && deposits_total() >= 777, "bank state survives save and load");
+        /* long terms and fixed-rate term loans */
+        memset(G.dep_amt, 0, sizeof G.dep_amt); memset(G.tl_amt, 0, sizeof G.tl_amt);
+        G.loan = 0; G.credit = CR_A; G.acc[0].cash = 1e6; G.m.rate = 0.04f; G.m.y2 = 0.042f; G.m.y10 = 0.045f;
+        k = bank_deposit(1000, 360 * DAYS_PER_MONTH);
+        CHECK(k >= 0 && G.dep_days[k] == 7560 && G.dep_rate[k] > term_rate(3 * DAYS_PER_MONTH), "a 30-year deposit opens at a higher rate (%.2f%%)", G.dep_rate[k] * 100);
+        CHECK(tloan_rate(360) > tloan_rate(12) && tloan_rate(12) >= loan_rate() - 1e-6, "loan rates rise with the term (1y %.2f%% 30y %.2f%%)", tloan_rate(12) * 100, tloan_rate(360) * 100);
+        double e1 = equity_of(0);
+        int t = bank_borrow_term(50000, 60);
+        CHECK(t >= 0 && G.tl_days[t] == 60 * DAYS_PER_MONTH && fabs(equity_of(0) - e1) < 1 && bank_debt() >= 50000, "a 5-year term loan adds cash and debt, equity unchanged");
+        CHECK(bank_borrow_term(1e12, 12) < 0, "a term loan over the limit is refused");
+        double tl0 = G.tl_amt[t]; d0 = G.day;
+        while (G.day < d0 + 3) sim_tick();
+        CHECK(G.tl_amt[t] > tl0, "a term loan accrues interest (%.2f)", G.tl_amt[t] - tl0);
+        G.tl_start[t] = (int16_t)(G.day - G.tl_days[t] + 1); c0 = G.acc[0].cash; double owe = G.tl_amt[t];
+        d0 = G.day; while (G.day < d0 + 1) sim_tick();
+        CHECK(G.tl_amt[t] == 0 && G.acc[0].cash < c0 - owe * 0.99, "a term loan is repaid from cash when it ends");
+        t = bank_borrow_term(20000, 24); bank_borrow(1000);
+        double r2 = bank_repay(1500);
+        CHECK(r2 > 1499 && G.loan == 0 && G.tl_amt[t] < 20000 - 499, "repay clears the credit line first, then term loans");
+        save_game(3); double keep = G.tl_amt[t]; G.tl_amt[t] = 0; load_game(3);
+        CHECK(fabs(G.tl_amt[t] - keep) < 0.01 && G.tl_days[t] == 24 * DAYS_PER_MONTH, "term loans survive save and load");
     }
     settings_defaults(); settings_save(); settings_apply();
 

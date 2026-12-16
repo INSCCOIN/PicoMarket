@@ -35,6 +35,9 @@
 #define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
 #define DAYS_PER_YEAR 252
 #define MAX_DEPOSITS  6
+#define MAX_TLOANS    4    /* fixed-rate term loans */
+#define MAX_TERM_MONTHS 360
+#define DAYS_PER_MONTH 21
 #define EARN_PERIOD   63
 
 #define OWNER_PLAYER 0
@@ -352,7 +355,10 @@ typedef struct {
     double   dep_amt[MAX_DEPOSITS];     /* 0 = slot free */
     float    dep_rate[MAX_DEPOSITS];    /* fixed when opened, a year */
     int16_t  dep_start[MAX_DEPOSITS], dep_days[MAX_DEPOSITS];
-    double   loan;                      /* owed, interest added daily */
+    double   loan;                      /* the credit line: owed, floating rate, interest added daily */
+    double   tl_amt[MAX_TLOANS];        /* term loans: owed (interest added daily); 0 = slot free */
+    float    tl_rate[MAX_TLOANS];       /* fixed for the term, a year */
+    int16_t  tl_start[MAX_TLOANS], tl_days[MAX_TLOANS];
     double   bank_int_in, bank_int_out; /* deposit interest earned, loan interest paid */
     uint8_t  credit;                    /* 1 AAA .. 7 CCC; 0 = not set yet (A) */
     uint8_t  credit_clock;              /* days since the grade last moved */
@@ -580,6 +586,9 @@ const char *credit_name(int g);
 int    credit_grade(void);                 /* 1..7 */
 float  savings_rate(void);                 /* on free cash, a year */
 float  term_rate(int days);                /* a new deposit of that term */
+float  tloan_rate(int months);             /* a new fixed-rate loan of that term */
+double bank_debt(void);                    /* the credit line plus term loans */
+int    bank_borrow_term(double amt, int months);   /* slot, or -1 (message in EV.msg) */
 float  loan_rate(void);
 double deposit_value(int k);               /* principal plus interest so far */
 double bank_net(void);                     /* deposits less the loan: part of equity */
