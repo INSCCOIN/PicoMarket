@@ -486,14 +486,14 @@ static void status_bar(int y) {
     int c = 0;
     kfmt(v, eq); c = sb_item(c, "NET ", v, ret >= 0 ? C_UP : C_DN);
     kfmt(v, G.acc[0].cash); c = sb_item(c, "CASH ", v, G.acc[0].cash < 0 ? C_DN : C_FG);
-    if (G.loan > 0) { kfmt(v, G.loan); snprintf(w, sizeof w, "%s %s", v, credit_name(credit_grade())); c = sb_item(c, "LOAN ", w, C_ORANGE); }
+    if (bank_debt() > 0) { kfmt(v, bank_debt()); snprintf(w, sizeof w, "%s %s", v, credit_name(credit_grade())); c = sb_item(c, "LOAN ", w, C_ORANGE); }
     double sv = short_value(0);
     if (sv > 0) {
         float m = (float)(eq / sv);   /* a call comes below 30% */
         if (m >= 1) strcpy(w, "OK"); else snprintf(w, sizeof w, "%.0f%%", m * 100);
         c = sb_item(c, "MGN ", w, m < 0.45f ? C_DN : m < 0.8f ? C_ORANGE : C_FG);
     }
-    if (G.loan > 0 && eq < G.loan / 2) c = sb_item(c, "", "LOAN RISK", C_DN);
+    if (bank_debt() > 0 && eq < bank_debt() / 2) c = sb_item(c, "", "LOAN RISK", C_DN);
     {   /* term deposits: the total and when the next one is due */
         int next = 9999; double tot = 0;
         for (int k = 0; k < MAX_DEPOSITS; k++) if (G.dep_amt[k] > 0) {

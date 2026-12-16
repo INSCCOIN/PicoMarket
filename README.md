@@ -245,10 +245,11 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   equity drops below 30% of your short exposure, a margin call forces a
   buy-in.
 - **Bank (hub 3, Me).** Idle cash earns savings interest. Lock cash in up to
-  six 1, 3 or 12 month term deposits for a better rate (break early for a
-  1% fee). Borrow against your net worth at the policy rate plus a spread
-  set by your credit grade, AAA to CCC, which is reviewed monthly. If equity
-  falls below a third of the loan, a loan margin call sells you down and cuts
+  six term deposits of 1 to 360 months, priced off the yield curve (break
+  early for a 1% fee). Borrow against your net worth on a floating credit
+  line, or take up to four fixed-rate term loans of 1 to 360 months. Rates
+  add a spread set by your credit grade, AAA to CCC, which is reviewed
+  monthly. If equity falls below a third of your debt, a loan margin call sells you down and cuts
   your grade. See [COMMANDS.md](COMMANDS.md#bank).
 - **AI brokers.** Each one runs a strategy: value, momentum, mean
   reversion, news, income, macro rotation, crypto hype, whale or index.

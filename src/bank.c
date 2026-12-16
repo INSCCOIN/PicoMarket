@@ -2,11 +2,15 @@
  * account and a credit grade that prices the loan.
  *
  *   savings   free cash earns the policy rate less 1% (paid in sim.c)
- *   deposits  1, 3 or 12 months at a rate fixed when opened; breaking one
- *             early gives back the money less 1%, with no interest
- *   loan      drawn into cash, interest added daily at the policy rate plus
- *             a spread set by the grade; the most you can owe is your
- *             equity times the grade's loan-to-value (AAA 100% = 2x)
+ *   deposits  1 to 360 months at a rate fixed when opened, from the yield
+ *             curve; breaking one early gives back the money less 1%, with
+ *             no interest
+ *   loans     a credit line (floating: policy rate plus a spread set by the
+ *             grade) and up to four fixed-rate term loans of 1 to 360 months
+ *             (the curve for that term plus the spread). Interest is added
+ *             daily; a term loan's balance is due when it ends, and what cash
+ *             can't cover moves onto the credit line. All debt together may
+ *             be at most your equity times the grade's loan-to-value
  *   grade     AAA..CCC; reviewed every 21 trading days from your leverage;
  *             a loan margin call costs two notches
  *   call      if equity falls below a third of the loan, the bank takes
@@ -30,12 +34,27 @@ int credit_grade(void) { return G.credit >= CR_AAA && G.credit <= CR_CCC ? G.cre
 
 static float policy(void) { return G.m.rate > 0 ? G.m.rate : 0; }
 float savings_rate(void) { float r = policy() - 0.01f; return r > 0 ? r : 0; }
+/* the yield curve for a term: policy rate up to 3 months, the 2-year yield at
+ * 24, the 10-year at 120, then a little more out to 30 years */
+static float curve(int months) {
+    float p = policy(), y2 = G.m.y2, y10 = G.m.y10;
+    if (months <= 3) return p;
+    if (months <= 24) return p + (y2 - p) * (months - 3) / 21.0f;
+    if (months <= 120) return y2 + (y10 - y2) * (months - 24) / 96.0f;
+    return y10 + 0.004f * (months - 120) / 240.0f;
+}
 float term_rate(int days) {
-    float r = days >= DAYS_PER_YEAR ? 0.5f * (policy() + G.m.y2) + 0.0025f   /* a year follows the 2-year yield */
-            : days >= 63 ? policy() - 0.003f : policy() - 0.006f;
+    int m = days / DAYS_PER_MONTH;
+    float r = curve(m < 1 ? 1 : m) - 0.005f;
     return r > 0 ? r : 0;
 }
+float tloan_rate(int months) { return curve(months) + SPREAD[credit_grade()]; }
 float loan_rate(void) { return policy() + SPREAD[credit_grade()]; }
+double bank_debt(void) {
+    double d = G.loan;
+    for (int k = 0; k < MAX_TLOANS; k++) d += G.tl_amt[k] > 0 ? G.tl_amt[k] : 0;
+    return d;
+}
 
 double deposit_value(int k) {
     if (k < 0 || k >= MAX_DEPOSITS || G.dep_amt[k] <= 0) return 0;
@@ -49,14 +68,14 @@ double deposits_total(void) {
     for (int k = 0; k < MAX_DEPOSITS; k++) v += deposit_value(k);
     return v;
 }
-double bank_net(void) { return deposits_total() - G.loan; }
+double bank_net(void) { return deposits_total() - bank_debt(); }
 
 double credit_limit(void) {
     double eq = equity_of(OWNER_PLAYER);
     return eq > 0 ? eq * LTV[credit_grade()] : 0;
 }
 double borrow_room(void) {
-    double r = credit_limit() - G.loan;
+    double r = credit_limit() - bank_debt();
     return r > 0 ? r : 0;
 }
 
@@ -98,14 +117,38 @@ int bank_borrow(double amt) {
     return 1;
 }
 
+int bank_borrow_term(double amt, int months) {
+    char m[24];
+    if (credit_grade() == CR_CCC) { say("Grade CCC: the bank won't lend%s%s", "", ""); return -1; }
+    if (!(amt > 0) || months < 1 || months > MAX_TERM_MONTHS) return -1;
+    if (amt > borrow_room() + 0.005) { fmt_money(m, borrow_room()); say("You can borrow up to %s more%s", m, ""); return -1; }
+    int k = 0;
+    while (k < MAX_TLOANS && G.tl_amt[k] > 0) k++;
+    if (k == MAX_TLOANS) { say("All %s term loan slots are in use%s", "4", ""); return -1; }
+    G.tl_amt[k] = amt; G.tl_rate[k] = tloan_rate(months);
+    G.tl_start[k] = (int16_t)G.day; G.tl_days[k] = (int16_t)(months * DAYS_PER_MONTH);
+    G.acc[0].cash += amt;
+    return k;
+}
+
+/* the credit line first, then the term loans that end soonest; no fee */
 double bank_repay(double amt) {
-    double fc = free_cash(OWNER_PLAYER);
-    if (amt > G.loan) amt = G.loan;
+    double fc = free_cash(OWNER_PLAYER), done = 0;
     if (amt > fc) amt = fc;
     if (amt <= 0) return 0;
-    G.loan -= amt; G.acc[0].cash -= amt;
-    if (G.loan < 0.005) G.loan = 0;
-    return amt;
+    double x = amt < G.loan ? amt : G.loan;
+    if (x > 0) { G.loan -= x; done += x; if (G.loan < 0.005) G.loan = 0; }
+    while (done < amt - 0.005) {
+        int best = -1, end = 1 << 30;
+        for (int k = 0; k < MAX_TLOANS; k++)
+            if (G.tl_amt[k] > 0 && G.tl_start[k] + G.tl_days[k] < end) { end = G.tl_start[k] + G.tl_days[k]; best = k; }
+        if (best < 0) break;
+        x = amt - done < G.tl_amt[best] ? amt - done : G.tl_amt[best];
+        G.tl_amt[best] -= x; done += x;
+        if (G.tl_amt[best] < 0.005) G.tl_amt[best] = 0;
+    }
+    G.acc[0].cash -= done;
+    return done;
 }
 
 static void grade_move(int d) {
@@ -125,6 +168,19 @@ void bank_daily(void) {
         double in = G.loan * loan_rate() / DAYS_PER_YEAR;
         G.loan += in; G.bank_int_out += in; G.acc[0].fees += in;
     }
+    /* term loans grow by their fixed rate; at the end the balance is due */
+    for (int k = 0; k < MAX_TLOANS; k++) {
+        if (G.tl_amt[k] <= 0) continue;
+        double in = G.tl_amt[k] * G.tl_rate[k] / DAYS_PER_YEAR;
+        G.tl_amt[k] += in; G.bank_int_out += in; G.acc[0].fees += in;
+        if (G.day + 1 - G.tl_start[k] < G.tl_days[k]) continue;
+        double fc = free_cash(OWNER_PLAYER), pay = fc > 0 ? (fc < G.tl_amt[k] ? fc : G.tl_amt[k]) : 0;
+        double rest = G.tl_amt[k] - pay;
+        G.acc[0].cash -= pay; G.loan += rest; G.tl_amt[k] = 0;
+        char m[24]; fmt_money(m, rest);
+        if (rest > 0.005) add_news(255, -1, "Your %d-month loan ended: %s moved to your credit line", G.tl_days[k] / DAYS_PER_MONTH, m);
+        else add_news(255, 0, "Your %d-month loan ended and is repaid", G.tl_days[k] / DAYS_PER_MONTH);
+    }
     /* deposits that mature today pay out */
     for (int k = 0; k < MAX_DEPOSITS; k++) {
         if (G.dep_amt[k] <= 0 || G.day + 1 - G.dep_start[k] < G.dep_days[k]) continue;
@@ -133,14 +189,14 @@ void bank_daily(void) {
         G.acc[0].cash += v; G.bank_int_in += in;
         tax_income(255, in);
         char m[24]; fmt_money(m, v);
-        add_news(255, 1, "Your %d-month deposit matured: %s paid to cash", G.dep_days[k] / 21, m);
+        add_news(255, 1, "Your %d-month deposit matured: %s paid to cash", G.dep_days[k] / DAYS_PER_MONTH, m);
         G.dep_amt[k] = 0;
     }
     /* the grade: reviewed every 21 days from leverage; broke = CCC */
     double eq = equity_of(OWNER_PLAYER);
     if (eq <= 0) { if (credit_grade() != CR_CCC) grade_move(CR_CCC - credit_grade()); return; }
     if (++G.credit_clock < REVIEW_DAYS) return;
-    double lev = G.loan / eq;
+    double lev = bank_debt() / eq;
     if (lev < 0.3) grade_move(-1);
     else if (lev > 0.8) grade_move(1);
     else G.credit_clock = 0;
@@ -164,21 +220,21 @@ static int sell_biggest(double need) {
 }
 
 void bank_check(void) {
-    if (G.loan <= 0 || G.nomargin) return;
+    if (bank_debt() <= 0 || G.nomargin) return;
     double eq = equity_of(OWNER_PLAYER);
-    if (eq >= LOAN_CALL * G.loan) return;
+    if (eq >= LOAN_CALL * bank_debt()) return;
     G.loan_calls++;
     grade_move(2);
-    /* free cash first, then deposits, then the biggest longs, until loan <= equity */
-    for (int guard = 0; guard < 64 && G.loan > 0; guard++) {
-        bank_repay(G.loan);
+    /* free cash first, then deposits, then the biggest longs, until debt <= equity */
+    for (int guard = 0; guard < 64 && bank_debt() > 0; guard++) {
+        bank_repay(bank_debt());
         eq = equity_of(OWNER_PLAYER);
-        if (G.loan <= (eq > 0 ? eq : 0) || G.loan <= 0) break;
+        if (bank_debt() <= (eq > 0 ? eq : 0) || bank_debt() <= 0) break;
         int k = 0; while (k < MAX_DEPOSITS && G.dep_amt[k] <= 0) k++;
         if (k < MAX_DEPOSITS) { bank_break(k); continue; }
-        if (!sell_biggest(G.loan - (eq > 0 ? eq : 0))) break;
+        if (!sell_biggest(bank_debt() - (eq > 0 ? eq : 0))) break;
     }
-    char m[24]; fmt_money(m, G.loan);
-    snprintf(EV.msg, sizeof EV.msg, "LOAN MARGIN CALL: loan now %s, grade %s", m, credit_name(credit_grade()));
+    char m[24]; fmt_money(m, bank_debt());
+    snprintf(EV.msg, sizeof EV.msg, "LOAN MARGIN CALL: debt now %s, grade %s", m, credit_name(credit_grade()));
     EV.flags |= EV_PAUSE;
 }

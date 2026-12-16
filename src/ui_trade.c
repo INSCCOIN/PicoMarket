@@ -341,9 +341,9 @@ static const char *const USAGE[][2] = {
     { "goto", "goto TK   open an asset" },
     { "watch", "watch TK   add/remove on the watchlist" },
     { "bank", "bank   open the Bank" },
-    { "deposit", "deposit AMT|all [1m|3m|12m]" },
+    { "deposit", "deposit AMT|all [TERM]  3m 18m 5y .. 30y" },
     { "withdraw", "withdraw N   break deposit N (1% fee)" },
-    { "borrow", "borrow AMT|max" },
+    { "borrow", "borrow AMT|max [TERM]  term = fixed rate" },
     { "repay", "repay AMT|all" },
     { "save", "save SLOT" },
     { "load", "load SLOT" },
@@ -908,6 +908,16 @@ static void admin_cmd(void) {
     ui_msg(C_DN, "Unknown admin command (admin help)");
 }
 
+/* "18m", "5y", "30y" or a bare number of months: 1..360, else 0 */
+static int term_months(const char *t) {
+    char *e; long n = strtol(t, &e, 10);
+    if (e == t) return 0;
+    if (*e == 'y' || *e == 'Y') { n *= 12; e++; }
+    else if (*e == 'm' || *e == 'M') e++;
+    if (*e) return 0;
+    return n >= 1 && n <= MAX_TERM_MONTHS ? (int)n : 0;
+}
+
 void run_command(const char *line_in) {
     admin_line = line_in;
     static char line[64];
@@ -1059,16 +1069,12 @@ void run_command(const char *line_in) {
         ui_msg(C_HI, CFG.tour ? "Tour on: follow the bar at the bottom" : "Tour off");
     }
     else if (eq(c, "deposit") || eq(c, "dep")) {
-        if (ntok < 2) { ui_msg(C_DIM, "deposit AMT [1m|3m|12m]   (default 3m)"); return; }
+        if (ntok < 2) { ui_msg(C_DIM, "deposit AMT [TERM]  e.g. 3m, 18m, 5y, 30y (default 3m)"); return; }
         double v = eq(tok[1], "all") ? floor(free_cash(OWNER_PLAYER)) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
-        int d = 63;
-        if (ntok > 2) {
-            if (eq(tok[2], "1m")) d = 21; else if (eq(tok[2], "3m")) d = 63;
-            else if (eq(tok[2], "12m") || eq(tok[2], "1y")) d = 252;
-            else { ui_msg(C_DN, "Term must be 1m, 3m or 12m"); return; }
-        }
+        int mo = ntok > 2 ? term_months(tok[2]) : 3;
+        if (mo <= 0) { ui_msg(C_DN, "Term: 1m to 360m, or 1y to 30y"); return; }
         EV.msg[0] = 0;
-        int k = bank_deposit(v, d);
+        int k = bank_deposit(v, mo * DAYS_PER_MONTH);
         ui_msg(k >= 0 ? C_UP : C_DN, "%s", EV.msg); EV.msg[0] = 0;
         if (k >= 0) { U.screen = SCR_BANK; U.ksel = k; }
     }
@@ -1079,18 +1085,27 @@ void run_command(const char *line_in) {
         bank_break(k); ui_msg(C_ORANGE, "Deposit #%d broken: %s back (1%% fee, no interest)", k + 1, m);
     }
     else if (eq(c, "borrow")) {
-        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT | borrow max"); return; }
+        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT|max [TERM]  no term = credit line; 5y = fixed"); return; }
         double v = eq(tok[1], "max") ? floor(borrow_room()) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
+        int mo = ntok > 2 ? term_months(tok[2]) : 0;
+        if (ntok > 2 && mo <= 0) { ui_msg(C_DN, "Term: 1m to 360m, or 1y to 30y"); return; }
         EV.msg[0] = 0;
-        if (bank_borrow(v)) { char m[24]; fmt_money(m, v); ui_msg(C_HI, "Borrowed %s at %.2f%%", m, loan_rate() * 100); }
-        else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
+        char m[24]; fmt_money(m, v);
+        if (!mo) {
+            if (bank_borrow(v)) ui_msg(C_HI, "Borrowed %s on the credit line at %.2f%%", m, loan_rate() * 100);
+            else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
+        } else {
+            int k = bank_borrow_term(v, mo);
+            if (k >= 0) ui_msg(C_HI, "Borrowed %s for %d months at %.2f%% fixed", m, mo, G.tl_rate[k] * 100);
+            else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
+        }
         EV.msg[0] = 0;
     }
     else if (eq(c, "repay")) {
-        if (G.loan <= 0) { ui_msg(C_DIM, "No loan to repay"); return; }
-        double v = ntok < 2 || eq(tok[1], "all") ? G.loan : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
+        if (bank_debt() <= 0) { ui_msg(C_DIM, "No loan to repay"); return; }
+        double v = ntok < 2 || eq(tok[1], "all") ? bank_debt() : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
         double r = bank_repay(v); char m[24]; fmt_money(m, r);
-        ui_msg(r > 0 ? C_UP : C_DN, r > 0 ? "Repaid %s" : "No free cash to repay with", m);
+        ui_msg(r > 0 ? C_UP : C_DN, r > 0 ? "Repaid %s (credit line first)" : "No free cash to repay with", m);
     }
     else if (eq(c, "admin")) admin_cmd();
     else if (eq(c, "help") || eq(c, "?")) { U.screen = SCR_HELP; U.hpage = 3; }
