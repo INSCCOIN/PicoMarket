@@ -62,8 +62,16 @@ void scr_bank(void) {
     for (int k = 0; k < MAX_TLOANS; k++) {
         if (G.tl_amt[k] <= 0) continue;
         fmt_money(a, G.tl_amt[k]);
-        gfx_textf(1, row++, C_ORANGE, -1, "%-4s  %-14s %5.2f%% fixed %s left", term_txt(G.tl_days[k]), a,
-                  G.tl_rate[k] * 100, left_txt(G.tl_start[k] + G.tl_days[k] - G.day));
+        char pl[40], ps[24];
+        if (G.tl_pay[k] == TP_END) strcpy(pl, "all at end");
+        else {
+            double v = tloan_payment(k);
+            if (v >= 1e6) snprintf(ps, sizeof ps, "$%.1fM", v / 1e6);
+            else if (v >= 1e4) snprintf(ps, sizeof ps, "$%.1fK", v / 1e3);
+            else snprintf(ps, sizeof ps, "$%.0f", v);
+            snprintf(pl, sizeof pl, "%s/%s %s", ps, G.tl_pay[k] == TP_YEAR ? "yr" : "mo", left_txt(tloan_next_due(k)));
+        }
+        gfx_textf(1, row++, C_ORANGE, -1, "%-4s %-13s %5.2f%% %-17s", term_txt(G.tl_days[k]), a, G.tl_rate[k] * 100, pl);
     }
     double eq = equity_of(OWNER_PLAYER), debt = bank_debt();
     if (debt > 0) {

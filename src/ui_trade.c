@@ -1085,7 +1085,7 @@ void run_command(const char *line_in) {
         bank_break(k); ui_msg(C_ORANGE, "Deposit #%d broken: %s back (1%% fee, no interest)", k + 1, m);
     }
     else if (eq(c, "borrow")) {
-        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT|max [TERM]  no term = credit line; 5y = fixed"); return; }
+        if (ntok < 2) { ui_msg(C_DIM, "borrow AMT|max [TERM [monthly|yearly]]"); return; }
         double v = eq(tok[1], "max") ? floor(borrow_room()) : atof(tok[1][0] == '$' ? tok[1] + 1 : tok[1]);
         int mo = ntok > 2 ? term_months(tok[2]) : 0;
         if (ntok > 2 && mo <= 0) { ui_msg(C_DN, "Term: 1m to 360m, or 1y to 30y"); return; }
@@ -1095,8 +1095,20 @@ void run_command(const char *line_in) {
             if (bank_borrow(v)) ui_msg(C_HI, "Borrowed %s on the credit line at %.2f%%", m, loan_rate() * 100);
             else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
         } else {
-            int k = bank_borrow_term(v, mo);
-            if (k >= 0) ui_msg(C_HI, "Borrowed %s for %d months at %.2f%% fixed", m, mo, G.tl_rate[k] * 100);
+            int pay = TP_END;
+            if (ntok > 3) {
+                const char *w = tok[3];
+                if (eq(w, "monthly") || eq(w, "month") || eq(w, "m")) pay = TP_MONTH;
+                else if (eq(w, "yearly") || eq(w, "year") || eq(w, "annual") || eq(w, "y")) pay = TP_YEAR;
+                else if (eq(w, "end") || eq(w, "bullet")) pay = TP_END;
+                else { ui_msg(C_DN, "Payments: monthly, yearly or end"); return; }
+            }
+            int k = bank_borrow_term(v, mo, pay);
+            if (k >= 0) {
+                char q[24]; fmt_money(q, tloan_payment(k));
+                if (G.tl_pay[k] == TP_END) ui_msg(C_HI, "Borrowed %s for %d months at %.2f%%, due at the end", m, mo, G.tl_rate[k] * 100);
+                else ui_msg(C_HI, "Borrowed %s at %.2f%%: %s a %s", m, G.tl_rate[k] * 100, q, G.tl_pay[k] == TP_YEAR ? "year" : "month");
+            }
             else ui_msg(C_DN, "%s", EV.msg[0] ? EV.msg : "Nothing borrowed");
         }
         EV.msg[0] = 0;
