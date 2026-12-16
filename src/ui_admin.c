@@ -79,12 +79,12 @@ static const ACmd A_UTIL[] = {
 };
 #define G_(a, n) { n, a, (int)(sizeof a / sizeof a[0]) }
 static const AGroup AG[] = {
-    G_(A_MARKET, "Market & time"), G_(A_CORP, "Companies"), G_(A_YOU, "You & funds"),
-    G_(A_BANK, "Banks"), G_(A_RATES, "Rates & crypto"), G_(A_UTIL, "Utility"),
+    G_(A_MARKET, "Market"), G_(A_CORP, "Company"), G_(A_YOU, "You"),
+    G_(A_BANK, "Banks"), G_(A_RATES, "Rates"), G_(A_UTIL, "Utility"),
 };
 #define NAG (int)(sizeof AG / sizeof AG[0])
 
-static int a_grp, a_cmd, a_field, a_focus;   /* focus: 0 groups, 1 commands, 2 values */
+static int a_grp, a_cmd, a_field, a_focus = 1;   /* focus: 1 commands, 2 values */
 static char a_val[5][24];
 static int a_nargs, a_arg[5], a_fresh;     /* a_fresh: the next key replaces the default */                /* visible fields -> argument slot */
 
@@ -136,43 +136,52 @@ static void build(char *out, int sz) {
 
 void admin_open(void) {
     U.screen = SCR_ADMIN;
-    if (a_focus == 2) a_focus = 1;
+    a_focus = 1;
+    load_cmd();
 }
 
 void scr_admin(void) {
+    /* title, with the keys right there (the footer can be covered) */
     gfx_rows(2, 1, C_PANEL);
     gfx_text(1, 2, "ADMIN", C_MAG, C_PANEL);
-    gfx_text(8, 2, "sandbox: each one marks the game unranked", C_DIM, C_PANEL);
-    /* groups on the left, the group's commands on the right */
+    gfx_text(7, 2, "sandbox: marks the game unranked", C_DIM, C_PANEL);
+    gfx_textf(COLS - 9, 2, C_DIM, C_PANEL, "used %3d", G.cheated);
+    /* the groups as tabs: Left/Right */
+    int x = 1;
     for (int g = 0; g < NAG; g++) {
-        int on = g == a_grp, row = 4 + g;
-        int bg = on ? (a_focus == 0 ? C_SEL : C_PANEL) : -1;
-        gfx_textf(0, row, on ? C_HI : C_FG, bg, " %-14s", AG[g].name);
+        int on = g == a_grp, len = (int)strlen(AG[g].name);
+        if (on) { gfx_round(x * CW - 2, ROWY(3), (len + 1) * CW, CH - 1, C_MAG); gfx_text(x, 3, AG[g].name, C_BG, -1); }
+        else gfx_text(x, 3, AG[g].name, C_DIM, -1);
+        x += len + 2;
     }
-    gfx_textf(0, 4 + NAG + 1, C_DIM, -1, " Used: %d", G.cheated);
+    gfx_text(x - 1, 3, "</>", C_DIM, -1);
+    /* the group's commands: Up/Down, or a letter jumps */
     const AGroup *gp = &AG[a_grp];
-    int top = a_cmd > 13 ? a_cmd - 13 : 0;
-    for (int i = top; i < gp->n && i < top + 14; i++) {
-        int on = i == a_cmd, row = 4 + i - top;
+    for (int i = 0; i < gp->n && i < 14; i++) {
+        int on = i == a_cmd, row = 4 + i;
         int bg = on ? (a_focus == 1 ? C_SEL : C_PANEL) : -1;
-        char line[40]; snprintf(line, sizeof line, "/%-9s %s", gp->c[i].name, gp->c[i].desc);
-        gfx_textf(16, row, on ? C_HI : C_FG, bg, "%-37.37s", line);
-        gfx_text(16, row, "/", C_MAG, bg);
+        if (on) gfx_rows(row, 1, bg);
+        gfx_text(1, row, on ? ">" : " ", C_HI, bg);
+        gfx_text(3, row, "/", C_MAG, bg);
+        gfx_text(4, row, gp->c[i].name, on ? C_HI : C_FG, bg);
+        gfx_text(15, row, gp->c[i].desc, on ? C_FG : C_DIM, bg);
     }
     /* the chosen command: its values and the line it will run */
     const ACmd *c = cur_cmd();
     gfx_rows(18, 1, C_PANEL);
-    gfx_textf(1, 18, C_HI, C_PANEL, "%.50s", c->desc);
-    if (!a_nargs) gfx_text(2, 19, "No values needed.", C_DIM, -1);
+    gfx_textf(1, 18, a_focus == 2 ? C_HI : C_DIM, C_PANEL, "%s", a_focus == 2 ? "VALUES   Up/Dn:value  Ent:run  Esc:back"
+                                                                  : "Ent:fill in  </>:group  Up/Dn  A-Z:jump");
+    if (!a_nargs) gfx_text(2, 19, "No values: Enter runs it.", C_DIM, -1);
     for (int f = 0; f < a_nargs; f++) {
         int i = a_arg[f], on = a_focus == 2 && f == a_field, row = 19 + f;
         char lb[20]; arg_label(c->arg[i], lb, sizeof lb);
         const char *ch = arg_choices(c->arg[i]);
-        gfx_textf(2, row, on ? C_HI : C_DIM, -1, "%-12.12s", lb);
+        gfx_text(1, row, on ? ">" : " ", C_HI, -1);
+        gfx_textf(3, row, on ? C_HI : C_DIM, -1, "%-11.11s", lb);
         int bg = on ? C_SEL : C_PANEL;
         if (ch) gfx_textf(15, row, C_CYAN, bg, "< %-14.14s >", a_val[i]);
         else gfx_textf(15, row, C_FG, bg, " %-16.16s%s", a_val[i], on ? "_" : " ");
-        if (on) gfx_text(36, row, ch ? "</> change" : "type to replace", C_DIM, -1);
+        if (on) gfx_text(35, row, ch ? "</> change" : "type to replace", C_DIM, -1);
     }
     char cmd[64]; build(cmd, sizeof cmd);
     gfx_textf(1, 23, C_MAG, -1, "> %.50s", cmd);
@@ -190,39 +199,48 @@ static void step_choice(int f, int d) {
     if (!strcmp(a_val[i], "#")) snprintf(a_val[i], sizeof a_val[i], "%s", open_ticker());
 }
 
+/* a letter: the next command starting with it, in this group first, then the others */
+static int jump(int k) {
+    if (k >= 'A' && k <= 'Z') k += 32;
+    for (int s = 1; s <= 64; s++) {
+        int g = a_grp, i = a_cmd + s, guard = 0;
+        while (i >= AG[g].n && guard++ < NAG) { i -= AG[g].n; g = (g + 1) % NAG; }
+        if (AG[g].c[i].name[0] == k) { a_grp = g; a_cmd = i; load_cmd(); return 1; }
+    }
+    return 0;
+}
+
 int key_admin(int k) {
     const AGroup *gp = &AG[a_grp];
-    if (a_focus == 0) {
-        if (k == K_UP) { a_grp = (a_grp + NAG - 1) % NAG; a_cmd = 0; load_cmd(); return 1; }
-        if (k == K_DOWN) { a_grp = (a_grp + 1) % NAG; a_cmd = 0; load_cmd(); return 1; }
-        if (k == K_RIGHT || k == K_ENTER) { a_focus = 1; load_cmd(); return 1; }
-        return 0;   /* Esc, hubs and the rest work as usual */
-    }
-    if (a_focus == 1) {
+    if (a_focus != 2) {
+        if (k == K_LEFT) { a_grp = (a_grp + NAG - 1) % NAG; a_cmd = 0; load_cmd(); return 1; }
+        if (k == K_RIGHT || k == K_TAB) { a_grp = (a_grp + 1) % NAG; a_cmd = 0; load_cmd(); return 1; }
         if (k == K_UP) { a_cmd = (a_cmd + gp->n - 1) % gp->n; load_cmd(); return 1; }
         if (k == K_DOWN) { a_cmd = (a_cmd + 1) % gp->n; load_cmd(); return 1; }
-        if (k == K_LEFT || k == K_ESC || k == K_BS) { a_focus = 0; return 1; }
-        if (k == K_RIGHT || k == K_ENTER) {
+        if (k == K_ENTER) {
             if (a_nargs) { a_focus = 2; a_field = 0; a_fresh = 1; return 1; }
             char cmd[64]; build(cmd, sizeof cmd); run_command(cmd); return 1;
         }
-        return 0;
+        if ((k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z')) { if (!jump(k)) ui_msg(C_DIM, "No command starts with %c", k); return 1; }
+        return 0;   /* Esc, the hub numbers, Space and the rest work as usual */
     }
     /* the values: everything typed goes into them */
-    int i = a_nargs ? a_arg[a_field] : 0;
-    int is_ch = a_nargs && arg_choices(cur_cmd()->arg[i]) != NULL;
+    int i = a_arg[a_field];
+    int is_ch = arg_choices(cur_cmd()->arg[i]) != NULL;
     if (k == K_ESC) { a_focus = 1; return 1; }
-    if (k == K_UP) { if (a_field > 0) a_field--; a_fresh = 1; return 1; }
+    if (k == K_UP) { if (a_field > 0) a_field--; else a_focus = 1; a_fresh = 1; return 1; }
     if (k == K_DOWN || k == K_TAB) { if (a_field < a_nargs - 1) a_field++; a_fresh = 1; return 1; }
     if (k == K_ENTER) { char cmd[64]; build(cmd, sizeof cmd); run_command(cmd); return 1; }
     if (is_ch && (k == K_LEFT || k == K_RIGHT || k == ' ')) { step_choice(a_field, k == K_LEFT ? -1 : 1); return 1; }
-    if (k == K_LEFT && !is_ch) { a_focus = 1; return 1; }
-    if (!a_nargs) return 1;
-    if (k == K_BS || k == K_DEL) { a_fresh = 0; int l = (int)strlen(a_val[i]); if (l) a_val[i][l - 1] = 0; else if (k == K_BS) a_focus = 1; return 1; }
-    if (k >= 32 && k < 127 && !is_ch) {
+    if (k == K_BS || k == K_DEL) {
+        int l = (int)strlen(a_val[i]); a_fresh = 0;
+        if (l) a_val[i][l - 1] = 0; else if (k == K_BS) a_focus = 1;
+        return 1;
+    }
+    if (k >= 32 && k < 127 && k != ' ' && !is_ch) {
         if (a_fresh) { a_val[i][0] = 0; a_fresh = 0; }
         int l = (int)strlen(a_val[i]);
-        if (l < (int)sizeof a_val[i] - 1 && k != ' ') { a_val[i][l] = (char)k; a_val[i][l + 1] = 0; }
+        if (l < (int)sizeof a_val[i] - 1) { a_val[i][l] = (char)k; a_val[i][l + 1] = 0; }
         return 1;
     }
     return 1;   /* keep hub keys and the rest from firing while typing */

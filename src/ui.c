@@ -457,7 +457,7 @@ static void draw_footer(void) {
                   : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4"
                   : U.screen == SCR_HELP ? (U.hlist ? "Up/Dn Ent:read Esc:market" : "</>:topic Esc:topics")
-                  : U.screen == SCR_ADMIN ? "Up/Dn </> Ent:run Esc:back" : "";
+                  : U.screen == SCR_ADMIN ? "</>:group Up/Dn A-Z:jump Ent Esc" : "";
     draw_keys(0, 25, h);
     draw_keys(47, 25, "Spc +-");
 }
