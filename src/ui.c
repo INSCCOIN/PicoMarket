@@ -342,11 +342,11 @@ void draw_header(void) {
     c = 0;
     int sub = 0, cur = hub_of(&sub);
     if (cur < 0) cur = U.screen == SCR_GOAL || U.screen == SCR_HELP ? -1 : 0;
-    /* if the open hub's pages would not fit, the other hubs show just their number */
+    /* every hub screen: the other hubs show just their number */
     int subw = 0, full = 0;
     if (cur >= 0 && HUBS[cur].n > 1) for (int i = 0; i < HUBS[cur].n; i++) subw += (int)strlen(HUBS[cur].p[i].name) + 1;
     for (int h = 0; h < NHUBS; h++) full += (int)strlen(HUBS[h].name) + 2;
-    int compact = subw && full + subw + 1 > COLS;
+    int compact = cur >= 0; (void)full;
     for (int h = 0; h < NHUBS; h++) {
         const char *nm = compact && h != cur ? "" : HUBS[h].name;
         int on = h == cur, len = (int)strlen(nm) + 1, x = c * CW, y = ROWY(1);
