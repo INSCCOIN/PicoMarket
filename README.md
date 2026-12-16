@@ -6,10 +6,10 @@
 > | Branch | What it is |
 > |---|---|
 > | [main](https://github.com/insccoin/picomarket/tree/main) | **Stable release.** The version to flash and play. Updated from Release-Test once a build has been tested. |
-> | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next release, being tested.** New gameplay (the bank, the 1-9/0 + F1-F10 key layout, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
+> | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next release, being tested.** New gameplay (the bank, the hub menus and F1-F10 keys, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
 > | [V3-Test](https://github.com/insccoin/picomarket/tree/V3-Test) | **Look experiment: "Aurora".** A full graphical redesign (new theme, title screen, panels). Branched before the bank, so it has the older 1-9/0 screen keys. |
 > | [V4-Test](https://github.com/insccoin/picomarket/tree/V4-Test) | **Look experiment: retro MS-DOS.** Text only, drawn like a DOS program with the 16 PC text-mode colours. Branched before the bank, so it has the older 1-9/0 screen keys. |
-> | **V5-Test** (this branch) | **Interface redesign** on top of Release-Test: screens grouped into hubs, a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
+> | **V5-Test** (this branch) | **Interface redesign** on top of Release-Test (its hub menus came from here): a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
 
 A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
