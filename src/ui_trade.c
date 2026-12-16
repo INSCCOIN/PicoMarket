@@ -343,7 +343,7 @@ static const char *const USAGE[][2] = {
     { "bank", "bank   open the Bank" },
     { "deposit", "deposit AMT|all [TERM]  3m 18m 5y .. 30y" },
     { "withdraw", "withdraw N   break deposit N (1% fee)" },
-    { "borrow", "borrow AMT|max [TERM]  term = fixed rate" },
+    { "borrow", "borrow AMT|max [TERM [monthly|yearly]]" },
     { "repay", "repay AMT|all" },
     { "save", "save SLOT" },
     { "load", "load SLOT" },
