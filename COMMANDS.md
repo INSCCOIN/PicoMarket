@@ -20,14 +20,14 @@ In the examples, `NOVA` stands for any ticker.
 | `:` or `Tab` | Command line |
 | `/` | Command line, started with `/` for an admin command |
 | `M` | Main menu |
-| `F1` | Help |
+| `F1` | Help: pick a topic |
 | `F4` | Futures & currencies |
 | `F5` | Quick save |
 | `F6` | Scenario goal |
 | `F7` | Heatmap |
 | `F8` | Full-screen chart |
 | `F9` | Option chain |
-| `F10` | Trade review |
+| `F10` | Admin menu (pick a command, fill in its values, `Enter`) |
 | `B` `S` `H` `C` | Buy, sell, short, cover (Market and Asset screens) |
 | `Q` | Heatmap (Market screen) |
 | `G` / `O` | Big chart / option chain (Asset screen) |

@@ -346,7 +346,8 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
     month and year.
   - **Controls:** starting speed, auto-pause, arrow-key repeat speed.
 - **Earnings calendar.** The Economy tab lists the next stocks to report.
-- **Admin sandbox.** Press `/` and type the command: `/cash 5k`, `/give
+- **Admin sandbox.** `F10` opens a menu of every admin command with fields
+  to fill in. Or press `/` and type it: `/cash 5k`, `/give
   AAPL 100`, `/bank 2 rate dep 6`. `/help` opens the Help pages that list
   them all. Each command used is logged in News and
   counted on the Saves screen.
@@ -379,8 +380,9 @@ inflation, central-bank rates) and a separate crypto boom/bust cycle.
 | `F4` | Futures & currencies |
 | `R` | On Portfolio: trade review |
 | `1`…`7`, `0` | Hubs: 1 Market (list, heatmap), 2 Asset (quote, chart), 3 Me (portfolio, orders, review), 4 World (news, economy, brokers), 5 Desk (futures & FX, log), 6 Saves, 7 Bank, 0 Options (on the open stock). The same number again steps through the hub's pages. `Esc` returns to Market |
-| `F1` | Help |
-| `F7` `F8` `F9` `F10` | Heatmap, full chart, option chain, trade review |
+| `F1` | Help: a list of topics, `Enter` reads one, `←`/`→` the next |
+| `F7` `F8` `F9` | Heatmap, full chart, option chain |
+| `F10` | Admin menu: pick a group and a command, fill in its values, `Enter` runs it |
 | `↑` `↓` `Enter` | Move through lists and open items |
 | `B` `S` `H` `C` | Buy, sell, short or cover the selected asset |
 | `:` or `Tab` | Open the command line (`help` lists commands, `help CMD` explains one) |

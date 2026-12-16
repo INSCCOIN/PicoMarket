@@ -1331,6 +1331,21 @@ static int selftest(void) {
         run_command("admin cash 5");   /* the old way only explains the new one */
         run_command("/bankreset");
     }
+    {   /* F10 admin menu: You & funds > /cash, type an amount, Enter */
+        U.have_game = 1; U.screen = SCR_MARKET; U.cmd_on = U.t_on = 0;
+        double c0 = G.acc[0].cash;
+        const int seq[] = { K_F10, K_DOWN, K_DOWN, K_ENTER, K_ENTER, '7', '5', '0', K_ENTER };
+        for (unsigned i = 0; i < sizeof seq / sizeof *seq; i++) { push_key(seq[i]); ui_frame(); if (!i) CHECK(U.screen == SCR_ADMIN, "F10 opens the admin menu"); }
+        CHECK(fabs(G.acc[0].cash - c0 - 750) < 0.01, "admin menu runs /cash 750");
+        CHECK(U.screen == SCR_ADMIN, "digits typed in a value don't switch hubs");
+        push_key(K_ESC); ui_frame(); push_key(K_ESC); ui_frame(); push_key(K_ESC); ui_frame();
+        CHECK(U.screen == SCR_MARKET, "Esc backs out of the admin menu");
+        push_key(K_F1); ui_frame(); CHECK(U.screen == SCR_HELP && U.hlist, "F1 opens the topic list");
+        push_key(K_DOWN); ui_frame(); push_key(K_ENTER); ui_frame();
+        CHECK(!U.hlist && U.hpage == 1, "Enter reads a topic");
+        push_key(K_ESC); ui_frame(); CHECK(U.hlist, "Esc back to the topics");
+        push_key(K_F1); ui_frame(); CHECK(U.screen == SCR_MARKET, "F1 again closes help");
+    }
     settings_defaults(); settings_save(); settings_apply();
 
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);

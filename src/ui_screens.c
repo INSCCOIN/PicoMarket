@@ -1348,7 +1348,7 @@ static const char *HELP[][18] = {
     " :  a command     /  an admin command",
     " F1 Help   F2/F3 step a day/week  F4 futures",
     " F5 quick save  F6 goal  F7 heatmap  F8 chart",
-    " F9 options  F10 trade review",
+    " F9 options  F10 admin menu",
     " F7/F8/F9 again go back.",
     "",
     "Or type: bank, heat, fut, goal, review, help." },
@@ -1442,17 +1442,98 @@ static const char *HELP[][18] = {
 };
 #define NHELP (int)(sizeof HELP / sizeof HELP[0])
 
+/* the topic list: a short name and what the page covers */
+static const char *const TOPIC[][2] = {
+    { "Basics",          "time, speed, the main keys" },
+    { "Trading",         "the order ticket, order types" },
+    { "Shorts & margin", "shorting, margin calls, prices" },
+    { "Commands",        "everything you can type" },
+    { "Options & chart", "calls, puts, the big chart" },
+    { "Companies",       "crises, bankruptcy, IPOs, saves" },
+    { "Settings",        "features, rules, the journal" },
+    { "Bonds & funds",   "bonds, index funds, analytics" },
+    { "Heatmap & FX",    "heatmap, futures, tips, review" },
+    { "Scenarios",       "scenarios and challenges" },
+    { "Keys & hubs",     "every key and hub page" },
+    { "The banks",       "deposits, loans, bank failures" },
+    { "Admin 1",         "market, time, companies" },
+    { "Admin 2",         "you, the brokers, utility" },
+    { "Admin 3",         "rates, bonds, crypto events" },
+    { "Admin 4",         "the banks" },
+};
+#define NTOPIC (int)(sizeof TOPIC / sizeof TOPIC[0])
+_Static_assert(NTOPIC == NHELP, "one topic per help page");
+
+/* a heading: no lower-case letters before the first two spaces or the end */
+static int help_heading(const char *t) {
+    int up = 0;
+    for (const char *p = t; *p && !(p[0] == ' ' && p[1] == ' '); p++) {
+        if (*p >= 'a' && *p <= 'z') return 0;
+        if (*p >= 'A' && *p <= 'Z') up++;
+    }
+    return up >= 3;
+}
+static void help_line(int row, const char *t) {
+    if (help_heading(t)) { gfx_text(1, row, t, C_HI, -1); return; }
+    int i = 0; while (t[i] == ' ') i++;
+    if (t[i] == '/') {   /* an admin command: the command in magenta, the note after it dim */
+        int e = i; while (t[e] && !(t[e] == ' ' && t[e + 1] == ' ')) e++;
+        char a[64]; int n = e < 63 ? e : 63; memcpy(a, t, n); a[n] = 0;
+        gfx_text(1, row, a, C_MAG, -1); gfx_text(1 + n, row, t + n, C_DIM, -1); return;
+    }
+    if (i >= 2 && t[i]) {   /* an indented key or example: the key part highlighted */
+        int e = i; while (t[e] && !(t[e] == ' ' && t[e + 1] == ' ')) e++;
+        char a[64]; int n = e < 63 ? e : 63; memcpy(a, t, n); a[n] = 0;
+        gfx_text(1, row, a, C_CYAN, -1); gfx_text(1 + n, row, t + n, C_FG, -1); return;
+    }
+    gfx_text(1, row, t, C_FG, -1);
+}
+
+void help_open(int page) {   /* page < 0: the topic list */
+    U.screen = SCR_HELP;
+    if (page >= 0 && page < NHELP) { U.hpage = page; U.hlist = 0; } else U.hlist = 1;
+}
+
 void scr_help(void) {
-    if (U.hpage == 99) U.hpage = NHELP - 4;         /* admin help: its first page */
-    if (U.hpage >= NHELP) U.hpage = NHELP - 1;
-    gfx_textf(44, 2, C_DIM, -1, "page %d/%d", U.hpage + 1, NHELP);
-    for (int i = 0; i < 18 && HELP[U.hpage][i]; i++)
-        gfx_text(0, 3 + i, HELP[U.hpage][i], i == 0 ? C_HI : C_FG, -1);
+    if (U.hpage < 0 || U.hpage >= NHELP) U.hpage = 0;
+    if (U.hlist) {
+        gfx_rows(2, 1, C_PANEL);
+        gfx_text(1, 2, "HELP", C_HI, C_PANEL);
+        gfx_text(7, 2, "pick a topic, Enter to read it", C_DIM, C_PANEL);
+        for (int i = 0; i < NTOPIC; i++) {
+            int row = 4 + i + (i >= 12), on = i == U.hpage, bg = on ? C_SEL : -1;
+            if (i == 12) gfx_text(1, row - 1, "ADMIN (also F10)", C_MAG, -1);
+            if (on) gfx_rows(row, 1, C_SEL);
+            gfx_textf(1, row, on ? C_HI : C_DIM, bg, "%2d", i + 1);
+            gfx_text(4, row, TOPIC[i][0], on ? C_HI : i >= 12 ? C_MAG : C_FG, bg);
+            gfx_text(21, row, TOPIC[i][1], on ? C_FG : C_DIM, bg);
+        }
+        return;
+    }
+    gfx_rows(2, 1, C_SEL);
+    gfx_text(1, 2, HELP[U.hpage][0], C_HI, C_SEL);
+    gfx_textf(COLS - 6, 2, C_DIM, C_SEL, "%2d/%d", U.hpage + 1, NHELP);
+    for (int i = 1; i < 18 && HELP[U.hpage][i]; i++) help_line(3 + i, HELP[U.hpage][i]);
+    /* where the arrows lead */
+    gfx_textf(1, 23, C_DIM, -1, "%s%.18s", U.hpage > 0 ? "< " : "  ", U.hpage > 0 ? TOPIC[U.hpage - 1][0] : "");
+    if (U.hpage < NHELP - 1) {
+        char r[32]; snprintf(r, sizeof r, "%.18s >", TOPIC[U.hpage + 1][0]);
+        gfx_text(COLS - 1 - (int)strlen(r), 23, r, C_DIM, -1);
+    }
 }
 
 int key_help(int k) {
+    if (U.hlist) {
+        if (k == K_DOWN) { if (U.hpage < NHELP - 1) U.hpage++; return 1; }
+        if (k == K_UP) { if (U.hpage > 0) U.hpage--; return 1; }
+        if (k == K_PGDN) { U.hpage = NHELP - 1; return 1; }
+        if (k == K_PGUP) { U.hpage = 0; return 1; }
+        if (k == K_ENTER || k == K_RIGHT) { U.hlist = 0; return 1; }
+        return 0;
+    }
     if (k == K_RIGHT || k == K_DOWN || k == K_PGDN) { if (U.hpage < NHELP - 1) U.hpage++; return 1; }
     if (k == K_LEFT || k == K_UP || k == K_PGUP) { if (U.hpage > 0) U.hpage--; return 1; }
+    if (k == K_ESC || k == K_BS || k == K_ENTER) { U.hlist = 1; return 1; }
     return 0;
 }
 
@@ -1545,7 +1626,7 @@ int key_menu(int k) {
         case 2: scen_open(); break;
         case 3: U.have_game = 1; if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.screen = SCR_SAVES; break;
         case 4: U.screen = SCR_SETTINGS; U.set_sel = 0; U.set_scroll = 0; U.set_sd = 0; U.set_confirm = 0; break;
-        case 5: if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.have_game = 1; U.screen = SCR_HELP; break;
+        case 5: if (!G.magic) { NewGameOpts o = U.ng; o.seed = 1; world_new(&o); } U.have_game = 1; help_open(-1); break;
     }
     return 1;
 }

@@ -8,7 +8,7 @@
 enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_ORDERS, SCR_BANK, SCR_NEWS,
        SCR_LOG, SCR_MACRO, SCR_BROKERS, SCR_SAVES, NUM_SCR,
        SCR_MENU = 100, SCR_NEWGAME, SCR_SETTINGS, SCR_CHART, SCR_OPTIONS, SCR_HEAT, SCR_DERIV, SCR_SCEN, SCR_GOAL, SCR_EDIT,
-       SCR_HELP };
+       SCR_HELP, SCR_ADMIN };
 
 enum { F_ALL, F_STOCKS, F_CRYPTO, F_BONDS, F_ETFS, F_WATCH, NUM_F };
 enum { SORT_LIST, SORT_CHG, SORT_MOM, SORT_VOL, SORT_CAP, SORT_PRICE, NUM_SORT };
@@ -27,7 +27,7 @@ typedef struct {
     /* list screens */
     int eco_view, cal_scroll, port_an;   /* port_an: 1 analytics, 2 trade review */
     int heat_mode, heat_metric, heat_sel, dsel, dlots;
-    int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel, ksel;
+    int psel, nscroll, nfilter, lscroll, ltape, osel, bsel, hpage, ssel, ksel, hlist;
     /* menus */
     int menu_sel, ng_sel;
     NewGameOpts ng;
@@ -100,6 +100,8 @@ void scr_brokers(void);  int key_brokers(int k);
 void scr_macro(void);    int key_macro(int k);
 void scr_saves(void);    int key_saves(int k);
 void scr_help(void);
+void help_open(int page);   /* < 0: the topic list */
+void scr_admin(void); int key_admin(int k); void admin_open(void);
 void scr_bank(void);
 int  key_bank(int k);     int key_help(int k);
 void scr_menu(void);     int key_menu(int k);

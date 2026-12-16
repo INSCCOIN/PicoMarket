@@ -531,8 +531,8 @@ static int bank_tok(const char *t, int bare_ok) {
 
 static void admin_cmd(void) {
     if (ntok < 2 || eq(tok[1], "help")) {
-        ui_msg(C_MAG, "Admin commands: see the last Help pages");
-        U.screen = SCR_HELP; U.hpage = 99;
+        ui_msg(C_MAG, "The admin menu (F10). Help has them all too");
+        admin_open();
         return;
     }
     const char *c = tok[1];
@@ -1157,7 +1157,7 @@ void run_command(const char *line_in) {
     else if (eq(c, "help") || eq(c, "?")) {
         const char *u = ntok > 1 ? cmd_usage(tok[1]) : NULL;
         if (u) ui_msg(C_HI, "%s", u);
-        else { U.screen = SCR_HELP; U.hpage = 3; }
+        else help_open(3);
     }
     else ui_msg(C_DN, "Unknown command '%s' (try help)", c);
 }
