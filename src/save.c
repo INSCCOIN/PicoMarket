@@ -659,6 +659,7 @@ int load_game(int slot) {
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
     sanitize();
     bank_setup(0);   /* an older save gets its banks now */
+    index_reset();
     G.hdr_eq = equity_of(0);
     return match ? 1 : 2;
 }
