@@ -331,6 +331,40 @@ void ui_hit(int c0, int row, int w, int id, HitFn cb) {
     if (nhits < 400) hits[nhits++] = (Hit){ (short)c0, (short)(c0 + w), (short)row, id, cb };
 }
 
+/* keys drawn as keycaps: a click sends the key, even into an open entry.
+ * KC_GLOBAL marks keys that skip the screen's own keys (M is a menu key on
+ * the market but moving averages on the chart). */
+#define KC_GLOBAL 0x10000
+typedef struct { short x0, x1, y; int key; } KeyCap;
+static KeyCap kcap[160];
+static int nkcap;
+void ui_keycap(int x, int y, int w, int key) {
+    if (nkcap < 160 && key) kcap[nkcap++] = (KeyCap){ (short)x, (short)(x + w), (short)y, key };
+}
+/* what a keycap label sends: "Ent", "Up", "Dn", "<", "B", "F5", "Spc" ... */
+static int key_named(const char *w, int n) {
+    static const struct { const char *s; int k; } N[] = {
+        { "Up", K_UP }, { "Dn", K_DOWN }, { "Down", K_DOWN }, { "PgUp", K_PGUP }, { "PgDn", K_PGDN },
+        { "Left", K_LEFT }, { "Right", K_RIGHT }, { "<", K_LEFT }, { ">", K_RIGHT }, { "Ent", K_ENTER },
+        { "Enter", K_ENTER }, { "Esc", K_ESC }, { "Spc", ' ' }, { "Space", ' ' }, { "Backspace", K_BS },
+        { "Bksp", K_BS }, { "Tab", K_TAB }, { "F1", K_F1 }, { "F2", K_F2 }, { "F3", K_F3 }, { "F4", K_F4 },
+        { "F5", K_F5 }, { "F6", K_F6 }, { "F7", K_F7 }, { "F8", K_F8 }, { "F9", K_F9 }, { "F10", K_F10 } };
+    for (unsigned i = 0; i < sizeof N / sizeof *N; i++) if ((int)strlen(N[i].s) == n && !strncmp(N[i].s, w, n)) return N[i].k;
+    if (n == 1) return w[0] >= 'A' && w[0] <= 'Z' ? w[0] + 32 : (unsigned char)w[0];
+    return 0;
+}
+/* a keycap label at column col: "B/S/H/C", "Up/Dn", "</>", "+-" become one click area per key */
+static void keycap_token(int col, int y, const char *s, int n) {
+    if (n == 2 && s[0] == '+' && s[1] == '-') { ui_keycap(col * CW, y, CW, '+'); ui_keycap((col + 1) * CW, y, CW, '-'); return; }
+    int i = 0;
+    while (i < n) {
+        int j = i; while (j < n && !(s[j] == '/' && j > i)) j++;
+        int k = key_named(s + i, j - i);
+        if (k) ui_keycap((col + i) * CW, y, (j - i) * CW + 1, k);
+        i = j + 1;
+    }
+}
+
 /* where the tabs were drawn, for the mouse: columns [c0, c1) */
 typedef struct { short c0, c1, hub, sub; } TabHit;
 static TabHit tab_hit[24];
@@ -386,6 +420,7 @@ void draw_header(void) {
         if (c + w > right) break;
         if (CFG.hdr_speed && i == speed_i) {   /* the clock: a pill, orange when paused */
             gfx_round(c * CW, y0 + 1, w * CW + 3, CH - 3, U.running ? C_UPBG : C_ORANGE);
+            ui_keycap(c * CW, y0, w * CW + 3, ' ' | KC_GLOBAL);   /* a click starts or stops the clock */
             gfx_text_px(c * CW + 2, y0, txt[i], U.running ? C_UP : C_BG, -1);
         } else gfx_text(c, 0, txt[i], col[i], C_BAR);
         if (i + 1 < n && gap >= 2) gfx_fill((c + w) * CW + gap * CW / 2 + 1, y0 + 2, 1, CH - 5, C_DARK);
@@ -476,7 +511,12 @@ void draw_keys(int col, int row, const char *s) {
         int n = 0; while (s[n] && s[n] != ' ') n++;
         int k = 0; while (k < n && s[k] != ':') k++;
         int key = k < n ? k : (is_key_word(s, n) ? n : 0);
-        if (key) gfx_round(col * CW, y + 1, key * CW + 1, CH - 2, C_DARK);
+        if (key) {
+            int hov = ui_mx >= col * CW && ui_mx < (col + key) * CW + 1 && ui_my >= y && ui_my < y + CH;
+            gfx_round(col * CW, y + 1, key * CW + 1, CH - 2, hov ? C_SEL : C_DARK);
+            if (hov) ui_hover(col * CW, y, key * CW + 1, CH);
+            keycap_token(col, y, s, key);
+        }
         for (int i = 0; i < n && col + i < COLS; i++) {
             if (i == k && k < n) continue;                /* the ':' becomes a gap */
             gfx_char_px((col + i) * CW + 1, y, s[i], i < key ? C_FG : C_DIM, -1);
@@ -592,7 +632,11 @@ static void draw_footer(void) {
                   : U.screen == SCR_HELP ? (U.hlist ? "Up/Dn Ent:read Esc:market" : "</>:topic Esc:topics F1:back")
                   : U.screen == SCR_ADMIN ? "</>:group Up/Dn A-Z:jump Ent Esc" : "";
     draw_keys(0, R_KEYS, h);
-    draw_keys(COLS - 6 - (WIDE ? 1 : 0), R_KEYS, "Spc +-");
+    /* the right end: the clock, and on wide screens what else needs a key */
+    const char *rk = WIDE ? "F1:help F2:next day F5:save Tab:type M:menu Spc +-" : "Spc +-";
+    int k0 = nkcap;
+    draw_keys(COLS - (int)strlen(rk) - (WIDE ? 1 : 0), R_KEYS, rk);
+    for (int i = k0; i < nkcap; i++) kcap[i].key |= KC_GLOBAL;
 }
 
 /* ---------- main loop ---------- */
@@ -629,16 +673,60 @@ static int wide_screen(int s) {
     }
     return 0;
 }
+/* ---------- the on-screen keyboard ----------
+ * When something wants typed text and the last input was the mouse, a small
+ * keyboard sits in the bottom-right corner: numbers (with k m b for short
+ * amounts) or letters. Its keys are keycaps, so clicks type into the entry. */
+static int osk_mode(void) {
+    if (!U.mouse_mode) return 0;
+    if (U.cmd_on) return 2;
+    if (U.t_on || U.op_entry || U.screen == SCR_NEWGAME) return 1;
+    if (U.screen == SCR_ADMIN && admin_typing()) return 2;
+    return scen_typing();
+}
+static void osk_draw(void) {
+    int m = osk_mode();
+    if (!m) return;
+    static const char *const NUMS[] = { "7 8 9 k Bksp", "4 5 6 m Esc", "1 2 3 b Enter", "0 . t" };
+    static const char *const ALPH[] = { "1 2 3 4 5 6 7 8 9 0 - . / Bksp", "q w e r t y u i o p @ $ %",
+                                        "a s d f g h j k l : , Enter", "z x c v b n m Space Esc" };
+    const char *const *L = m == 1 ? NUMS : ALPH;
+    int wcols = 0;
+    for (int r = 0; r < 4; r++) {
+        int w = 0; const char *s = L[r];
+        while (*s) { int n = 0; while (s[n] && s[n] != ' ') n++; w += (n == 1 ? 3 : n + 2) + 1; s += n; while (*s == ' ') s++; }
+        if (w > wcols) wcols = w;
+    }
+    int rows_h = CH + 3, x0 = SCR_W - wcols * CW - 6, y0 = SCR_H - 2 * CH - 4 * rows_h - 8;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    gfx_fill(x0 - 4, y0 - 4, wcols * CW + 8, 4 * rows_h + 6, C_PANEL);
+    gfx_fill(x0 - 4, y0 - 4, wcols * CW + 8, 1, C_HI);
+    for (int r = 0; r < 4; r++) {
+        const char *s = L[r]; int x = x0, y = y0 + r * rows_h;
+        while (*s) {
+            int n = 0; while (s[n] && s[n] != ' ') n++;
+            int w = (n == 1 ? 3 : n + 2) * CW, k = n == 1 ? (unsigned char)s[0] : key_named(s, n);
+            int hov = ui_mx >= x && ui_mx < x + w && ui_my >= y && ui_my < y + CH + 1;
+            gfx_round(x, y, w, CH + 1, hov ? C_SEL : C_DARK);
+            if (hov) ui_hover(x, y, w, CH + 1);
+            for (int i = 0; i < n; i++) gfx_char_px(x + (w - n * CW) / 2 + i * CW, y, s[i], n == 1 ? C_FG : C_HI, -1);
+            ui_keycap(x, y, w, k);
+            x += w + CW; s += n; while (*s == ' ') s++;
+        }
+    }
+}
+
 static void draw(void) {
     gfx_use_full(wide_screen(U.screen));
-    gfx_nsel = 0; tab_n = 0; nhits = 0; nzones = 0;
+    gfx_nsel = 0; tab_n = 0; nhits = 0; nzones = 0; nkcap = 0;
     gfx_clear(C_BG);
     gfx_tabs_bottom = 0;
-    if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
-    if (U.screen == SCR_NEWGAME) { scr_newgame(); gfx_flush(0); return; }
-    if (U.screen == SCR_SCEN) { scr_scen(); gfx_flush(0); return; }
-    if (U.screen == SCR_EDIT) { scr_edit(); gfx_flush(0); return; }
-    if (U.screen == SCR_SETTINGS) { scr_settings(); gfx_flush(0); return; }
+    if (U.screen == SCR_MENU) { scr_menu(); osk_draw(); gfx_flush(0); return; }
+    if (U.screen == SCR_NEWGAME) { scr_newgame(); osk_draw(); gfx_flush(0); return; }
+    if (U.screen == SCR_SCEN) { scr_scen(); osk_draw(); gfx_flush(0); return; }
+    if (U.screen == SCR_EDIT) { scr_edit(); osk_draw(); gfx_flush(0); return; }
+    if (U.screen == SCR_SETTINGS) { scr_settings(); osk_draw(); gfx_flush(0); return; }
     gfx_tabs_bottom = CFG.tabs_bottom;
     draw_header();
     switch (U.screen) {
@@ -662,6 +750,7 @@ static void draw(void) {
     }
     draw_footer();
     if (U.t_on) ticket_draw();
+    osk_draw();
     gfx_flush(0);
 }
 
@@ -901,8 +990,20 @@ static void mouse_event(int m, int x, int y) {
         if (!typing) feed_key(m == M_WHEEL_UP ? K_UP : K_DOWN);
         return;
     }
-    if (m == M_RIGHT) { feed_key(K_ESC); return; }
+    if (m == M_RIGHT) { U.mouse_mode = 1; feed_key(K_ESC); return; }
     if (m != M_LEFT) return;
+    U.mouse_mode = 1; U.dirty = 1;
+    for (int i = nkcap - 1; i >= 0; i--) {
+        if (x < kcap[i].x0 || x >= kcap[i].x1 || y < kcap[i].y || y >= kcap[i].y + CH + 1) continue;
+        int k = kcap[i].key;
+        if (k & KC_GLOBAL) {   /* the clock, help, save, menu: whatever screen or entry is open */
+            k &= ~KC_GLOBAL;
+            if (k == 'm' || k == K_TAB) { U.t_on = U.cmd_on = 0; U.op_entry = 0; }
+            global_key(k); handle_events();
+        }
+        else feed_key(k);
+        return;
+    }
     if (has_header() && y >= ROWY(1) && y < ROWY(1) + CH) {
         /* a tab: go there directly (never as a typed digit), leaving any entry */
         int c = x / CW;
@@ -948,7 +1049,7 @@ static void mouse_step(void) {
 
 void ui_frame(void) {
     int k, got = 0, mx, my;
-    while ((k = plat_key()) >= 0) { got = 1; mclick.on = 0; feed_key(k); }
+    while ((k = plat_key()) >= 0) { got = 1; mclick.on = 0; if (U.mouse_mode) { U.mouse_mode = 0; U.dirty = 1; } feed_key(k); }
     while ((k = plat_mouse(&mx, &my)) >= 0) {   /* moves all at once, anything else one a frame */
         got = 1; mouse_event(k, mx, my);
         if (k != M_MOVE) break;

@@ -417,6 +417,12 @@ static int start_code(void) {
     return 1;
 }
 
+/* the screen is taking typed text: 2 = letters, for the on-screen keyboard */
+int scen_typing(void) {
+    if (U.screen == SCR_EDIT) return ed_typing ? 2 : 0;
+    if (U.screen == SCR_SCEN && n_custom >= 0 && U.scn_sel == row_code()) return 2;
+    return 0;
+}
 int key_scen(int k) {
     if (n_custom < 0) refresh();
     int total = rows_total();
@@ -539,7 +545,7 @@ void scr_goal(void) {
         else if (s->why == WHY_INVEST) gfx_textf(1, 19, C_FG, -1, "Under %d%% invested at two closes in a row.", need);
     }
     gfx_textf(1, 18, C_FG, -1, "Return %+.1f%%%s", s->final * 100, s->ranked ? "" : "  (unranked: admin commands used)");
-    gfx_text(0, 21, "Enter: main menu.  Esc: keep playing this world", C_DIM, -1);
+    draw_keys(0, 21, "Ent:main menu.  Esc:keep playing this world");
     gfx_text(0, 22, "(free play, the result stays as it is).", C_DIM, -1);
     gfx_text(0, 23, "S: save this as one of your own.", C_DIM, -1);
 }

@@ -169,8 +169,7 @@ void scr_admin(void) {
     /* the chosen command: its values and the line it will run */
     const ACmd *c = cur_cmd();
     gfx_rows(18, 1, C_PANEL);
-    gfx_textf(1, 18, a_focus == 2 ? C_HI : C_DIM, C_PANEL, "%s", a_focus == 2 ? "VALUES   Up/Dn:value  Ent:run  Esc:back"
-                                                                  : "Ent:fill in  </>:group  Up/Dn  A-Z:jump");
+    draw_keys(1, 18, a_focus == 2 ? "VALUES   Up/Dn:value  Ent:run  Esc:back" : "Ent:fill in  </>:group  Up/Dn  A-Z:jump");
     if (!a_nargs) gfx_text(2, 19, "No values: Enter runs it.", C_DIM, -1);
     for (int f = 0; f < a_nargs; f++) {
         int i = a_arg[f], on = a_focus == 2 && f == a_field, row = 19 + f;
@@ -210,6 +209,7 @@ static int jump(int k) {
     return 0;
 }
 
+int admin_typing(void) { return a_focus == 2; }
 int key_admin(int k) {
     const AGroup *gp = &AG[a_grp];
     if (a_focus != 2) {

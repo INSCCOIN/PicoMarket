@@ -69,8 +69,21 @@ Microsoft as a false positive at https://www.microsoft.com/wdsi/filesubmission.
   the screen's size) in the `PicoMarket` save folder.
 - In Settings and Help a click picks the item directly; a second click on a
   setting changes it.
-- A click never types into an open entry (a quantity, the ticket or the
-  command line): clicking a tab closes the entry and goes to that page.
+- **Every key shown is a button.** The keys on the hint line at the bottom
+  (and on the Bank, Options, Admin and scenario screens) are keycaps: click
+  `B` to buy, `Ent` to open, `</>` to change a value, `Esc` to go back.
+- **The right end of the hint line** has the rest: `F1` help, `F2` next day,
+  `F5` quick save, `Tab` the command line, `M` the main menu, `Spc` to start
+  or stop the clock and `+` `-` for the speed. The orange PAUSE badge in the
+  header starts and stops the clock too.
+- **On-screen keyboard:** when something wants typing (the command line, a
+  quantity in the ticket, a bank amount, an options count, a scenario name,
+  a share code, admin values) and you are using the mouse, a keyboard opens
+  in the bottom-right corner: numbers with `k` `m` `b` `t` for short amounts,
+  or letters for commands and names. Press any real key and it goes away.
+- Clicking anywhere else never types into an open entry: clicking a tab
+  closes the entry and goes to that page.
+- Everything works from the keyboard alone too: every button has its key.
 
 ## Numbers
 

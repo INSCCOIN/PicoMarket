@@ -616,8 +616,9 @@ void scr_options(void) {
     char fc[24]; fmt_money(fc, free_cash(0));
     if (U.op_entry) {
         gfx_rows(15, 1, C_SEL);
-        gfx_textf(0, 15, C_HI, C_SEL, " Contracts: %d_   Enter buys, Esc cancels", U.op_qty);
-    } else gfx_textf(0, 15, C_DIM, -1, "Enter: pick how many and buy. Free cash %s", fc);
+        gfx_textf(0, 15, C_HI, C_SEL, " Contracts: %d_", U.op_qty);
+        draw_keys(18, 15, "Ent:buys  Esc:cancels");
+    } else { draw_keys(0, 15, "Ent:pick how many and buy."); gfx_textf(28, 15, C_DIM, -1, "Free cash %s", fc); }
     gfx_text(0, 16, call ? "Pays if the price ends above the strike." : "Pays if the price ends below the strike.", C_DIM, -1);
 
     /* holdings on this stock */

@@ -51,7 +51,7 @@ void scr_bank(void) {
         if (bank_debt_at(i) > 0) gfx_char_px((R - 2) * CW, ROWY(r), '-', C_ORANGE, -1);
         else if (G.bk_dep[i] > 0) gfx_char_px((R - 2) * CW, ROWY(r), '+', C_UP, -1);
     }
-    gfx_text(1, 11, "</>", C_HI, -1); gfx_text(5, 11, "pick a bank", C_DIM, -1);
+    draw_keys(1, 11, "</>:pick a bank");
 
     /* ---- left, below: your credit ---- */
     int g = credit_grade();
@@ -134,10 +134,7 @@ void scr_bank(void) {
     if (!any) gfx_text(R + 1, 19 + d, "none   L: borrow 50k 10y", C_DARK, -1);
 
     /* the keys */
-    gfx_text(R, R_END - 1, "D", C_HI, -1);  gfx_text(R + 2, R_END - 1, "dep", C_DIM, -1);
-    gfx_text(R + 7, R_END - 1, "W", C_HI, -1);  gfx_text(R + 9, R_END - 1, "withdraw", C_DIM, -1);
-    gfx_text(R + 19, R_END - 1, "L", C_HI, -1); gfx_text(R + 21, R_END - 1, "borrow", C_DIM, -1);
-    gfx_text(R + 29, R_END - 1, "R", C_HI, -1); gfx_text(R + 31, R_END - 1, "repay", C_DIM, -1);
+    draw_keys(R, R_END - 1, "D:dep  W:withdraw  L:borrow  R:repay");
 }
 
 /* ===================== the bank on a big screen =====================
@@ -331,11 +328,7 @@ static void scr_bank_wide(void) {
 
     /* the keys */
     int kr = R_END - 1, kc = 1;
-    static const char *const KEYS[][2] = { { "Up/Dn", "pick a bank" }, { "D", "deposit" }, { "W", "withdraw" }, { "L", "borrow" }, { "R", "repay" } };
-    for (int i = 0; i < 5; i++) {
-        gfx_text(kc, kr, KEYS[i][0], C_HI, -1); kc += (int)strlen(KEYS[i][0]) + 1;
-        gfx_text(kc, kr, KEYS[i][1], C_DIM, -1); kc += (int)strlen(KEYS[i][1]) + 3;
-    }
+    draw_keys(kc, kr, "Up/Dn:pick a bank   D:deposit   W:withdraw   L:borrow   R:repay");
 }
 
 int key_bank(int k) {

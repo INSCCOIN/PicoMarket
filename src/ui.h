@@ -51,6 +51,7 @@ typedef struct {
     int t_on, t_field;
     Order t;
     int t_edit;        /* typing a number */
+    int mouse_mode;    /* the last click or key came from the mouse: show the on-screen keyboard */
     char t_buf[16];
     int t_slices;
     float t_trail_pct;
@@ -117,6 +118,9 @@ int  heat_click(int x, int y);             /* the heatmap: 1 when a tile took th
 int  chart_export_png(void);               /* the big chart to a PNG file next to the saves */
 typedef void (*HitFn)(int id);
 void ui_hit(int c0, int row, int w, int id, HitFn cb);
+void ui_keycap(int x, int y, int w, int key);   /* a click on [x, x+w) x one row at pixel y sends key */
+int  scen_typing(void);
+int  admin_typing(void);
 void fund_lines(int ai, int c0, int r0, int r1);   /* an asset's fundamentals, a line each */
 void help_open(int page);   /* < 0: the topic list */
 void scr_admin(void); int key_admin(int k); void admin_open(void);
