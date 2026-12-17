@@ -51,6 +51,7 @@ void scr_bank(void) {
         else if (G.bk_dep[i] > 0) gfx_text(R - 5, r + 1, "dep", C_UP, -1);
     }
     gfx_text(1, 11, "dep/line %", C_DARK, -1);
+    gfx_text(1, 12, "</>", C_HI, -1); gfx_text(5, 12, "pick a bank", C_DIM, -1);
 
     /* ---- left, below: your credit ---- */
     int g = credit_grade();
