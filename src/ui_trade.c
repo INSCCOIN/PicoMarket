@@ -193,18 +193,19 @@ static void ticket_draw_320(void);
  * dialog in the middle, over a dimmed screen */
 void ticket_draw(void) {
     if (!WIDE) { ticket_draw_320(); return; }
-    int x = (SCR_W - 320) / 2, y = (ROWY(R_STAT) - ROWY(2) - 22 * CH) / 2 + ROWY(2) - ROWY(2) - 2;
+    int vw = SCR_W - 8 * CW; if (vw > 108 * CW) vw = 108 * CW; vw &= ~1;
+    int x = ((SCR_W - vw) / 2) & ~1, y = (ROWY(R_STAT) - ROWY(2) - 22 * CH) / 2 - 2;
     if (y < 0) y = 0;
     gfx_shadow(0, ROWY(2), SCR_W, ROWY(R_STAT) - ROWY(2));
-    gfx_fill(x - 3, y + ROWY(2) - 3, 326, 23 * CH + 6, C_BG);
-    gfx_box(x - 3, y + ROWY(2) - 3, 326, 23 * CH + 6, C_DARK);
-    gfx_view(x, y, 320, 320);
+    gfx_fill(x - 3, y + ROWY(2) - 3, vw + 6, 23 * CH + 6, C_BG);
+    gfx_box(x - 3, y + ROWY(2) - 3, vw + 6, 23 * CH + 6, C_DARK);
+    gfx_view(x, y, vw, 320);
     ticket_draw_320();
     gfx_view_end();
 }
 static void ticket_draw_320(void) {
     const Asset *a = &G.a[U.t.asset];
-    const int L = 0, LW = 26, c0 = 27, w = COLS - c0;   /* left pane, ticket pane */
+    const int L = 0, LW = COLS > 53 ? COLS - 40 : 26, c0 = LW + 1, w = COLS - c0;   /* left pane, ticket pane */
     int col = is_buy(U.t.side) ? C_UP : C_DN;
     char b1[24], b2[24], b3[24];
     gfx_fill(0, ROWY(2), SCR_W, ROWY(24) - ROWY(2), C_BG);
@@ -215,7 +216,7 @@ static void ticket_draw_320(void) {
     gfx_text(L, 2, a->tk, asset_color(a), -1);
     gfx_text(L + 6, 2, b1, C_FG, -1);
     gfx_text(L + 7 + (int)strlen(b1), 2, b2, pct_color(dc), -1);
-    draw_chart(L * CW, ROWY(3), LW * CW - 4, 7 * CH, U.t.asset, 20, 1);
+    draw_chart(L * CW, ROWY(3), LW * CW - 4, 7 * CH, U.t.asset, LW > 40 ? 60 : 20, 1);
     gfx_rows(11, 1, C_PANEL);
     gfx_fill(LW * CW - 2, ROWY(11), SCR_W, CH, C_BG);
     gfx_text(L, 11, " ORDER BOOK", C_DIM, C_PANEL);
@@ -709,7 +710,7 @@ static void admin_cmd(void) {
     }
     if (eq(c, "bank") && ntok > 3) {     /* /bank N rate dep|loan PCT|market, /bank N fail, /bank N tie TK */
         int bk = bank_tok(tok[2], 1);
-        if (bk < 0) { ui_msg(C_DN, "Bank 1, 2 or 3"); return; }
+        if (bk < 0) { ui_msg(C_DN, "Bank 1 to 8"); return; }
         if (eq(tok[3], "fail")) { bank_fail(bk); return; }
         if (eq(tok[3], "tie") && ntok > 4) {
             int ai = asset_arg(4); if (ai < 0) return;
@@ -1139,20 +1140,20 @@ void run_command(const char *line_in) {
         else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or no SD card", slot_file(s));
     }
     else if (eq(c, "speed")) {
-        /* speed x1.5 | speed 3s (real seconds per game hour) | speed max (x50) | speed (list) */
+        /* speed x1.5 | speed 3s (real seconds per game hour) | speed max (x100) | speed (list) */
         const char *t = ntok > 1 ? tok[1] : "";
         size_t L = strlen(t);
         double v = atof(t[0] == 'x' || t[0] == 'X' ? t + 1 : t);
         if (!L) { char b[16]; speed_label(b); ui_msg(C_DIM, "Speed %s. Try speed x1.5, speed 3s, speed max", b); }
         else if (eq(t, "max")) { U.custom_ms = 0; U.speed = NSPEED - 1; U.running = 1; }
         else if (L > 1 && (t[L - 1] == 's' || t[L - 1] == 'S') && v > 0) {
-            if (v < 0.04) v = 0.04;   /* x50 */
+            if (v < 0.02) v = 0.02;   /* x100 */
             if (v > 600) v = 600;
             U.custom_ms = (uint32_t)(v * 1000 + 0.5); U.running = 1;
         }
         else if (v > 0) {
             if (v < 0.05) v = 0.05;
-            if (v > 50) v = 50;
+            if (v > 100) v = 100;
             int hit = -1;
             for (int i = 0; i < NSPEED; i++) if (fabs(atof(SPEED_TXT[i] + 1) - v) < 1e-6) hit = i;
             if (hit >= 0) { U.speed = hit; U.custom_ms = 0; }

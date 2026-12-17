@@ -7,11 +7,11 @@
 
 UI U;
 
-/* x1 = one game hour every 2 real seconds; x50 is the fastest */
+/* x1 = one game hour every 2 real seconds; x100 is the fastest */
 const char *const SPEED_TXT[NSPEED] = { "x0.25", "x0.5", "x1", "x1.5", "x2", "x3", "x4", "x6", "x8",
-                                        "x12", "x16", "x20", "x30", "x50" };
+                                        "x12", "x16", "x20", "x30", "x50", "x100" };
 static const uint16_t SPEED_X100[NSPEED] = { 25, 50, 100, 150, 200, 300, 400, 600, 800,
-                                             1200, 1600, 2000, 3000, 5000 };
+                                             1200, 1600, 2000, 3000, 5000, 10000 };
 
 /* real milliseconds per game hour; U.custom_ms overrides the ladder (speed 3s, speed x7) */
 uint32_t speed_ms(void) {
@@ -285,6 +285,13 @@ static void hub_key(int h) {
     }
     if (HUBS[h].p[0].scr == SCR_OPTIONS && CFG.f_options) ui_msg(C_DIM, "Options are on stocks: open one first");
     else ui_msg(C_DIM, "That page is off in Settings");
+}
+
+typedef struct { short c0, c1, row; int id; HitFn cb; } Hit;
+static Hit hits[400];
+static int nhits;
+void ui_hit(int c0, int row, int w, int id, HitFn cb) {
+    if (nhits < 400) hits[nhits++] = (Hit){ (short)c0, (short)(c0 + w), (short)row, id, cb };
 }
 
 /* where the tabs were drawn, for the mouse: columns [c0, c1) */
@@ -571,16 +578,18 @@ void ui_init(void) {
 static int wide_screen(int s) {
     switch (s) {
         case SCR_MARKET: case SCR_ASSET: return 1;
-        case SCR_PORT: return !U.port_an;
+        case SCR_PORT: return 1;
         case SCR_ORDERS: case SCR_LOG: case SCR_NEWS: case SCR_BROKERS: return 1;
-        case SCR_MACRO: return U.eco_view == 0;
+        case SCR_MACRO: return 1;
         case SCR_HEAT: case SCR_CHART: case SCR_OPTIONS: case SCR_DERIV: case SCR_BANK: return 1;
+        case SCR_SETTINGS: return !U.set_sd;
+        case SCR_SAVES: case SCR_HELP: case SCR_ADMIN: case SCR_GOAL: return 1;
     }
     return 0;
 }
 static void draw(void) {
     gfx_use_full(wide_screen(U.screen));
-    gfx_nsel = 0; tab_n = 0;
+    gfx_nsel = 0; tab_n = 0; nhits = 0;
     gfx_clear(C_BG);
     gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
@@ -815,7 +824,7 @@ static void feed_key(int k) {
  * Wheel: up and down. Right button: Esc. Left button: a tab picks that page;
  * a row of a list moves the selection there, one step a frame, and a click on
  * the row already selected is Enter. */
-static struct { int on, x, y, last_y, steps; } mclick;
+static struct { int on, x, y, last_d, steps; } mclick;
 
 static GRect *sel_at(int x) {
     GRect *best = NULL;
@@ -828,45 +837,58 @@ static int has_header(void) {
 }
 static void mouse_event(int m, int x, int y) {
     mclick.on = 0;
+    int typing = U.t_on || U.cmd_on || U.op_entry;
     if (m == M_WHEEL_UP || m == M_WHEEL_DOWN) {
-        for (int i = 0; i < 3; i++) feed_key(m == M_WHEEL_UP ? K_UP : K_DOWN);
+        if (!typing) feed_key(m == M_WHEEL_UP ? K_UP : K_DOWN);
         return;
     }
     if (m == M_RIGHT) { feed_key(K_ESC); return; }
     if (m != M_LEFT) return;
-    if (has_header() && !U.t_on && !U.cmd_on && y >= ROWY(1) && y < ROWY(1) + CH) {
+    if (has_header() && y >= ROWY(1) && y < ROWY(1) + CH) {
+        /* a tab: go there directly (never as a typed digit), leaving any entry */
         int c = x / CW;
         for (int i = 0; i < tab_n; i++) {
             if (c < tab_hit[i].c0 || c >= tab_hit[i].c1) continue;
             int h = tab_hit[i].hub, want = tab_hit[i].sub, sub = 0;
-            if (want < 0) { if (hub_of(&sub) != h) feed_key(HUBS[h].key); return; }
-            for (int n = 0; n < HUBS[h].n + 1; n++) {
-                if (hub_of(&sub) == h && sub == want) break;
-                feed_key(HUBS[h].key);
+            if (want < 0) {
+                if (hub_of(&sub) == h) return;
+                want = hub_last[h];
             }
+            if (!sub_ok(&HUBS[h].p[want])) { ui_msg(C_DIM, "That page is not available here"); return; }
+            U.t_on = U.cmd_on = 0; U.op_entry = U.op_typed = 0;
+            open_sub(h, want); U.dirty = 1;
             return;
         }
         return;
     }
+    if (typing) return;   /* a click never sends or types anything into an open entry */
+    for (int i = nhits - 1; i >= 0; i--) {
+        int c = x / CW, ry = ROWY(hits[i].row);
+        if (c >= hits[i].c0 && c < hits[i].c1 && y >= ry && y < ry + CH) { hits[i].cb(hits[i].id); U.dirty = 1; return; }
+    }
     GRect *s = sel_at(x);
     if (!s) return;
     if (y >= s->y && y < s->y + s->h) { feed_key(K_ENTER); return; }
-    mclick.on = 1; mclick.x = x; mclick.y = y; mclick.last_y = -1; mclick.steps = 0;
+    mclick.on = 1; mclick.x = x; mclick.y = y; mclick.last_d = 1 << 30; mclick.steps = 0;
 }
 /* after each frame: one step toward the clicked row */
 static void mouse_step(void) {
     if (!mclick.on) return;
     GRect *s = sel_at(mclick.x);
-    if (!s || s->y == mclick.last_y || ++mclick.steps > 400) { mclick.on = 0; return; }
+    if (!s || ++mclick.steps > 200 || U.t_on || U.cmd_on || U.op_entry) { mclick.on = 0; return; }
     if (mclick.y >= s->y && mclick.y < s->y + s->h) { mclick.on = 0; return; }
-    mclick.last_y = s->y;
+    /* each step must bring the bar closer: a list that scrolls instead, or a
+     * click outside the list, stops the walk */
+    int d = mclick.y < s->y ? s->y - mclick.y : mclick.y - (s->y + s->h);
+    if (d >= mclick.last_d) { mclick.on = 0; return; }
+    mclick.last_d = d;
     feed_key(mclick.y < s->y ? K_UP : K_DOWN);
 }
 
 void ui_frame(void) {
     int k, got = 0, mx, my;
     while ((k = plat_key()) >= 0) { got = 1; mclick.on = 0; feed_key(k); }
-    while ((k = plat_mouse(&mx, &my)) >= 0) { got = 1; mouse_event(k, mx, my); }
+    if ((k = plat_mouse(&mx, &my)) >= 0) { got = 1; mouse_event(k, mx, my); }   /* one a frame */
     if (mclick.on && !U.dirty) { mouse_step(); got = 1; }
     {   /* colour-blind chart colours apply while the chart is on screen */
         static int cb_on = 0;

@@ -583,7 +583,8 @@ static void scr_asset_wide(void) {
     int r = 4 + chart_rows;
     {   char rl[16]; if (days >= 365) snprintf(rl, sizeof rl, "1y"); else snprintf(rl, sizeof rl, "%dd", days);
         gfx_textf(0, r, C_DIM, -1, "O %s   H %s   L %s", (fmt_price(b1, a->open), b1), (fmt_price(b2, a->hi), b2), (fmt_price(b3, a->lo), b3));
-        gfx_textf(L - 22, r, C_DIM, -1, "%s %s   [ ] range", rl, candles ? "candles" : "line"); }
+        char t[40]; int n = snprintf(t, sizeof t, "%s %s   [ ] range", rl, candles ? "candles" : "line");
+        gfx_text(L - 2 - n, r, t, C_DIM, -1); }
     float lo, hi; range_days(a, 250, &lo, &hi);
     fmt_price(b1, lo); fmt_price(b2, hi);
     gfx_textf(0, r + 1, C_DIM, -1, "1y range %s - %s   20d %+.1f%%   1y %+.1f%%", b1, b2, ret_days(a, 20) * 100, ret_days(a, 250) * 100);
@@ -846,6 +847,28 @@ static void port_analytics(void) {
     fmt_money(b, me->cash);
     gfx_textf(1, 17, C_DIM, -1, "Cash %s (%.0f%%)", b, me->cash / eq * 100);
     gfx_textf(1, 18, C_DIM, -1, "Based on %d days of history", n);
+    if (!WIDE) return;
+    /* a big screen: the whole mix, with bars */
+    int c0 = 56;
+    gfx_fill((c0 - 1) * CW, ROWY(8), 1, ROWY(19) - ROWY(8), C_DARK);
+    gfx_text(c0 + 1, 8, "EVERY PIECE, SHARE OF NET WORTH", C_DIM, -1);
+    int row = 9, col = c0 + 1, bw = (COLS - c0 - 4) / 2 - 24; if (bw < 4) bw = 4;
+    int any = 0;
+    for (int r = 0; r < NUM_STOCK_SECTORS + 4; r++) {
+        int best = -1;
+        for (int k = 0; k < NUM_STOCK_SECTORS + 4; k++) if (used[k] < 2 && mix[k] != 0 && (best < 0 || fabs(mix[k]) > fabs(mix[best]))) best = k;
+        if (best < 0) break;
+        used[best] = 2; any = 1;
+        if (row > 18) { if (col > c0 + 1) break; row = 9; col = c0 + 1 + (COLS - c0) / 2; }
+        float f = (float)(mix[best] / eq);
+        gfx_textf(col, row, C_FG, -1, "%-13s", best < NUM_STOCK_SECTORS ? sector_name(best) : extra[best - NUM_STOCK_SECTORS]);
+        gfx_textf(col + 14, row, f < 0 ? C_DN : C_FG, -1, "%7.1f%%", f * 100);
+        int bl = (int)(fabsf(f) * bw * CW); if (bl > bw * CW) bl = bw * CW;
+        gfx_fill((col + 23) * CW, ROWY(row) + 3, bw * CW, CH - 6, C_DARK);
+        if (bl > 0) gfx_fill((col + 23) * CW, ROWY(row) + 3, bl, CH - 6, f < 0 ? C_DN : C_HI);
+        row++;
+    }
+    if (!any) gfx_text(c0 + 1, 9, "All cash.", C_DIM, -1);
 }
 
 /* a return that stays readable: +12.3%, +1,234%, then x52 */
@@ -921,8 +944,9 @@ void scr_port(void) {
     if (U.port_an == 2) { port_review(); return; }
     if (U.port_an) {
         port_analytics();
-        gfx_rows(19, 1, C_PANEL); gfx_text(1, 19, "NET WORTH  120 days", C_DIM, C_PANEL);
-        draw_series(0, ROWY(20), SCR_W, 4 * CH - 2, NULL, G.eq_hist, 120, C_HI);
+        int days = WIDE ? DAYS_PER_YEAR : 120;
+        gfx_rows(19, 1, C_PANEL); gfx_textf(1, 19, C_DIM, C_PANEL, "NET WORTH  %s", WIDE ? "the last year" : "120 days");
+        draw_series(0, ROWY(20), SCR_W, (R_END - 20) * CH - 2, NULL, G.eq_hist, days, C_HI);
         return;
     }
     int n = my_positions(list);
@@ -1162,26 +1186,29 @@ void scr_log(void) {
 }
 /* the market tape at column c0 */
 static void tape_list(int c0, int scroll) {
-    char b1[16], b2[16];
-    {
-        gfx_text(c0, 2, "MARKET TAPE (recent trades)", C_HI, -1);
-        hl_span(3, c0, COLS - c0, C_PANEL);
-        gfx_text(c0, 3, " TIME  WHO                 SIDE  TICK      QTY  PRICE", C_DIM, -1);
-        int n = G.tape_n;
-        if (scroll > n - 1) scroll = n > 0 ? n - 1 : 0;
-        for (int r = 0; r < R_END - 4 && scroll + r < n; r++) {
-            const Tape *t = &G.tape[(G.tape_head - 1 - scroll - r + MAX_TAPE * 2) % MAX_TAPE];
-            const Asset *a = &G.a[t->asset];
-            int row = 4 + r;
-            const char *who = t->owner == OWNER_PLAYER ? "You" : t->owner == OWNER_RETAIL ? "retail" : t->owner == OWNER_MM ? "market maker" : G.acc[t->owner].name;
-            gfx_textf(c0, row, C_DIM, -1, "%02dh", 10 + t->hour);
-            char w[20]; snprintf(w, sizeof w, "%.19s", who);
-            gfx_text(c0 + 5, row, w, t->owner == 0 ? C_HI : C_FG, -1);
-            gfx_text(c0 + 25, row, SIDE_S[t->side], t->side == SIDE_BUY || t->side == SIDE_COVER ? C_UP : C_DN, -1);
-            gfx_text(c0 + 31, row, a->tk, asset_color(a), -1);
-            fmt_qty(b1, a, t->qty); fmt_price(b2, t->price);
-            gfx_textf(c0 + 35, row, C_FG, -1, "%8s %s", b1, b2);
-        }
+    char b1[24], b2[24], b3[24];
+    int big = COLS - c0 >= 80;                 /* room for full names and the trade's value */
+    int nw = big ? 26 : 18, cs = 6 + nw + 1, ct = cs + 7, cq = ct + 7;
+    gfx_text(c0, 2, "MARKET TAPE (recent trades)", C_HI, -1);
+    hl_span(3, c0, COLS - c0, C_PANEL);
+    gfx_text(c0 + 1, 3, "TIME", C_DIM, -1); gfx_text(c0 + 6, 3, "WHO", C_DIM, -1);
+    gfx_text(c0 + cs, 3, "SIDE", C_DIM, -1); gfx_text(c0 + ct, 3, "TICK", C_DIM, -1);
+    gfx_text(c0 + cq + 6, 3, "QTY", C_DIM, -1); gfx_text(c0 + cq + 11, 3, "PRICE", C_DIM, -1);
+    if (big) gfx_text(c0 + cq + 27, 3, "VALUE", C_DIM, -1);
+    int n = G.tape_n;
+    if (scroll > n - 1) scroll = n > 0 ? n - 1 : 0;
+    for (int r = 0; r < R_END - 4 && scroll + r < n; r++) {
+        const Tape *t = &G.tape[(G.tape_head - 1 - scroll - r + MAX_TAPE * 2) % MAX_TAPE];
+        const Asset *a = &G.a[t->asset];
+        int row = 4 + r;
+        const char *who = t->owner == OWNER_PLAYER ? "You" : t->owner == OWNER_RETAIL ? "retail" : t->owner == OWNER_MM ? "market maker" : G.acc[t->owner].name;
+        gfx_textf(c0 + 1, row, C_DIM, -1, "%02dh", 10 + t->hour);
+        gfx_textf(c0 + 6, row, t->owner == 0 ? C_HI : C_FG, -1, "%.*s", nw, who);
+        gfx_text(c0 + cs, row, SIDE_S[t->side], t->side == SIDE_BUY || t->side == SIDE_COVER ? C_UP : C_DN, -1);
+        gfx_textf(c0 + ct, row, asset_color(a), -1, "%.6s", a->tk);
+        fmt_qty(b1, a, t->qty); fmt_price(b2, t->price);
+        gfx_textf(c0 + cq, row, C_FG, -1, "%9.9s %-10.10s", b1, b2);
+        if (big) { fmt_money(b3, (double)t->qty * t->price); gfx_textf(c0 + cq + 21, row, C_DIM, -1, "%11.11s", b3); }
     }
 }
 
@@ -1318,8 +1345,8 @@ void scr_brokers(void) {
         gfx_textf(c0 + 33, 2, C_DIM, -1, "%s", w == 0 ? "you" : strat_name(b->strat));
         char c[20]; fmt_money(c, b->cash);
         double eq = equity_of(w);
-        gfx_textf(c0 + 1, 3, C_DIM, -1, "cash %s   equity ", c);
-        fmt_money(c, eq); gfx_textf(c0 + 25, 3, C_FG, -1, "%s", c);
+        int n0 = gfx_textf(c0 + 1, 3, C_DIM, -1, "cash %s   equity ", c);
+        fmt_money(c, eq); gfx_textf(c0 + 1 + n0, 3, C_FG, -1, "%s", c);
         hl_span(5, c0, pw, C_PANEL);
         gfx_text(c0 + 1, 5, "HOLDING          QTY          VALUE  WEIGHT    DAY%", C_DIM, -1);
         static uint8_t used[MAX_ASSETS]; memset(used, 0, sizeof used);
@@ -1392,7 +1419,7 @@ static void eco_yields(void) {
     gfx_text(14, 7, "2Y", C_ORANGE, C_PANEL); gfx_text(17, 7, "10Y", C_CYAN, C_PANEL);
     gfx_text(21, 7, "inverted", C_DN, C_DNBG);
     gfx_textf(31, 7, C_DIM, C_PANEL, "%d days", G.hist_n);
-    int n = G.hist_n, x = 4 * CW, y = ROWY(8), w = SCR_W - x - 2, h = 11 * CH;
+    int n = G.hist_n, x = 4 * CW, y = ROWY(8), w = (WIDE ? 55 * CW : SCR_W) - x - 2, h = (WIDE ? R_END - 8 : 11) * CH;
     gfx_fill(x, y, w, h, C_PANEL);
     if (n < 2) return;
     int lo = 1 << 30, hi = -(1 << 30);
@@ -1424,7 +1451,7 @@ static void eco_yields(void) {
 /* everything scheduled: rate decisions, jobs reports, earnings, dividends, coin unlocks, halvings, burns, expiries.
  * Events are kept as 4 bytes in the shared UI scratch area and worded when drawn. */
 enum { CE_RATE, CE_JOBS, CE_EARN, CE_DIV, CE_UNLOCK, CE_SUPPLY, CE_COUPON, CE_EXPIRY };
-typedef struct { int16_t d; uint8_t kind, ai; } CalEv;
+typedef struct { int16_t d; uint8_t kind; uint16_t ai; } CalEv;
 static void cal_text(const CalEv *e, char *t, int len, int *col) {
     const Asset *a = &G.a[e->ai];
     int mine = e->kind >= CE_EARN && e->kind <= CE_COUPON && G.ppos[e->ai] != 0;
@@ -1444,7 +1471,7 @@ static void eco_calendar(void) {
     const int cap = UI_SCRATCH / (int)sizeof(CalEv);
     int n = 0;
     const int span = 63;
-#define ADD(DD, K, AI) do { if (n < cap && (DD) >= G.day && (DD) <= G.day + span) { ev[n].d = (int16_t)(DD); ev[n].kind = (K); ev[n].ai = (uint8_t)(AI); n++; } } while (0)
+#define ADD(DD, K, AI) do { if (n < cap && (DD) >= G.day && (DD) <= G.day + span) { ev[n].d = (int16_t)(DD); ev[n].kind = (K); ev[n].ai = (uint16_t)(AI); n++; } } while (0)
     for (int d = G.day; d <= G.day + span; d++) {
         if (d % 42 == 20) ADD(d, CE_RATE, 0);
         if (d % 21 == 7) ADD(d, CE_JOBS, 0);
@@ -1468,7 +1495,7 @@ static void eco_calendar(void) {
     for (int i = 1; i < n; i++) { CalEv t = ev[i]; int j = i - 1; while (j >= 0 && ev[j].d > t.d) { ev[j + 1] = ev[j]; j--; } ev[j + 1] = t; }
     gfx_rows(7, 1, C_PANEL);
     gfx_textf(0, 7, C_DIM, C_PANEL, " CALENDAR  next %d trading days  (%d events)", span, n);
-    const int rows = 11;
+    const int rows = WIDE ? R_END - 8 : 11;
     if (U.cal_scroll > n - rows) U.cal_scroll = n - rows > 0 ? n - rows : 0;
     for (int r = 0; r < rows && U.cal_scroll + r < n; r++) {
         const CalEv *e = &ev[U.cal_scroll + r];
@@ -1671,7 +1698,7 @@ static const char *HELP[][18] = {
     "Time runs on its own: one tick = one hour,",
     "7 trading hours a day (10:00-16:00).",
     "  Space   pause / resume",
-    "  + / -   x0.25 .. x50 (14 steps)",
+    "  + / -   x0.25 .. x100 (15 steps)",
     "  .  F2  F3  step 1 hour / 1 day / 1 week",
     "  1-7,0   hubs (again: next page)  F1 help",
     "  : or /  type a command     F5 quick save",
@@ -1847,7 +1874,7 @@ static const char *HELP[][18] = {
     "Bottom bar: worth, cash, loan, margin, index.",
     "Tab completes commands. tour: replay the tour." },
     { "THE BANKS (7)",
-    "Three banks, each a listed finance company or",
+    "Eight banks, each a listed finance company or",
     "a private bank that follows a fund. </> picks.",
     "Each sets its own deposit and loan rates.",
     "DEPOSITS: no term. In and out any time, free.",
@@ -1916,7 +1943,7 @@ static const char *HELP[][18] = {
     "Bonds and index funds can't split, report",
     "earnings or go bankrupt.",
     "" },
-    { "ADMIN: THE BANKS   (BANK = 1, 2 or 3)",
+    { "ADMIN: THE BANKS   (BANK = 1 to 8)",
     " /bank N rate dep|loan PCT|market",
     "                      fix a bank's rate",
     " /bank N fail         it collapses now",
@@ -1989,8 +2016,32 @@ void help_open(int page) {   /* page < 0: the topic list */
     if (page >= 0 && page < NHELP) { U.hpage = page; U.hlist = 0; } else U.hlist = 1;
 }
 
+static void help_pick(int id) { U.hpage = id; U.hlist = 0; }
 void scr_help(void) {
     if (U.hpage < 0 || U.hpage >= NHELP) U.hpage = 0;
+    if (WIDE) {   /* a big screen: the topics on the left, the page beside them */
+        const int LW = 52;
+        gfx_rows(2, 1, C_PANEL);
+        gfx_text(1, 2, "HELP", C_HI, C_PANEL);
+        gfx_text(7, 2, "Up/Dn or click a topic", C_DIM, C_PANEL);
+        for (int i = 0; i < NTOPIC; i++) {
+            int row = 4 + i + (i >= 12), on = i == U.hpage, bg = on ? C_SEL : -1;
+            if (i == 12) gfx_text(1, row - 1, "ADMIN (also F10)", C_MAG, -1);
+            if (on) { gfx_fill(0, ROWY(row), (LW - 1) * CW, CH, C_SEL); gfx_fill(0, ROWY(row), 2, CH, C_HI); }
+            gfx_textf(1, row, on ? C_HI : C_DIM, bg, "%2d", i + 1);
+            gfx_text(4, row, TOPIC[i][0], on ? C_HI : i >= 12 ? C_MAG : C_FG, bg);
+            gfx_textf(21, row, on ? C_FG : C_DIM, bg, "%.29s", TOPIC[i][1]);
+            ui_hit(0, row, LW - 1, i, help_pick);
+        }
+        gfx_fill(LW * CW - 4, ROWY(2), 1, ROWY(R_END) - ROWY(2), C_DARK);
+        gfx_view(LW * CW, 0, (SCR_W - LW * CW) & ~1, ROWY(R_END));
+        gfx_rows(2, 1, C_PANEL);
+        gfx_text(1, 2, HELP[U.hpage][0], C_HI, C_PANEL);
+        gfx_textf(COLS - 6, 2, C_DIM, C_PANEL, "%2d/%d", U.hpage + 1, NHELP);
+        for (int i = 1; i < 18 && HELP[U.hpage][i]; i++) help_line(3 + i, HELP[U.hpage][i]);
+        gfx_view_end();
+        return;
+    }
     if (U.hlist) {
         gfx_rows(2, 1, C_PANEL);
         gfx_text(1, 2, "HELP", C_HI, C_PANEL);

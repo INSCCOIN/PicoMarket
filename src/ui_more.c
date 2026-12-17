@@ -565,7 +565,85 @@ static void rev_line(int col, int row, const RevTrade *t) {
     gfx_textf(col + 22, row, C_DIM, -1, days >= 10 ? "%3.0fd" : "%3.1fd", days);
 }
 
+/* ---- the review on a big screen: four tables side by side, then net worth ---- */
+static void rev_head(int c0, int w, const char *t, int col) {
+    gfx_fill(c0 * CW, ROWY(13), (w - 1) * CW, CH, C_PANEL);
+    gfx_text(c0 + 1, 13, t, col, C_PANEL);
+    gfx_text(c0 + 1, 14, "TICKER  SIDE        PROFIT   RETURN   HELD", C_DARK, -1);
+}
+static void rev_line_wide(int c0, int row, const RevTrade *t) {
+    if (!t->tk[0]) return;
+    char m[32], p[24]; fmt_money(m, fabs(t->pnl)); fmt_pct(p, t->pct);
+    float days = (t->t_close - t->t_open) / (float)HOURS_PER_DAY;
+    gfx_textf(c0 + 1, row, C_FG, -1, "%-7.7s", t->tk);
+    gfx_text(c0 + 9, row, t->side > 0 ? "long" : "short", t->side > 0 ? C_UP : C_DN, -1);
+    gfx_textf(c0 + 15, row, t->pnl >= 0 ? C_UP : C_DN, -1, "%c%12.12s", t->pnl >= 0 ? '+' : '-', m);
+    gfx_textf(c0 + 29, row, pct_color(t->pct), -1, "%8.8s", p);
+    gfx_textf(c0 + 38, row, C_DIM, -1, days >= 10 ? "%4.0fd" : "%4.1fd", days);
+}
+static void port_review_wide(void) {
+    char a[32], b[32];
+    uint32_t n = G.rv_n;
+    gfx_rows(7, 1, C_PANEL);
+    gfx_text(0, 7, " TRADE REVIEW  (each round trip: open to flat)", C_DIM, C_PANEL);
+    gfx_text(COLS - 22, 7, "R: back to positions", C_DIM, C_PANEL);
+    if (!n) gfx_text(1, 9, "No finished trades yet. A trade counts once the position is closed (or flips side).", C_DIM, -1);
+    else {
+        int losses = (int)(n - G.rv_wins);
+        gfx_textf(1, 9, C_FG, -1, "Trades %u", n);
+        gfx_textf(1, 10, C_FG, -1, "Won %u, lost %d", G.rv_wins, losses);
+        gfx_textf(24, 9, C_FG, -1, "Win rate %.1f%%", 100.0 * G.rv_wins / n);
+        gfx_textf(24, 10, C_FG, -1, "Avg hold %.1f days", G.rv_hours / n / HOURS_PER_DAY);
+        fmt_money(a, G.rv_wins ? G.rv_won / G.rv_wins : 0); gfx_textf(50, 9, C_UP, -1, "Avg win  %s", a);
+        fmt_money(b, losses ? G.rv_lost / losses : 0);     gfx_textf(50, 10, C_DN, -1, "Avg loss %s", b);
+        fmt_money(a, G.rv_won); gfx_textf(80, 9, C_UP, -1, "Total won  %s", a);
+        fmt_money(a, G.rv_lost); gfx_textf(80, 10, C_DN, -1, "Total lost %s", a);
+        fmt_money(a, fabs(G.rv_won - G.rv_lost) / n);
+        gfx_textf(112, 9, C_FG, -1, "Expectancy %c%s a trade", G.rv_won >= G.rv_lost ? '+' : '-', a);
+        if (G.rv_lost > 0) gfx_textf(112, 10, C_FG, -1, "Profit factor %.2f", G.rv_won / G.rv_lost);
+    }
+    if (CFG.f_tax || G.tax_paid > 0) {
+        fmt_money(a, G.tax_paid); gfx_textf(1, 11, C_ORANGE, -1, "Tax paid %s", a);
+        if (CFG.f_tax && CFG.tax_when == 1) { fmt_money(b, tax_due()); gfx_textf(24, 11, C_ORANGE, -1, "Due at year end %s", b); }
+        if (G.tax_carry > 0) { fmt_money(a, G.tax_carry); gfx_textf(50, 11, C_DIM, -1, "Losses carried %s", a); }
+    }
+    if (G.n_probes) { fmt_money(a, G.fines); gfx_textf(80, 11, C_DN, -1, "Fines %s (%u)", a, G.n_fines); }
+
+    int w = (COLS - 30) / 3;
+    rev_head(0, w, "BEST", C_UP); rev_head(w, w, "WORST", C_DN); rev_head(2 * w, w, "RECENT", C_HI);
+    for (int k = 0; k < REV_TOP; k++) {
+        rev_line_wide(0, 15 + k, &G.rv_best[k]);
+        rev_line_wide(w, 15 + k, &G.rv_worst[k]);
+        rev_line_wide(2 * w, 15 + k, &G.rv_recent[k]);
+    }
+    /* open round trips, longest first */
+    int c0 = 3 * w;
+    gfx_fill(c0 * CW, ROWY(13), (COLS - c0) * CW, CH, C_PANEL);
+    gfx_text(c0 + 1, 13, "OPEN, LONGEST HELD", C_DIM, C_PANEL);
+    gfx_text(c0 + 1, 14, "TICKER     HELD   BOOKED", C_DARK, -1);
+    uint8_t used[REV_SLOTS] = { 0 };
+    int now = G.day * HOURS_PER_DAY + G.hour;
+    for (int r = 0; r < REV_TOP; r++) {
+        int best = -1;
+        for (int s = 0; s < REV_SLOTS; s++)
+            if (!used[s] && G.rv_open[s] >= 0 && G.rv_cost[s] > 0 && (best < 0 || G.rv_open[s] < G.rv_open[best])) best = s;
+        if (best < 0) { if (!r) gfx_text(c0 + 1, 15, "Nothing open.", C_DARK, -1); break; }
+        used[best] = 1;
+        const char *tk = best >= MAX_ASSETS ? DRV_TK[best - MAX_ASSETS] : G.a[best].tk;
+        gfx_textf(c0 + 1, 15 + r, C_FG, -1, "%-7.7s", tk);
+        gfx_textf(c0 + 8, 15 + r, C_DIM, -1, "%6.1fd", (now - G.rv_open[best]) / (float)HOURS_PER_DAY);
+        fmt_short(a, fabs(G.rv_pnl[best]), 1);
+        gfx_textf(c0 + 17, 15 + r, G.rv_pnl[best] >= 0 ? C_UP : C_DN, -1, "%c$%s", G.rv_pnl[best] >= 0 ? '+' : '-', a);
+    }
+    for (int i = 1; i < 4; i++) gfx_fill(i * w * CW - 4, ROWY(13), 1, ROWY(15 + REV_TOP) - ROWY(13), C_DARK);
+    /* net worth, the last year */
+    int cr = 16 + REV_TOP;
+    gfx_rows(cr, 1, C_PANEL); gfx_text(1, cr, "NET WORTH  the last year", C_DIM, C_PANEL);
+    if (R_END - cr - 1 >= 4) draw_series(0, ROWY(cr + 1), SCR_W, (R_END - cr - 1) * CH - 2, NULL, G.eq_hist, DAYS_PER_YEAR, C_HI);
+}
+
 void port_review(void) {
+    if (WIDE && COLS >= 150) { port_review_wide(); return; }
     char a[32], b[32];
     gfx_rows(7, 1, C_PANEL);
     gfx_text(0, 7, " TRADE REVIEW  (each round trip: open to flat)", C_DIM, C_PANEL);

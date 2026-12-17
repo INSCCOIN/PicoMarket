@@ -16,7 +16,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
-#define WIN_BUILD "5"                 /* shown in the title bar: which exe is running */
+#define WIN_BUILD "6"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
@@ -81,7 +81,9 @@ int plat_key(void) {
 }
 /* ---------- the mouse ---------- */
 static int mq[32][3], mh, mt;
-static void mpush(int m, int x, int y) { int n = (mt + 1) % 32; if (n != mh) { mq[mt][0] = m; mq[mt][1] = x; mq[mt][2] = y; mt = n; } }
+static void mpush(int m, int x, int y) {
+    if (m >= M_WHEEL_UP && mh != mt && mq[(mt + 31) % 32][0] == m) return;   /* one wheel step a frame at most */
+    int n = (mt + 1) % 32; if (n != mh) { mq[mt][0] = m; mq[mt][1] = x; mq[mt][2] = y; mt = n; } }
 int plat_mouse(int *x, int *y) {
     pump();
     if (mh == mt) return -1;

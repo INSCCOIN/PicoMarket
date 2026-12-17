@@ -139,6 +139,7 @@ static int run_script(const char *fn) {
             push_mouse(m, c * CW + 2, ROWY(r) + CH / 2);
             for (int i = 0; i < 300; i++) { vclock += 5; ui_frame(); }
         }
+        else if (!strcmp(line, "screen")) { U.screen = atoi(arg); U.t_on = U.cmd_on = 0; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "size")) { int w = 320, h = 320; sscanf(arg, "%d %d", &w, &h); gfx_set_size(w, h); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "theme")) { CFG.theme = atoi(arg); settings_apply(); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);

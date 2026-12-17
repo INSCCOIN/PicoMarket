@@ -31,24 +31,30 @@ switches to full screen and back.
 
 - **The whole window is the game.** The text grid grows with the window:
   about 160x44 cells at 1080p (each pixel drawn 2x), more in a bigger window.
-- The market, asset, portfolio, orders, log, news, funds, economy, heatmap,
-  chart, options, futures and bank screens use the extra room: more columns,
-  longer lists, a detail pane beside the list and bigger charts.
-- The remaining screens (saves, help, admin, goals, title menus) are drawn
-  at the PicoCalc's 320x320 and scaled up to fit.
+- Every in-game page uses the extra room: market, asset, chart, portfolio
+  (with analytics and the trade review), orders, news, economy (with the
+  yield curve and calendar), brokers, futures, log, options, bank, saves,
+  help, admin and goals. Settings shows every option at once, in columns.
+  The buy/sell ticket opens as a wide dialog with a 60-day chart.
+- The title screens (main menu, new game, scenarios) are drawn at the
+  PicoCalc's 320x320 and scaled up to fit.
 
 ## The mouse
 
 - **Click a tab** to open that page, or a sub-page name on the right to go to it.
 - **Click a row** in any list (stocks, portfolio, orders, banks, menus...) to
   select it; click the selected row again to open it (Enter).
-- **Scroll wheel** moves up and down. **Right click** is Esc.
+- **Scroll wheel** moves up and down, one step a notch. **Right click** is Esc.
+- In Settings and Help a click picks the item directly; a second click on a
+  setting changes it.
+- A click never types into an open entry (a quantity, the ticket or the
+  command line): clicking a tab closes the entry and goes to that page.
 
 ## Numbers
 
 On the big screen, money, prices and percentages are written out in full
 ($1,234,567,890, +1,234%). Bigger amounts use K, M, B, T, Qa (quadrillion),
-Qi (quintillion) and Sx (sextillion). The fastest clock speed is x50.
+Qi (quintillion) and Sx (sextillion). The fastest clock speed is x100.
 
 ## Keys
 
@@ -358,7 +364,7 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   portfolio analytics and the trade review.
 - **Command line.** Press `:`, then type something like
   `buy NOVA 100 @ 41.5 gtc sl 38 tp 50` or `sell NOVA all trail 8`.
-- **Real time with pause.** Fourteen speeds from x0.25 to x50.
+- **Real time with pause.** Fifteen speeds from x0.25 to x100.
   x1 is one game hour every 2 real seconds. For any other rate, type
   `speed x7` or `speed 3s` (3 real seconds per game hour). While paused,
   `.` steps 1 hour, `F2` 1 trading day and `F3` 1 trading week. You can
@@ -492,7 +498,7 @@ estimated fill, slippage, fee and your cash after the trade.
 | Key | Action |
 |---|---|
 | `Space` | Pause or resume the clock |
-| `+` / `-` | Speed up or slow down (x0.25 … x50) |
+| `+` / `-` | Speed up or slow down (x0.25 … x100) |
 | `.` `F2` `F3` | While paused: step 1 hour, 1 trading day, 1 trading week |
 | `V` | On Market: compact, prices, value or big-text view |
 | `Q` | On Market: heatmap |

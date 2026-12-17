@@ -198,8 +198,67 @@ static int key_sdcard(int k) {
     return 0;
 }
 
+/* ---- settings on a big screen: every setting at once, in columns ---- */
+static void set_click(int id) {
+    if (id == U.set_sel) key_settings(K_ENTER);    /* a second click changes it, like Enter */
+    else { U.set_sel = id; U.set_confirm = 0; }
+}
+static void scr_settings_wide(void) {
+    ui_title("SETTINGS", plat_fs_ready() ? "saved next to the program" : "not saved: no folder", plat_fs_ready() ? C_LIGHT : C_ORANGE);
+    if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
+    int top = 2, bot = ROWS - 4;               /* item rows top..bot-1 */
+    int ncol = COLS >= 150 ? 3 : 2, cw = COLS / ncol;
+    int col = 0, row = top;
+    for (int li = 0; li < NSI; li++) {
+        const SItem *it = &SITEMS[li];
+        if (it->kind == V_HEAD) {
+            /* a section starts a new column when fewer than four rows are left */
+            if (row > top && bot - row < 5) { col++; row = top; }
+            if (row > top) row++;              /* a gap above each section */
+            if (col >= ncol) break;
+            int c0 = col * cw;
+            int n = gfx_text(c0 + 1, row, it->label, C_CYAN, -1);
+            if (n + 2 < cw - 1) gfx_fill((c0 + n + 2) * CW, ROWY(row) + CH / 2, (cw - n - 4) * CW, 1, C_DARK);
+            row++;
+            continue;
+        }
+        if (row >= bot) { col++; row = top; }
+        if (col >= ncol) break;
+        int c0 = col * cw, sel = li == U.set_sel, bg = sel ? C_SEL : -1;
+        if (sel) { gfx_fill(c0 * CW, ROWY(row), (cw - 1) * CW, CH, C_SEL); gfx_fill(c0 * CW, ROWY(row), 2, CH, C_HI); }
+        char val[40];
+        item_val(it, val);
+        const char *label = it->label;
+        if (it->act == A_DEFAULTS && U.set_confirm) label = "Press Enter again to reset";
+        gfx_textf(c0 + 2, row, it->act == A_BACK ? C_UP : C_FG, bg, "%.*s", cw - 16, label);
+        if (val[0]) {
+            int vl = (int)strlen(val) + 4, vc = c0 + cw - 2 - vl;
+            if (vc < c0 + 2 + (int)strlen(label) + 1) vc = c0 + 2 + (int)strlen(label) + 1;
+            gfx_textf(vc, row, sel ? C_HI : C_LIGHT, bg, sel && it->kind != V_ACT ? "< %s >" : "  %s", val);
+        }
+        ui_hit(c0, row, cw - 1, li, set_click);
+        row++;
+    }
+    for (int c = 1; c < ncol; c++) gfx_fill(c * cw * CW - 4, ROWY(top), 1, ROWY(bot) - ROWY(top), C_DARK);
+    /* a sample, so colour and number changes show at once */
+    int sr = ROWS - 3;
+    gfx_rows(sr, 1, C_PANEL);
+    char m[24], p[16], d[32], q[16]; fmt_money(m, 1234567.891); fmt_price(p, 42.4242f); fmt_date(d, 45, -1); fmt_pct(q, 12.345f);
+    gfx_text(1, sr, "SAMPLE", C_DIM, C_PANEL);
+    gfx_text(9, sr, m, C_FG, C_PANEL);
+    gfx_text(24, sr, p, C_LIGHT, C_PANEL);
+    gfx_text(33, sr, "+2.41%", C_UP, C_PANEL);
+    gfx_text(41, sr, "-1.07%", C_DN, C_PANEL);
+    gfx_text(49, sr, q, C_UP, C_PANEL);
+    gfx_text(59, sr, "NOVA", C_HI, C_PANEL);
+    gfx_text(65, sr, d, C_DIM, C_PANEL);
+    if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, ROWS - 2, U.msg, U.msg_col, -1);
+    draw_keys(0, ROWS - 1, "Up/Dn:pick </>:change Ent:change PgUp/PgDn:section Esc:save  Click:pick, again:change");
+}
+
 void scr_settings(void) {
     if (U.set_sd) { scr_sdcard(); return; }
+    if (WIDE && ROWS >= 30) { scr_settings_wide(); return; }
     ui_title("SETTINGS", plat_fs_ready() ? "saved to the SD card" : "no SD card", plat_fs_ready() ? C_LIGHT : C_ORANGE);
     if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
     int cur = U.set_sel;

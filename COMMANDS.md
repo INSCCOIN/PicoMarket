@@ -13,7 +13,7 @@ In the examples, `NOVA` stands for any ticker.
 | Key | What it does |
 |---|---|
 | `Space` | Pause / resume the clock |
-| `+` / `-` | Speed: x0.25 up to x50 (14 steps) |
+| `+` / `-` | Speed: x0.25 up to x100 (15 steps) |
 | `.` / `F2` / `F3` | Step 1 hour / 1 day / 1 week |
 | `1`..`7`, `0` | Hubs: 1 Market (List, Heatmap), 2 Asset (Quote, Chart), 3 Me (Portfolio, Orders, Review), 4 World (News, Economy, Brokers), 5 Desk (Futures & FX, Log), 6 Options (on the open stock), 7 Bank, 0 Saves. Press the number again for the hub's next page |
 | `Esc` | Back to the market |
@@ -140,7 +140,7 @@ If equity falls below a third of all your debt, the bank makes a loan margin cal
 |---|---|---|
 | `speed` | `speed x3` | Set a speed multiplier |
 | | `speed 3s` | 3 real seconds per game hour |
-| | `speed max` | Fastest (x50) |
+| | `speed max` | Fastest (x100) |
 | | `speed` | Show the current speed |
 | `step` | `step 6h` / `step 2d` / `step 1w` | Jump ahead while paused (a day is 7 hours, a week 5 days) |
 | `save` | `save 2` | Save to slot 2 (1-8); `save` alone uses the quick-save slot |
@@ -209,7 +209,7 @@ values and press `Enter`. Or press `/` and type the command, e.g. `/crash 20`.
 
 ### The bank
 
-`BANK` is 1, 2 or 3; when left out, bank 1.
+`BANK` is 1 to 8; when left out, bank 1.
 
 | Command | What it does |
 |---|---|
