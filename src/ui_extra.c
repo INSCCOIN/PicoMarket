@@ -324,10 +324,13 @@ void scr_chart(void) {
     gfx_textf(6, 2, C_FG, -1, "%.20s", a->name);
     gfx_text(28, 2, b1, C_FG, -1);
     gfx_text(29 + (int)strlen(b1), 2, b2, pct_color(dc), -1);
-    if (n - 1 >= 365) gfx_text(46, 2, " 1y", C_DIM, -1); else gfx_textf(46, 2, C_DIM, -1, "%3dd", n - 1);
+    if (n - 1 >= 365) gfx_text(COLS - 7, 2, " 1y", C_DIM, -1); else gfx_textf(COLS - 7, 2, C_DIM, -1, "%3dd", n - 1);
 
-    int x = 0, y = ROWY(3), w = SCR_W, h = 15 * CH - 2;
-    int vy = ROWY(18), vh = 3 * CH - 2;
+    /* price on top, volume under it, three lines of the day under the cursor */
+    int ib = R_END - 3;                        /* the info lines: 21 on the PicoCalc */
+    int vrows = (ib - 3) / 6; if (vrows < 3) vrows = 3;
+    int x = 0, y = ROWY(3), w = SCR_W, h = (ib - 3 - vrows) * CH - 2;
+    int vy = ROWY(ib - vrows), vh = vrows * CH - 2;
     gfx_fill(x, y, w, h, C_PANEL);
     gfx_fill(x, vy, w, vh, C_PANEL);
     if (CFG.boxed) { gfx_box(x, y, w, h, C_DARK); gfx_box(x, vy, w, vh, C_DARK); }
@@ -403,17 +406,17 @@ void scr_chart(void) {
         char so[16], sh[16], sl[16], sc[16], pc[12], vq[16];
         fmt_price(so, o); fmt_price(sh, hh); fmt_price(sl, ll); fmt_price(sc, c); fmt_pct(pc, ch);
         fmt_qty(vq, a, vol_back(ai, back));
-        gfx_textf(0, 21, C_FG, -1, "%-12s O %s H %s L %s", d, so, sh, sl);
-        gfx_textf(0, 22, C_FG, -1, "Close %s", sc);
-        gfx_text(7 + (int)strlen(sc), 22, pc, pct_color(ch), -1);
-        gfx_textf(26, 22, C_DIM, -1, "Vol %s", vq);
+        gfx_textf(0, ib, C_FG, -1, "%-12s O %s H %s L %s", d, so, sh, sl);
+        gfx_textf(0, ib + 1, C_FG, -1, "Close %s", sc);
+        gfx_text(7 + (int)strlen(sc), ib + 1, pc, pct_color(ch), -1);
+        gfx_textf(26, ib + 1, C_DIM, -1, "Vol %s", vq);
         if (U.ch_ma) {
             float m20 = ma_at(ai, back, 20), m50 = ma_at(ai, back, 50);
             char s20[16] = "-", s50[16] = "-";
             if (m20 > 0) fmt_price(s20, m20);
             if (m50 > 0) fmt_price(s50, m50);
-            gfx_textf(0, 23, C_HI, -1, "MA20 %s", s20);
-            gfx_textf(18, 23, C_MAG, -1, "MA50 %s", s50);
+            gfx_textf(0, ib + 2, C_HI, -1, "MA20 %s", s20);
+            gfx_textf(18, ib + 2, C_MAG, -1, "MA50 %s", s50);
         }
     }
 }
