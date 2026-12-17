@@ -111,7 +111,7 @@ static Rect sec_rect[NUM_SECTORS];
 static int sec_used[NUM_SECTORS], nsec;
 static float sec_avg[NUM_SECTORS];
 #define HM_TOP ROWY(4)
-#define HM_BOT ROWY(23)
+#define HM_BOT ROWY(R_END - 1)
 
 typedef struct {   /* layout scratch, in the shared UI scratch area */
     double w[MAX_STOCKS + MAX_COINS + MAX_BONDS];
@@ -233,8 +233,8 @@ void scr_heat(void) {
             hm_fill(x, y, sw - 1, CH - 3, l);
         }
         gfx_text_px(x0 + 9 * sw + 3, ROWY(3), hi, C_DIM, -1);
-        gfx_fill(36 * CW, y + 2, 5, 5, C_BG); gfx_fill(36 * CW + 1, y + 3, 3, 3, C_HI);
-        gfx_text(37, 3, "you hold it", C_DIM, -1);
+        gfx_fill((COLS - 17) * CW, y + 2, 5, 5, C_BG); gfx_fill((COLS - 17) * CW + 1, y + 3, 3, 3, C_HI);
+        gfx_text(COLS - 16, 3, "you hold it", C_DIM, -1);
     }
     gfx_fill(0, HM_TOP, SCR_W, HM_BOT - HM_TOP, C_BG);
     for (int k = 0; k < nsec; k++) {
@@ -287,18 +287,18 @@ void scr_heat(void) {
         const Asset *a = &G.a[tiles[U.heat_sel].ai];
         char cap[32], p[16], pr[24];
         fmt_pct(p, hm_value(a)); fmt_price(pr, a->price);
-        gfx_textf(0, 23, asset_color(a), -1, "%-5s", a->tk);
+        gfx_textf(0, R_END - 1, asset_color(a), -1, "%-5s", a->tk);
         if (a->bond) {
-            gfx_textf(6, 23, C_DIM, -1, "%.14s", hm_group_name(hm_group(a)));
-            gfx_textf(21, 23, C_FG, -1, "%s", pr);
-            gfx_text(31, 23, p, pct_color(hm_value(a)), -1);
-            gfx_textf(39, 23, C_DIM, -1, "yld %.1f%% dur %.0f", bond_yield(a) * 100, bond_duration(a));
+            gfx_textf(6, R_END - 1, C_DIM, -1, "%.14s", hm_group_name(hm_group(a)));
+            gfx_textf(21, R_END - 1, C_FG, -1, "%s", pr);
+            gfx_text(31, R_END - 1, p, pct_color(hm_value(a)), -1);
+            gfx_textf(39, R_END - 1, C_DIM, -1, "yld %.1f%% dur %.0f", bond_yield(a) * 100, bond_duration(a));
         } else {
             short_money(cap, hm_weight(a) * 1e6);
-            gfx_textf(6, 23, C_DIM, -1, "%.14s", sector_name(a->sector));
-            gfx_textf(21, 23, C_FG, -1, "%s", pr);
-            gfx_text(31, 23, p, pct_color(hm_value(a)), -1);
-            gfx_textf(40, 23, C_DIM, -1, "cap %s", cap);
+            gfx_textf(6, R_END - 1, C_DIM, -1, "%.14s", sector_name(a->sector));
+            gfx_textf(21, R_END - 1, C_FG, -1, "%s", pr);
+            gfx_text(31, R_END - 1, p, pct_color(hm_value(a)), -1);
+            gfx_textf(40, R_END - 1, C_DIM, -1, "cap %s", cap);
         }
     } else gfx_text(2, 10, "Nothing to show.", C_DIM, -1);
 }
