@@ -563,6 +563,8 @@ void ui_init(void) {
 static int wide_screen(int s) {
     switch (s) {
         case SCR_MARKET: case SCR_ASSET: return 1;
+        case SCR_PORT: return !U.port_an;
+        case SCR_ORDERS: case SCR_LOG: case SCR_NEWS: return 1;
     }
     return 0;
 }
