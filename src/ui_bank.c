@@ -4,9 +4,6 @@
 #include <math.h>
 #include "ui.h"
 
-static void prefill(const char *s) {
-    U.cmd_on = 1; snprintf(U.cmd, sizeof U.cmd, "%s", s); U.cmd_len = (int)strlen(U.cmd);
-}
 /* 3m, 18m, 5y, 30y */
 static const char *term_txt(int days) {
     static char t[16];
@@ -134,7 +131,7 @@ void scr_bank(void) {
     if (!any) gfx_text(R + 1, 19 + d, "none   L: borrow 50k 10y", C_DARK, -1);
 
     /* the keys */
-    draw_keys(R, R_END - 1, "D:dep  W:withdraw  L:borrow  R:repay");
+    draw_keys(R, R_END - 1, "D:dep  W:withdraw  L:line  T:loan  R:repay");
 }
 
 /* ===================== the bank on a big screen =====================
@@ -328,17 +325,19 @@ static void scr_bank_wide(void) {
 
     /* the keys */
     int kr = R_END - 1, kc = 1;
-    draw_keys(kc, kr, "Up/Dn:pick a bank   D:deposit   W:withdraw   L:borrow   R:repay");
+    draw_keys(kc, kr, "Up/Dn:pick a bank   D:deposit   W:withdraw   L:credit line   T:term loan   R:repay");
 }
 
 int key_bank(int k) {
     switch (k) {
     case K_LEFT: case K_UP: U.ksel = (U.ksel + NBANKS - 1) % NBANKS; return 1;
     case K_RIGHT: case K_DOWN: U.ksel = (U.ksel + 1) % NBANKS; return 1;
-    case 'd': case 'D': prefill("deposit "); return 1;
-    case 'w': case 'W': prefill("withdraw "); return 1;
-    case 'l': case 'L': prefill("borrow "); return 1;
-    case 'r': case 'R': prefill("repay "); return 1;
+    /* the amount and the rest are picked in Actions (or typed there) */
+    case 'd': case 'D': actions_open("deposit", NULL); return 1;
+    case 'w': case 'W': actions_open("withdraw", NULL); return 1;
+    case 'l': case 'L': actions_open("borrow", "credit line"); return 1;
+    case 't': case 'T': actions_open("borrow", "term loan"); return 1;
+    case 'r': case 'R': actions_open("repay", NULL); return 1;
     }
     return 0;
 }

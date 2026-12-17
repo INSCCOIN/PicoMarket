@@ -617,7 +617,7 @@ void scr_options(void) {
     if (U.op_entry) {
         gfx_rows(15, 1, C_SEL);
         gfx_textf(0, 15, C_HI, C_SEL, " Contracts: %d_", U.op_qty);
-        draw_keys(18, 15, "Ent:buys  Esc:cancels");
+        draw_keys(18, 15, "+-:how many  Ent:buys  Esc:cancels");
     } else { draw_keys(0, 15, "Ent:pick how many and buy."); gfx_textf(28, 15, C_DIM, -1, "Free cash %s", fc); }
     gfx_text(0, 16, call ? "Pays if the price ends above the strike." : "Pays if the price ends below the strike.", C_DIM, -1);
 
@@ -665,6 +665,11 @@ int key_options(int k) {
         return 1;
     }
     if (k == K_BS) { U.op_qty /= 10; U.op_typed = 1; return 1; }
+    if (k == '+' || k == '=' || k == '-') {   /* 1, 2, 5, 10, 20 ... contracts */
+        int q = (int)ladder(U.op_qty, k == '-' ? -1 : 1);
+        U.op_qty = q < 1 ? 1 : q > 9999 ? 9999 : q; U.op_typed = 1;
+        return 1;
+    }
     if (k == K_ENTER) {
         char err[64];
         if (U.op_qty < 1) U.op_qty = 1;

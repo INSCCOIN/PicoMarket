@@ -17,6 +17,7 @@ extern int scr_w, scr_h;
 #define R_STAT (ROWS - 2)        /* the status bar */
 #define R_KEYS (ROWS - 1)        /* the key hints */
 #define R_END  (ROWS - 2)        /* content rows end before this (was 24) */      /* room for a second pane beside the main one */
+int  gfx_off_x(void), gfx_off_y(void);   /* where a gfx_view starts: clicks are in frame pixels */
 void gfx_set_size(int w, int h);   /* the window's grid, in pixels; clamped to 320..SCR_MAX */
 void gfx_use_full(int full);       /* this frame: the window's grid (1) or the 320x320 one (0) */
 extern int gfx_full_w, gfx_full_h;

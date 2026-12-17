@@ -2201,7 +2201,7 @@ void scr_newgame(void) {
     gfx_text(0, 17, "Same seed + settings = same world.", C_DIM, -1);
     gfx_text(0, 18, "Type digits for the seed or cash. Left/Right.", C_DIM, -1);
     gfx_text(0, 19, "Enter on START. Esc back.", C_DIM, -1);
-    draw_keys(0, 25, "Up/Dn </>:change 0-9:type Ent:start Esc:back");
+    draw_keys(0, 25, U.ng_sel == 1 ? "Up/Dn </>:change +-:custom Ent:start Esc:back" : "Up/Dn </>:change Ent:start Esc:back");
 }
 
 int key_newgame(int k) {
@@ -2218,7 +2218,10 @@ int key_newgame(int k) {
             break;
         }
         case 1:
-            if (U.ng_cash_i == CASH_CUSTOM && ((k >= '0' && k <= '9') || k == K_BS)) {   /* type an amount */
+            if (k == '+' || k == '=' || k == '-') {   /* a custom amount: 1-2-5 steps */
+                double v = ladder(U.ng_cash_i == CASH_CUSTOM ? U.ng.cash : CFG.custom_cash, k == '-' ? -1 : 1);
+                U.ng_cash_i = CASH_CUSTOM; U.ng.cash = v < 1 ? 1 : v > CUSTOM_CASH_MAX ? CUSTOM_CASH_MAX : v;
+            } else if (U.ng_cash_i == CASH_CUSTOM && ((k >= '0' && k <= '9') || k == K_BS)) {   /* type an amount */
                 double v = k == K_BS ? floor(U.ng.cash / 10) : U.ng.cash * 10 + (k - '0');
                 U.ng.cash = v > CUSTOM_CASH_MAX ? CUSTOM_CASH_MAX : v;
             } else if (k >= '0' && k <= '9') { U.ng_cash_i = CASH_CUSTOM; U.ng.cash = k - '0'; }

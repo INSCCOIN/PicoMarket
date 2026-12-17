@@ -17,7 +17,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
-#define WIN_BUILD "12"                 /* shown in the title bar: which exe is running */
+#define WIN_BUILD "13"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
@@ -105,7 +105,7 @@ static int vk_map(WPARAM vk) {
         case VK_BACK: return K_BS; case VK_TAB: return K_TAB;
         case VK_F1: return K_F1; case VK_F2: return K_F2; case VK_F3: return K_F3; case VK_F4: return K_F4;
         case VK_F5: return K_F5; case VK_F6: return K_F6; case VK_F7: return K_F7; case VK_F8: return K_F8;
-        case VK_F9: return K_F9; case VK_F10: return K_F10;
+        case VK_F9: return K_F9; case VK_F10: return K_F10; case VK_F12: return K_F12;
     }
     return 0;
 }

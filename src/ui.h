@@ -51,7 +51,6 @@ typedef struct {
     int t_on, t_field;
     Order t;
     int t_edit;        /* typing a number */
-    int mouse_mode;    /* the last click or key came from the mouse: show the on-screen keyboard */
     char t_buf[16];
     int t_slices;
     float t_trail_pct;
@@ -124,6 +123,9 @@ int  admin_typing(void);
 void fund_lines(int ai, int c0, int r0, int r1);   /* an asset's fundamentals, a line each */
 void help_open(int page);   /* < 0: the topic list */
 void scr_admin(void); int key_admin(int k); void admin_open(void);
+void actions_open(const char *verb, const char *desc);   /* the Actions menu (F12), at that command; NULL: as left */
+int  menu_is_actions(void);
+double ladder(double v, int d);   /* the next number on a 1-2-5 ladder, up (d>0) or down */
 void scr_bank(void);
 int  key_bank(int k);     int key_help(int k);
 void scr_menu(void);     int key_menu(int k);

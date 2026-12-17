@@ -147,6 +147,15 @@ int ticket_key(int k) {
     if (k == K_DEL) { if (U.t_field == TF_SL) U.t.sl = 0; if (U.t_field == TF_TP) U.t.tp = 0; return 1; }
     if (k == K_UP) { commit_edit(); move_field(-1); return 1; }
     if (k == K_DOWN || k == K_TAB) { commit_edit(); move_field(1); return 1; }
+    if ((k == '+' || k == '-' || k == '=') && U.t_field == TF_QTY) {   /* finer than the presets: 1, 2, 5, 10, 20 ... */
+        commit_edit();
+        float q = (float)ladder(U.t.qty, k == '-' ? -1 : 1), mx = max_qty();
+        if (q > mx && mx > 0) q = mx;
+        q = nice_qty(a, q);
+        if (q > 0) U.t.qty = q;
+        t_preset = -1;
+        return 1;
+    }
     int d = k == K_RIGHT ? 1 : k == K_LEFT ? -1 : 0;
     if (!d) return 1;
     commit_edit();
@@ -191,6 +200,11 @@ int ticket_key(int k) {
     }
     return 1;
 }
+
+/* clicks on the ticket: a row picks it, < > change it, - + step the quantity */
+static void t_pick(int f) { commit_edit(); U.t_field = f; }
+static void t_arrow(int id) { t_pick(id >> 2); ticket_key((id & 3) == 0 ? K_LEFT : (id & 3) == 1 ? K_RIGHT : (id & 3) == 2 ? '-' : '+'); }
+static void t_send(int id) { (void)id; commit_edit(); U.t_field = TF_SEND; submit(); }
 
 /* The ticket is the right half of the screen; the left half keeps the market in
  * view: price, a 20-day chart and the order book you are about to trade into. */
@@ -278,6 +292,18 @@ static void ticket_draw_320(void) {
             case TF_SEND: break;
         }
         val[13] = 0;
+        if (f == TF_SEND) ui_hit(c0 + 5, row, 15, 0, t_send);
+        else {
+            ui_hit(c0, row, 10, f, t_pick);
+            ui_hit(c0 + 10, row, 1, f * 4, t_arrow);
+            ui_hit(COLS - 1, row, 1, f * 4 + 1, t_arrow);
+            if (f == TF_QTY && !(sel && U.t_edit)) {
+                ui_hit(c0 + 11, row, COLS - 2 - c0 - 11 - 6, f, t_pick);
+                gfx_round((COLS - 6) * CW, ROWY(row) + 1, CW + 1, CH - 2, C_DARK); gfx_char_px((COLS - 6) * CW + 1, ROWY(row), '-', C_FG, -1);
+                gfx_round((COLS - 3) * CW, ROWY(row) + 1, CW + 1, CH - 2, C_DARK); gfx_char_px((COLS - 3) * CW + 1, ROWY(row), '+', C_FG, -1);
+                ui_hit(COLS - 6, row, 1, f * 4 + 2, t_arrow); ui_hit(COLS - 3, row, 1, f * 4 + 3, t_arrow);
+            } else ui_hit(c0 + 11, row, COLS - 1 - c0 - 11, f, t_pick);
+        }
         if (f == TF_SEND) {
             int bx = (c0 + 5) * CW - 2, by = ROWY(row) + 1, bw = 14 * CW + 4;
             if (sel) { gfx_round(bx, by, bw, CH + 1, col); gfx_text_px(bx + 3 + CW, by, "SEND ORDER", C_BG, -1); }
@@ -322,7 +348,7 @@ static void ticket_draw_320(void) {
     fmt_qty(b1, a, max_qty());
     if (row < 24) gfx_textf(c0, row++, C_DIM, -1, "Max %s", b1);
     gfx_rows(25, 1, C_BG);
-    draw_keys(0, 25, "Up/Dn </> 0-9:type Ent:send Esc:cancel");
+    draw_keys(0, 25, "Up/Dn </> +-:qty Ent:send Esc:cancel");
 }
 
 /* ================= command line ================= */

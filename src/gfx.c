@@ -61,6 +61,8 @@ void gfx_view(int x, int y, int w, int h) {
     saved_w = scr_w; saved_h = scr_h;
     ox = x; oy = y; scr_w = w; scr_h = h;
 }
+int gfx_off_x(void) { return ox; }
+int gfx_off_y(void) { return oy; }
 void gfx_view_end(void) { if (saved_w) { scr_w = saved_w; scr_h = saved_h; } ox = oy = 0; saved_w = 0; }
 
 static inline void put(int x, int y, int c) {

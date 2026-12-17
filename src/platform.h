@@ -26,6 +26,7 @@
 #define K_F8     0x88
 #define K_F9     0x89
 #define K_F10    0x90
+#define K_F12    0x8C
 
 uint32_t plat_ms(void);
 int      plat_key(void);                      /* -1 when no key waiting */

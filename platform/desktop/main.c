@@ -670,6 +670,21 @@ static int selftest(void) {
         settings_defaults(); settings_apply();
     }
 
+    /* Actions: a deposit picked with Left/Right, no typing */
+    {
+        new_world(9, 4); bank_setup(1); U.ksel = 2; U.screen = SCR_BANK;
+        key_bank('d');                 /* opens Actions at deposit, bank 3 */
+        key_admin(K_RIGHT); key_admin(K_RIGHT);   /* 10k -> 20k -> 50k */
+        key_admin(K_ENTER);
+        double d = G.bk_dep[2];
+        actions_open("buy", "at market");
+        key_admin(K_DOWN); key_admin(K_RIGHT);   /* to Qty: 100 -> 200 */
+        G.acc[0].cash += 1e7;
+        key_admin(K_ENTER);
+        for (int i = 0; i < 3; i++) sim_tick();
+        CHECK(d == 50000 && G.ppos[U.cur] == 200 && U.screen == SCR_BANK, "actions: deposit 50k and buy 200 picked with Left/Right (%.0f, %.0f)", d, G.ppos[U.cur]);
+    }
+
     /* this round: new admin commands, reinvested dividends, reversed sorts, rate shock */
     {
         new_world(22, 8);

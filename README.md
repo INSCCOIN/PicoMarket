@@ -72,18 +72,26 @@ Microsoft as a false positive at https://www.microsoft.com/wdsi/filesubmission.
 - **Every key shown is a button.** The keys on the hint line at the bottom
   (and on the Bank, Options, Admin and scenario screens) are keycaps: click
   `B` to buy, `Ent` to open, `</>` to change a value, `Esc` to go back.
-- **The right end of the hint line** has the rest: `F1` help, `F2` next day,
-  `F5` quick save, `Tab` the command line, `M` the main menu, `Spc` to start
-  or stop the clock and `+` `-` for the speed. The orange PAUSE badge in the
-  header starts and stops the clock too.
-- **On-screen keyboard:** when something wants typing (the command line, a
-  quantity in the ticket, a bank amount, an options count, a scenario name,
-  a share code, admin values) and you are using the mouse, a keyboard opens
-  in the bottom-right corner: numbers with `k` `m` `b` `t` for short amounts,
-  or letters for commands and names. Press any real key and it goes away.
+- **The right end of the hint line** has the rest: `F12` Actions, `F1` help,
+  `F2` next day, `F5` quick save, `M` the main menu, `Spc` to start or stop
+  the clock and `+` `-` for the speed. The orange PAUSE badge in the header
+  starts and stops the clock too.
+- **Actions (F12)** is the command line as menus, so nothing needs typing:
+  pick a group (Trade, Bank, Game, Go to), a command, then set each value
+  with `<` `>` (click them or press Left/Right): numbers step 1, 2, 5, 10,
+  20, 50 ... up to `all`, tickers go through the assets, banks and slots
+  through their list. **Run** does it. The Bank's `D` `W` `L` `T` `R` keys
+  open it at deposit, withdraw, credit line, term loan and repay. The admin
+  menu (F10) works the same way.
+- **Trade ticket:** click a row to pick it, `<` `>` to change it, `-` `+`
+  beside the quantity to step it (1, 2, 5, 10 ...), and SEND ORDER.
+- **Options** and **New game** amounts step the same way with `-` `+`.
 - Clicking anywhere else never types into an open entry: clicking a tab
   closes the entry and goes to that page.
-- Everything works from the keyboard alone too: every button has its key.
+- Everything works from the keyboard alone too: every button has its key,
+  and you can still type commands and amounts. Only a few things are text by
+  nature and need a keyboard: a scenario's name and description, a share
+  code someone sent you, and the admin rename command.
 
 ## Numbers
 
