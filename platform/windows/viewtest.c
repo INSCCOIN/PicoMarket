@@ -49,6 +49,7 @@ int main(int argc, char **argv) {
         keys = argc > 4 ? argv[4] : NULL;
         for (int i = 0; i < 30; i++) { U.dirty = 1; ui_frame(); }
     }
+    if (getenv("RESIZE")) { int a, b; sscanf(getenv("RESIZE"), "%dx%d", &a, &b); view_resize(a, b); view_redraw(); gfx_invalidate(); }
     plat_palette_changed(); U.dirty = 1; ui_frame(); view_frame();
     FILE *f = fopen(argv[1], "wb");
     fprintf(f, "P6\n%d %d\n255\n", cw_, ch_);

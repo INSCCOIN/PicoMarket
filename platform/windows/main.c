@@ -16,6 +16,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
+#define WIN_BUILD "3"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
@@ -24,16 +25,21 @@ uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
 static HWND wnd;
 static volatile int quit;
 static void pump(void);
-static void present(void) {
-    if (!wnd || !bb) return;
-    HDC dc = GetDC(wnd);
+static void blit(HDC dc) {
     BITMAPINFO bi; memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
-    bi.bmiHeader.biWidth = cw_; bi.bmiHeader.biHeight = -ch_;
+    bi.bmiHeader.biWidth = cw_; bi.bmiHeader.biHeight = -ch_;   /* top-down rows */
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
-    SetDIBitsToDevice(dc, 0, 0, cw_, ch_, 0, 0, 0, ch_, bb, &bi, DIB_RGB_COLORS);
-    ReleaseDC(wnd, dc);
+    RECT rc; GetClientRect(wnd, &rc);
+    StretchDIBits(dc, 0, 0, rc.right, rc.bottom, 0, 0, cw_, ch_, bb, &bi, DIB_RGB_COLORS, SRCCOPY);
+}
+/* show the back buffer: through WM_PAINT, which Windows also uses after
+ * resizes and the switch to full screen */
+static void present(void) {
+    if (!wnd || !bb) return;
     need_present = 0;
+    InvalidateRect(wnd, NULL, FALSE);
+    UpdateWindow(wnd);
 }
 
 void plat_lcd_done(void) { view_frame(); if (need_present) present(); }
@@ -89,8 +95,8 @@ static int vk_map(WPARAM vk) {
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CLOSE: quit = 1; return 0;
-        case WM_SIZE: if (wnd && wp != SIZE_MINIMIZED) { layout(); view_redraw(); gfx_invalidate(); present(); InvalidateRect(h, NULL, FALSE); } return 0;
-        case WM_PAINT: { PAINTSTRUCT ps; BeginPaint(h, &ps); EndPaint(h, &ps); need_present = 1; present(); return 0; }
+        case WM_SIZE: if (wnd && wp != SIZE_MINIMIZED) { layout(); view_redraw(); gfx_invalidate(); InvalidateRect(h, NULL, FALSE); } return 0;
+        case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); if (bb) blit(dc); EndPaint(h, &ps); return 0; }
         case WM_ERASEBKGND: return 1;
         case WM_SYSKEYDOWN:
             if (wp == VK_RETURN) { toggle_full(); return 0; }              /* Alt+Enter */
@@ -190,7 +196,7 @@ int main(void) {
     }
     set_root();
     WNDCLASSA wc; memset(&wc, 0, sizeof wc);
-    wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.lpszClassName = "PicoMarket";
+    wc.style = CS_HREDRAW | CS_VREDRAW; wc.lpfnWndProc = wndproc; wc.hInstance = hi; wc.lpszClassName = "PicoMarket";
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hIcon = LoadIcon(hi, MAKEINTRESOURCE(1));
     if (!wc.hIcon) wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
@@ -198,7 +204,7 @@ int main(void) {
     /* a window filling most of the screen; F11 makes it full */
     RECT wa; SystemParametersInfo(SPI_GETWORKAREA, 0, &wa, 0);
     int ww = (wa.right - wa.left) * 85 / 100, wh = (wa.bottom - wa.top) * 85 / 100;
-    wnd = CreateWindowA("PicoMarket", "PicoMarket", WS_OVERLAPPEDWINDOW,
+    wnd = CreateWindowA("PicoMarket", "PicoMarket (Windows build " WIN_BUILD ")", WS_OVERLAPPEDWINDOW,
                         wa.left + ((wa.right - wa.left) - ww) / 2, wa.top + ((wa.bottom - wa.top) - wh) / 2, ww, wh,
                         NULL, NULL, hi, NULL);
     if (!wnd) return 1;
