@@ -155,7 +155,7 @@ static void hm_layout(void) {
         sec_avg[k] = ws > 0 ? (float)(vs / ws) : 0;
         sort_desc(idx, w, n);
         split(w, n, r, out);
-        for (int i = 0; i < n; i++) { tiles[ntile].r = out[i]; tiles[ntile].ai = (uint8_t)idx[i]; ntile++; }
+        for (int i = 0; i < n; i++) { tiles[ntile].r = out[i]; tiles[ntile].ai = (uint16_t)idx[i]; ntile++; }
     }
     if (U.heat_sel >= ntile) U.heat_sel = ntile ? ntile - 1 : 0;
 }

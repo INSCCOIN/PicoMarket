@@ -1036,7 +1036,7 @@ static void eco_yields(void) {
 /* everything scheduled: rate decisions, jobs reports, earnings, dividends, coin unlocks, halvings, burns, expiries.
  * Events are kept as 4 bytes in the shared UI scratch area and worded when drawn. */
 enum { CE_RATE, CE_JOBS, CE_EARN, CE_DIV, CE_UNLOCK, CE_SUPPLY, CE_COUPON, CE_EXPIRY };
-typedef struct { int16_t d; uint8_t kind, ai; } CalEv;
+typedef struct { int16_t d; uint8_t kind; uint16_t ai; } CalEv;
 static void cal_text(const CalEv *e, char *t, int len, int *col) {
     const Asset *a = &G.a[e->ai];
     int mine = e->kind >= CE_EARN && e->kind <= CE_COUPON && G.ppos[e->ai] != 0;
@@ -1056,7 +1056,7 @@ static void eco_calendar(void) {
     const int cap = UI_SCRATCH / (int)sizeof(CalEv);
     int n = 0;
     const int span = 63;
-#define ADD(DD, K, AI) do { if (n < cap && (DD) >= G.day && (DD) <= G.day + span) { ev[n].d = (int16_t)(DD); ev[n].kind = (K); ev[n].ai = (uint8_t)(AI); n++; } } while (0)
+#define ADD(DD, K, AI) do { if (n < cap && (DD) >= G.day && (DD) <= G.day + span) { ev[n].d = (int16_t)(DD); ev[n].kind = (K); ev[n].ai = (uint16_t)(AI); n++; } } while (0)
     for (int d = G.day; d <= G.day + span; d++) {
         if (d % 42 == 20) ADD(d, CE_RATE, 0);
         if (d % 21 == 7) ADD(d, CE_JOBS, 0);
