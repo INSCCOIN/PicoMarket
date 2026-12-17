@@ -7,12 +7,15 @@ CC := x86_64-w64-mingw32-gcc
 endif
 SRC := $(wildcard ../../src/*.c) view.c main.c
 CFLAGS ?= -O2 -Wall -Wextra -Wno-unused-parameter -std=c11
-picomarket.exe: $(SRC) $(wildcard ../../src/*.h) view.h
-	$(CC) $(CFLAGS) -o $@ $(SRC) -mwindows -static -s -lm -lgdi32 -luser32
+all: picomarket.exe
+icon.o: icon.rc picomarket.ico
+	x86_64-w64-mingw32-windres icon.rc -O coff -o $@
+picomarket.exe: icon.o $(SRC) $(wildcard ../../src/*.h) view.h
+	$(CC) $(CFLAGS) -o $@ $(SRC) icon.o -mwindows -static -s -lm -lgdi32 -luser32
 dist: picomarket.exe
 	mkdir -p ../../dist && cp picomarket.exe ../../dist/
 clean:
-	rm -f picomarket.exe
+	rm -f picomarket.exe icon.o
 .PHONY: clean dist
 # a Linux check of the picture (no window): ./viewtest out.ppm 1920 1080
 viewtest: $(wildcard ../../src/*.c) view.c viewtest.c

@@ -40,6 +40,7 @@ void plat_lcd_row(int y, const uint8_t *row4) {
     }
     need_present = 1;
 }
+void view_redraw(void) { dirty_all = 1; panels_draw(); }
 void view_frame(void) {
     if ((int32_t)(plat_ms() - panels_next) >= 0 || dirty_all) panels_draw();
 }

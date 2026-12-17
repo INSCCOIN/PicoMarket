@@ -89,7 +89,7 @@ static int vk_map(WPARAM vk) {
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CLOSE: quit = 1; return 0;
-        case WM_SIZE: if (wnd) { layout(); gfx_invalidate(); } return 0;
+        case WM_SIZE: if (wnd && wp != SIZE_MINIMIZED) { layout(); view_redraw(); gfx_invalidate(); present(); InvalidateRect(h, NULL, FALSE); } return 0;
         case WM_PAINT: { PAINTSTRUCT ps; BeginPaint(h, &ps); EndPaint(h, &ps); need_present = 1; present(); return 0; }
         case WM_ERASEBKGND: return 1;
         case WM_SYSKEYDOWN:
@@ -202,6 +202,12 @@ int main(void) {
                         wa.left + ((wa.right - wa.left) - ww) / 2, wa.top + ((wa.bottom - wa.top) - wh) / 2, ww, wh,
                         NULL, NULL, hi, NULL);
     if (!wnd) return 1;
+    {   /* the title bar and taskbar get the PM icon at their own sizes */
+        HICON sm = (HICON)LoadImageA(hi, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+        HICON bg = (HICON)LoadImageA(hi, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+        if (sm) SendMessage(wnd, WM_SETICON, ICON_SMALL, (LPARAM)sm);
+        if (bg) SendMessage(wnd, WM_SETICON, ICON_BIG, (LPARAM)bg);
+    }
     layout();
     ShowWindow(wnd, SW_SHOW);
     if (getenv("PICOMARKET_FULL")) toggle_full();
