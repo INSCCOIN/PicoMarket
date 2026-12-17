@@ -1,7 +1,7 @@
-# PicoMarket
+# PicoMarket for Linux
 
 > [!NOTE]
-> You are on **Linux**: PicoMarket for Linux machines with a 480x320 screen, drawn straight to the framebuffer. It is V5-Test's game; see [Linux](#linux) for how to build and run it.
+> You are on **Linux**: PicoMarket as a Linux program for devices with a 480x320 screen. It draws straight to the framebuffer and fills the screen's side margins with live market and portfolio panels. The game itself is V5-Test's; [build and run it](#build-and-run) below.
 >
 > | Branch | What it is |
 > |---|---|
@@ -10,19 +10,42 @@
 > | [V3-Test](https://github.com/insccoin/picomarket/tree/V3-Test) | **Look experiment: "Aurora".** A full graphical redesign (new theme, title screen, panels). Branched before the bank, so it has the older 1-9/0 screen keys. |
 > | [V4-Test](https://github.com/insccoin/picomarket/tree/V4-Test) | **Look experiment: retro MS-DOS.** Text only, drawn like a DOS program with the 16 PC text-mode colours. Branched before the bank, so it has the older 1-9/0 screen keys. |
 > | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** on top of Release-Test (its hub menus came from here): a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
-> | **Linux** (this branch) | **Linux version** of V5-Test for 480x320 screens: draws to the framebuffer, reads the keyboard from the terminal, saves next to the program. |
+> | **Linux** (this branch) | **Linux version** of V5-Test for 480x320 screens: framebuffer graphics, side panels in the margins, keyboard from the terminal, saves next to the program. |
 
-## Linux
+![PicoMarket on a 480x320 Linux screen](docs/screens/linux_portfolio.png)
 
-This branch also builds PicoMarket as a Linux program, for small Linux
-devices with a **480x320** screen (it fits any size: the game's 320x320
-picture is centred, so a 480x320 screen has an 80-pixel margin each side).
-It draws to the Linux **framebuffer** (`/dev/fb0`), so run it from a text
-console on the device, not inside a desktop terminal window or over SSH
-(the picture goes to the screen, not the terminal). The keyboard is read
-from the terminal it is started in.
+*The Me hub on a 480x320 screen: the game in the middle, the market panel
+on the left and your panel on the right.*
 
-Build it (needs only a C compiler):
+## The Linux version
+
+The same game as the PicoCalc (V5-Test), built as an ordinary Linux
+program for small Linux devices with a **480x320** screen.
+
+- **The screen.** It draws to the Linux framebuffer (`/dev/fb0`). The
+  game's 320x320 picture sits in the middle; on a 480x320 screen that leaves
+  80 pixels each side for the side panels. Other sizes work too: the game
+  is centred and the panels appear when the margins are wide enough
+  (at least 78 pixels).
+- **The side panels** update about twice a second, in the theme's colours:
+  - **Left, the market:** the PX index and its day change; **Up today** and
+    **Down today**, the six biggest gainers and losers (bonds left out);
+    **Economy**, the phase of the cycle, the policy rate and the 10-year
+    yield.
+  - **Right, you:** net worth, today's change, cash and total return;
+    **Holdings**, up to 14 of your biggest positions with their P&L;
+    **Bank**, your deposits and debt (when you have any).
+  - On the main menu and setup screens they show only the name.
+- **The keyboard** is read from the terminal the program is started in, so
+  any keyboard on the device works.
+- **Saves** go to a `PicoMarket/` folder next to the program, with the same
+  files the PicoCalc keeps on its SD card. Messages in the game still say
+  "SD card": on Linux that means this folder.
+- **No sound.** The CPU-speed settings do nothing (Linux runs the clock).
+
+## Build and run
+
+You need a C compiler and `make`; nothing else.
 
 ```
 cd platform/linux
@@ -30,21 +53,61 @@ make
 ./picomarket
 ```
 
-- **Saves** go to a `PicoMarket/` folder next to the program: the same
-  files the PicoCalc keeps on its SD card (`autosave.txt`, `save1.txt` …
-  `settings.config`, `Challenges/`), so saves move between the two.
-  `PICOMARKET_DIR=/some/folder` puts them elsewhere.
-- **Another screen:** `PICOMARKET_FB=/dev/fb1 ./picomarket`.
-- **Permissions:** your user needs access to the framebuffer (usually the
-  `video` group): `sudo usermod -aG video $USER`, then log in again.
-- **Keys** are the PicoCalc's: arrows, Enter, Esc, Tab, Backspace and
-  F1-F10 work from a normal keyboard. **Ctrl-Q** (or Ctrl-C) quits, saving
-  the game to the autosave first.
-- **The side margins** show two panels. Left: the market index, the day's
-  biggest gainers and losers, the economic phase and rates. Right: your net
-  worth, today's change, cash, total return, your biggest holdings with
-  their P&L, and your bank balance and debt.
-- 16, 24 and 32-bit framebuffers are supported. There is no sound.
+Run it from a **text console on the device itself** (Ctrl-Alt-F2, or log
+in without a desktop). It does not work inside a desktop terminal window or
+over SSH: the picture goes to the framebuffer, not to the terminal. While
+it runs, the console's cursor and text are switched off; they come back
+when it quits.
+
+| Setting | What it does |
+|---|---|
+| `PICOMARKET_FB=/dev/fb1` | Use another framebuffer (default `/dev/fb0`) |
+| `PICOMARKET_DIR=/path` | Keep saves there instead of `PicoMarket/` next to the program |
+| `./picomarket --help` | Show these |
+
+For example: `PICOMARKET_FB=/dev/fb1 PICOMARKET_DIR=~/pm ./picomarket`
+
+### Keys
+
+The PicoCalc's keys, from a normal keyboard: arrows, Enter, Esc, Tab,
+Backspace, Home/End/PgUp/PgDn, the number keys for the hubs and **F1-F10**.
+Both xterm-style and Linux-console key codes are understood. See
+[Controls](#controls) for what each does.
+
+**Ctrl-Q** (or Ctrl-C) quits. The game is saved to the autosave first.
+
+### Saves
+
+```
+PicoMarket/
+  autosave.txt        the autosave (also written on quit)
+  save1.txt .. save8.txt
+  settings.config
+  trades.csv, networth.csv   (if the trade journal is on)
+  Challenges/         your own scenarios and challenges
+```
+
+These are the same files as on the PicoCalc's SD card: copy them across
+either way to carry a game between the two.
+
+### If it doesn't start
+
+| Message | Fix |
+|---|---|
+| `can't open /dev/fb0: Permission denied` | Add yourself to the video group: `sudo usermod -aG video $USER`, log out and in again (or run with `sudo`) |
+| `can't open /dev/fb0: No such file or directory` | The device has no framebuffer there: check `ls /dev/fb*` and set `PICOMARKET_FB` |
+| `N-bit framebuffer not supported` | 16, 24 and 32-bit framebuffers work; switch the display mode (e.g. `fbset -depth 16`) |
+| Picture doesn't show, only text | You're in a desktop terminal or SSH session: run it from the device's console |
+
+### Source
+
+The game code is shared with the PicoCalc build (`src/`). The Linux part is
+one file, [`platform/linux/main.c`](platform/linux/main.c): the framebuffer
+output and side panels, the terminal keyboard, and saves in the folder. The
+PicoCalc firmware and the desktop test harness still build from this branch
+as before (see below).
+
+## About PicoMarket
 
 A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
@@ -583,6 +646,7 @@ The self-test checks:
 ```
 src/                 game: model, simulation, AI brokers, UI (portable C11)
 platform/picocalc/   LCD, keyboard, SD card, sound for the PicoCalc
+platform/linux/      the Linux program: framebuffer, side panels, terminal keys
 third_party/fatfs/   FatFs R0.16 with upstream security patches (via CalcIDE)
 platform/desktop/    headless harness for tests and screenshots
 tools/               font converter, screenshot scripts
