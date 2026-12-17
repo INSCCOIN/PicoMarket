@@ -915,12 +915,14 @@ void scr_port(void) {
             at += pw;
         }
     }
-    for (int i = 0; i < 4; i++) {
-        int col = 1 + i * 13;
+    for (int i = 0, col = 1; i < 4; i++) {
         kmoney(b, i == 0 ? me->cash : part[i]);
+        int need = (int)strlen(pn[i]) + (int)strlen(b) + 3;      /* the box, the name, the amount, a gap */
+
         gfx_fill(col * CW, ROWY(4) + 3, 5, 5, pc[i]);
         gfx_text(col + 1, 4, pn[i], C_DIM, -1);
         gfx_text(col + 1 + (int)strlen(pn[i]) + 1, 4, b, part[i] > 0 || (i == 0 && me->cash < 0) ? (i == 0 && me->cash < 0 ? C_DN : C_FG) : C_DARK, -1);
+        col += need > 13 ? need + (WIDE ? 3 : 0) : WIDE ? 18 : 13;   /* never over the next one */
     }
 
     /* the numbers, on a fixed grid: three columns of label + value */

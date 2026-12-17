@@ -299,6 +299,11 @@ typedef struct { short c0, c1, hub, sub; } TabHit;
 static TabHit tab_hit[24];
 static int tab_n;
 
+/* ticks (game hours) a second, measured over the last second */
+static double tps_now;
+static int tps_ok, tps_count;
+static uint32_t tps_t0;
+
 void draw_header(void) {
     gfx_fill(0, 0, SCR_W, ROWY(0) + CH, C_BAR);   /* up to the top edge, no underline */
     /* the items the settings ask for, left to right */
@@ -314,8 +319,16 @@ void draw_header(void) {
         snprintf(txt[n], 28, "%s%s", d < 0 ? "-" : "+", m); col[n++] = pct_color((float)d);
     }
     if (CFG.hdr_return) { fmt_pct(txt[n], (float)(eq / G.start_cash - 1)); col[n++] = pct_color((float)(eq / G.start_cash - 1)); }
-    int bat = plat_battery();
-    int right = bat >= 0 ? COLS - 6 : COLS - 2;          /* the CPU dot takes the last column */
+    /* the right end: game hours a second now / what the speed asks for */
+    char tps[32];
+    {
+        uint32_t ms = speed_ms();
+        double want = U.running ? (ms ? 1000.0 / ms : 0) : 0;
+        if (U.custom_ms) want = U.running ? 1000.0 / U.custom_ms : 0;
+        snprintf(tps, sizeof tps, want >= 10 || tps_now >= 10 ? "%.0f/%.0f tps" : "%.1f/%.1f tps", tps_now, want);
+        tps_ok = !U.running || tps_now >= want * 0.85;
+    }
+    int right = COLS - (int)strlen(tps) - 2;
     for (int i = 0; i < n; i++) used += (int)strlen(txt[i]) + 1;
     int c = 0, y0 = ROWY(0);
     /* the logo: a badge in the accent colour */
@@ -341,15 +354,7 @@ void draw_header(void) {
         if (i + 1 < n && gap >= 2) gfx_fill((c + w) * CW + gap * CW / 2 + 1, y0 + 2, 1, CH - 5, C_DARK);
         c += w + gap;
     }
-    if (bat >= 0) gfx_textf(COLS - 5, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
-    {   /* CPU dot: green = dynamic boost active, red = 200 MHz or less, yellow = 250 MHz and up */
-        int mhz = plat_cpu_mhz();
-        int red = CFG.updown == 1 ? C_UP : C_DN, green = CFG.updown == 1 ? C_DN : C_UP;
-        int dc = CFG.cpu_dynamic && mhz > 150 ? green : mhz <= 200 ? red : C_HI;
-        int cx = (COLS - 1) * CW + CW / 2, cy = ROWY(0) + CH / 2;
-        static const int8_t half[7] = { 1, 2, 3, 3, 3, 2, 1 };   /* a 7-pixel disc */
-        for (int dy = -3; dy <= 3; dy++) gfx_fill(cx - half[dy + 3], cy + dy, half[dy + 3] * 2 + 1, 1, dc);
-    }
+    gfx_text(COLS - (int)strlen(tps), 0, tps, !U.running ? C_DIM : tps_ok ? C_UP : C_ORANGE, C_BAR);
 
     gfx_rows(1, 1, C_PANEL);
     c = 0;
@@ -897,6 +902,11 @@ void ui_frame(void) {
     }
     cpu_govern();
     uint32_t now = plat_ms();
+    if (now - tps_t0 >= 1000) {
+        double t = tps_count * 1000.0 / (now - tps_t0);
+        if (t != tps_now) U.dirty = 1;
+        tps_now = t; tps_count = 0; tps_t0 = now;
+    }
     int in_game = in_game_screen();
     if (in_game && U.running && !U.t_on) {
         uint32_t iv = speed_ms();
@@ -907,6 +917,7 @@ void ui_frame(void) {
             for (int i = 0; i < n && U.running; i++) {
                 int day = G.day;
                 sim_tick();
+                tps_count++;
                 handle_events();
                 int every = AUTOSAVE_DAYS[CFG.autosave];
                 if (every && G.day != day && G.day % every == 0 && G.day != U.last_day_autosave) {
