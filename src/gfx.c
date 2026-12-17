@@ -36,20 +36,45 @@ uint32_t PALETTE[16] = {   /* Midnight, until the settings load */
     0xFBBF24, 0x38BDF8, 0x111C30, 0xC084FC, 0xFB923C, 0x1E3A5F, 0xB8C2CF, 0x131A24
 };
 
-static uint8_t fb[SCR_W / 2 * SCR_H];
-static uint32_t row_sum[SCR_H];
+int scr_w = 320, scr_h = 320;
+static int fbw = 320, fbh = 320;          /* the frame: its rows are fbw pixels */
+static int ox, oy;                        /* a view: where its (0,0) is in the frame */
+static uint8_t fb[SCR_MAX_W / 2 * SCR_MAX_H];
+static uint32_t row_sum[SCR_MAX_H];
+int gfx_full_w = 320, gfx_full_h = 320;
+void gfx_set_size(int w, int h) {
+    w = w < 320 ? 320 : w > SCR_MAX_W ? SCR_MAX_W : w;
+    h = h < 320 ? 320 : h > SCR_MAX_H ? SCR_MAX_H : h;
+    gfx_full_w = w & ~1; gfx_full_h = h;
+    scr_w = gfx_full_w; scr_h = gfx_full_h;
+    fbw = scr_w; fbh = scr_h;
+    memset(row_sum, 0, sizeof row_sum);
+}
+static int saved_w, saved_h;             /* a view (gfx_view): the grid it replaced */
+void gfx_use_full(int full) {
+    int w = full ? gfx_full_w : 320, h = full ? gfx_full_h : 320;
+    if (w == fbw && h == fbh) return;
+    scr_w = fbw = w; scr_h = fbh = h;
+    memset(row_sum, 0, sizeof row_sum);   /* a new size: every row goes out again */
+}
+void gfx_view(int x, int y, int w, int h) {
+    saved_w = scr_w; saved_h = scr_h;
+    ox = x; oy = y; scr_w = w; scr_h = h;
+}
+void gfx_view_end(void) { if (saved_w) { scr_w = saved_w; scr_h = saved_h; } ox = oy = 0; saved_w = 0; }
 
 static inline void put(int x, int y, int c) {
-    uint8_t *p = &fb[y * (SCR_W / 2) + (x >> 1)];
+    x += ox; y += oy;
+    uint8_t *p = &fb[y * (fbw / 2) + (x >> 1)];
     if (x & 1) *p = (*p & 0xF0) | (c & 15);
     else       *p = (*p & 0x0F) | ((c & 15) << 4);
 }
 
 void gfx_pixel(int x, int y, int c) {
-    if ((unsigned)x < SCR_W && (unsigned)y < SCR_H) put(x, y, c);
+    if ((unsigned)x < (unsigned)SCR_W && (unsigned)y < (unsigned)SCR_H) put(x, y, c);
 }
 
-void gfx_clear(int c) { memset(fb, (c << 4) | c, sizeof fb); }
+void gfx_clear(int c) { memset(fb, (c << 4) | c, (size_t)fbw / 2 * fbh); }
 
 void gfx_fill(int x, int y, int w, int h, int c) {
     if (x < 0) { w += x; x = 0; }
@@ -61,7 +86,8 @@ void gfx_fill(int x, int y, int w, int h, int c) {
         int xx = x, e = x + w;
         if (xx & 1) put(xx++, yy, c);
         int n = (e - xx) / 2;
-        if (n > 0) { memset(&fb[yy * (SCR_W / 2) + xx / 2], (c << 4) | c, n); xx += n * 2; }
+        if (n > 0 && !(ox & 1)) { memset(&fb[(yy + oy) * (fbw / 2) + (xx + ox) / 2], (c << 4) | c, n); xx += n * 2; }
+        while (xx + 1 < e) { put(xx, yy, c); put(xx + 1, yy, c); xx += 2; }
         if (xx < e) put(xx, yy, c);
     }
 }
@@ -175,10 +201,11 @@ void gfx_box(int x, int y, int w, int h, int c) {
 void gfx_invalidate(void) { memset(row_sum, 0, sizeof row_sum); }
 
 void gfx_flush(int force) {
-    for (int y = 0; y < SCR_H; y++) {
-        const uint8_t *r = &fb[y * (SCR_W / 2)];
+    gfx_view_end();
+    for (int y = 0; y < fbh; y++) {
+        const uint8_t *r = &fb[y * (fbw / 2)];
         uint32_t h = 2166136261u;
-        for (int i = 0; i < SCR_W / 2; i++) { h ^= r[i]; h *= 16777619u; }
+        for (int i = 0; i < fbw / 2; i++) { h ^= r[i]; h *= 16777619u; }
         if (!force && h == row_sum[y]) continue;
         row_sum[y] = h;
         plat_lcd_row(y, r);

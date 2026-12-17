@@ -95,7 +95,7 @@ static int vk_map(WPARAM vk) {
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CLOSE: quit = 1; return 0;
-        case WM_SIZE: if (wnd && wp != SIZE_MINIMIZED) { layout(); view_redraw(); gfx_invalidate(); InvalidateRect(h, NULL, FALSE); } return 0;
+        case WM_SIZE: if (wnd && wp != SIZE_MINIMIZED) { layout(); view_redraw(); U.dirty = 1; InvalidateRect(h, NULL, FALSE); } return 0;
         case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); if (bb) blit(dc); EndPaint(h, &ps); return 0; }
         case WM_ERASEBKGND: return 1;
         case WM_SYSKEYDOWN:

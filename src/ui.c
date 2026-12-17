@@ -302,7 +302,7 @@ void draw_header(void) {
     }
     if (CFG.hdr_return) { fmt_pct(txt[n], (float)(eq / G.start_cash - 1)); col[n++] = pct_color((float)(eq / G.start_cash - 1)); }
     int bat = plat_battery();
-    int right = bat >= 0 ? 47 : 51;          /* the CPU dot takes the last column */
+    int right = bat >= 0 ? COLS - 6 : COLS - 2;          /* the CPU dot takes the last column */
     for (int i = 0; i < n; i++) used += (int)strlen(txt[i]) + 1;
     int c = 0, y0 = ROWY(0);
     /* the logo: a badge in the accent colour */
@@ -328,12 +328,12 @@ void draw_header(void) {
         if (i + 1 < n && gap >= 2) gfx_fill((c + w) * CW + gap * CW / 2 + 1, y0 + 2, 1, CH - 5, C_DARK);
         c += w + gap;
     }
-    if (bat >= 0) gfx_textf(48, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
+    if (bat >= 0) gfx_textf(COLS - 5, 0, bat < 20 ? C_DN : C_DIM, C_BAR, "%3d%%", bat > 100 ? 100 : bat);
     {   /* CPU dot: green = dynamic boost active, red = 200 MHz or less, yellow = 250 MHz and up */
         int mhz = plat_cpu_mhz();
         int red = CFG.updown == 1 ? C_UP : C_DN, green = CFG.updown == 1 ? C_DN : C_UP;
         int dc = CFG.cpu_dynamic && mhz > 150 ? green : mhz <= 200 ? red : C_HI;
-        int cx = 52 * CW + CW / 2, cy = ROWY(0) + CH / 2;
+        int cx = (COLS - 1) * CW + CW / 2, cy = ROWY(0) + CH / 2;
         static const int8_t half[7] = { 1, 2, 3, 3, 3, 2, 1 };   /* a 7-pixel disc */
         for (int dy = -3; dy <= 3; dy++) gfx_fill(cx - half[dy + 3], cy + dy, half[dy + 3] * 2 + 1, 1, dc);
     }
@@ -384,7 +384,7 @@ void draw_header(void) {
     }
     if (CFG.boxed) {
         gfx_fill(0, ROWY(1) + (CFG.tabs_bottom ? 0 : CH - 1), SCR_W, 1, C_DARK);
-        gfx_fill(0, ROWY(24) - 1, SCR_W, 1, C_DARK);
+        gfx_fill(0, ROWY(R_STAT) - 1, SCR_W, 1, C_DARK);
     }
 }
 
@@ -438,11 +438,11 @@ static void kfmt(char *o, double v) {
 }
 static int sb_item(int c, const char *label, const char *val, int vc) {
     if (c + (int)strlen(label) + (int)strlen(val) > COLS) return c;   /* skip what does not fit */
-    gfx_text(c, 24, label, C_DIM, -1);
+    gfx_text(c, R_STAT, label, C_DIM, -1);
     c += (int)strlen(label);
-    gfx_text(c, 24, val, vc, -1);
+    gfx_text(c, R_STAT, val, vc, -1);
     c += (int)strlen(val);
-    gfx_fill(c * CW + CW / 2, ROWY(24) + 2, 1, CH - 4, C_DARK);   /* a thin divider in a one-column gap */
+    gfx_fill(c * CW + CW / 2, ROWY(R_STAT) + 2, 1, CH - 4, C_DARK);   /* a thin divider in a one-column gap */
     return c + 1;
 }
 /* a warning stays up while paused, until a key is pressed; the rest time out
@@ -506,8 +506,8 @@ static void status_bar(int y) {
 }
 
 static void draw_footer(void) {
-    gfx_rows(24, 2, C_BG);
-    int y = ROWY(24);
+    gfx_rows(R_STAT, 2, C_BG);
+    int y = ROWY(R_STAT);
     if (U.msg[0] && (plat_ms() < U.msg_until || msg_sticky())) {
         /* a message: tinted band with a marker in its colour */
         gfx_fill(0, y, SCR_W, CH, U.msg_col == C_ORANGE || U.msg_col == C_DN ? C_DNBG : U.msg_col == C_UP ? C_UPBG : C_PANEL);
@@ -534,8 +534,8 @@ static void draw_footer(void) {
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4"
                   : U.screen == SCR_HELP ? (U.hlist ? "Up/Dn Ent:read Esc:market" : "</>:topic Esc:topics F1:back")
                   : U.screen == SCR_ADMIN ? "</>:group Up/Dn A-Z:jump Ent Esc" : "";
-    draw_keys(0, 25, h);
-    draw_keys(47, 25, "Spc +-");
+    draw_keys(0, R_KEYS, h);
+    draw_keys(COLS - 6, R_KEYS, "Spc +-");
 }
 
 /* ---------- main loop ---------- */
@@ -558,7 +558,16 @@ void ui_init(void) {
     U.menu_sel = slot_info(0, &d, &e, &s) ? 0 : 1;
 }
 
+/* screens laid out for any grid; the rest draw at 320x320 and the platform
+ * scales them up */
+static int wide_screen(int s) {
+    switch (s) {
+        case SCR_MARKET: case SCR_ASSET: return 1;
+    }
+    return 0;
+}
 static void draw(void) {
+    gfx_use_full(wide_screen(U.screen));
     gfx_clear(C_BG);
     gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }

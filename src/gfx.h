@@ -1,12 +1,29 @@
 #pragma once
 #include <stdint.h>
 
-#define SCR_W 320
-#define SCR_H 320
+/* The screen is 320x320 (53x26 text cells) on the PicoCalc. On Windows it
+ * follows the window: gfx_set_size picks a bigger grid and the screens lay
+ * themselves out across it. */
+#define SCR_MAX_W 1280
+#define SCR_MAX_H 800
+extern int scr_w, scr_h;
+#define SCR_W scr_w
+#define SCR_H scr_h
 #define CW 6
 #define CH 12
-#define COLS 53
-#define ROWS 26
+#define COLS (scr_w / CW)
+#define ROWS ((scr_h - 4) / CH)
+#define WIDE (COLS >= 100)
+#define R_STAT (ROWS - 2)        /* the status bar */
+#define R_KEYS (ROWS - 1)        /* the key hints */
+#define R_END  (ROWS - 2)        /* content rows end before this (was 24) */      /* room for a second pane beside the main one */
+void gfx_set_size(int w, int h);   /* the window's grid, in pixels; clamped to 320..SCR_MAX */
+void gfx_use_full(int full);       /* this frame: the window's grid (1) or the 320x320 one (0) */
+extern int gfx_full_w, gfx_full_h;
+/* draw into a rectangle of the frame as if it were the whole screen (a
+ * dialog); COLS and ROWS follow it until gfx_view_end or the next flush */
+void gfx_view(int x, int y, int w, int h);
+void gfx_view_end(void);
 #define TOP 4            /* pixel offset of text row 0 */
 
 /* What each colour means, on every screen (themes change the shades, never the jobs):

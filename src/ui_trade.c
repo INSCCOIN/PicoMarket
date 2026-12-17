@@ -188,7 +188,21 @@ int ticket_key(int k) {
 
 /* The ticket is the right half of the screen; the left half keeps the market in
  * view: price, a 20-day chart and the order book you are about to trade into. */
+static void ticket_draw_320(void);
+/* the ticket: on the PicoCalc it fills the screen; on a wide grid it is a
+ * dialog in the middle, over a dimmed screen */
 void ticket_draw(void) {
+    if (!WIDE) { ticket_draw_320(); return; }
+    int x = (SCR_W - 320) / 2, y = (ROWY(R_STAT) - ROWY(2) - 22 * CH) / 2 + ROWY(2) - ROWY(2) - 2;
+    if (y < 0) y = 0;
+    gfx_shadow(0, ROWY(2), SCR_W, ROWY(R_STAT) - ROWY(2));
+    gfx_fill(x - 3, y + ROWY(2) - 3, 326, 23 * CH + 6, C_BG);
+    gfx_box(x - 3, y + ROWY(2) - 3, 326, 23 * CH + 6, C_DARK);
+    gfx_view(x, y, 320, 320);
+    ticket_draw_320();
+    gfx_view_end();
+}
+static void ticket_draw_320(void) {
     const Asset *a = &G.a[U.t.asset];
     const int L = 0, LW = 26, c0 = 27, w = COLS - c0;   /* left pane, ticket pane */
     int col = is_buy(U.t.side) ? C_UP : C_DN;
@@ -376,32 +390,32 @@ static int trade_verb(void) {
     return 0;
 }
 static void cmd_hint(void) {
-    gfx_rows(24, 1, C_PANEL);
+    gfx_rows(R_STAT, 1, C_PANEL);
     int n = verb_len();
     if (U.cmd[n] == ' ' && trade_verb()) {   /* tickers that start with what follows */
         const char *t = U.cmd + n + 1;
         int tl = 0; while (t[tl] && t[tl] != ' ') tl++;
         if (t[tl] == 0) {
             int c = 0;
-            gfx_text(0, 24, "tickers:", C_DIM, -1); c = 9;
+            gfx_text(0, R_STAT, "tickers:", C_DIM, -1); c = 9;
             for (int i = 0; i < G.nassets && c < COLS - 5; i++) {
                 const Asset *a = &G.a[i];
                 if (a->delisted || asset_hidden(a) || strncasecmp(a->tk, t, tl)) continue;
-                gfx_text(c, 24, a->tk, asset_color(a), -1); c += (int)strlen(a->tk) + 1;
+                gfx_text(c, R_STAT, a->tk, asset_color(a), -1); c += (int)strlen(a->tk) + 1;
             }
-            if (c == 9) gfx_text(c, 24, "none match", C_DN, -1);
+            if (c == 9) gfx_text(c, R_STAT, "none match", C_DN, -1);
             return;
         }
     }
-    if (U.cmd[0] == '/') { gfx_text(0, 24, "admin: /cash 5k  /give TK 100  /bank 2 fail  /help", C_MAG, -1); return; }
+    if (U.cmd[0] == '/') { gfx_text(0, R_STAT, "admin: /cash 5k  /give TK 100  /bank 2 fail  /help", C_MAG, -1); return; }
     int cnt, v = verb_match(&cnt);
-    if (v >= 0 && (cnt == 1 || U.cmd[n] == ' ')) gfx_text(0, 24, USAGE[v][1], C_CYAN, -1);
+    if (v >= 0 && (cnt == 1 || U.cmd[n] == ' ')) gfx_text(0, R_STAT, USAGE[v][1], C_CYAN, -1);
     else if (cnt > 1) {
         int c = 0;
         for (int i = 0; i < NUSAGE && c < COLS - 6; i++)
-            if (!strncasecmp(USAGE[i][0], U.cmd, n)) { gfx_text(c, 24, USAGE[i][0], C_CYAN, -1); c += (int)strlen(USAGE[i][0]) + 1; }
-    } else if (!n) gfx_text(0, 24, "type a command. Tab completes, Up/Dn = last 16", C_DIM, -1);
-    else gfx_text(0, 24, "unknown here: Enter tries it anyway, or try help", C_DIM, -1);
+            if (!strncasecmp(USAGE[i][0], U.cmd, n)) { gfx_text(c, R_STAT, USAGE[i][0], C_CYAN, -1); c += (int)strlen(USAGE[i][0]) + 1; }
+    } else if (!n) gfx_text(0, R_STAT, "type a command. Tab completes, Up/Dn = last 16", C_DIM, -1);
+    else gfx_text(0, R_STAT, "unknown here: Enter tries it anyway, or try help", C_DIM, -1);
 }
 /* Tab: finish the command word, or the ticker after a trade verb */
 static void cmd_complete(void) {
@@ -422,9 +436,9 @@ static void cmd_complete(void) {
 
 void cmd_draw(void) {
     cmd_hint();
-    gfx_rows(25, 1, C_SEL);
-    gfx_textf(0, 25, C_HI, -1, ":%s_", U.cmd);
-    if (hist_pos >= 0) gfx_textf(47, 25, C_DIM, -1, "%2d/%-2d", hist_pos + 1, hist_n);
+    gfx_rows(R_KEYS, 1, C_SEL);
+    gfx_textf(0, R_KEYS, C_HI, -1, ":%s_", U.cmd);
+    if (hist_pos >= 0) gfx_textf(COLS - 6, R_KEYS, C_DIM, -1, "%2d/%-2d", hist_pos + 1, hist_n);
 }
 
 int cmd_key(int k) {

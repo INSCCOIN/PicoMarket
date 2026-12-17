@@ -15,7 +15,7 @@
 #include "../../src/settings.h"
 
 static uint32_t vclock = 1000;
-static uint8_t rgb[SCR_H][SCR_W][3];
+static uint8_t rgb[SCR_MAX_H][SCR_MAX_W][3];
 static int keyq[256], kh, kt;
 
 uint32_t plat_ms(void) { return vclock; }
@@ -81,7 +81,7 @@ static void shot(const char *fn) {
     FILE *f = fopen(fn, "wb");
     if (!f) { perror(fn); return; }
     fprintf(f, "P6\n%d %d\n255\n", SCR_W, SCR_H);
-    fwrite(rgb, 1, sizeof rgb, f);
+    for (int y = 0; y < SCR_H; y++) fwrite(rgb[y], 3, SCR_W, f);
     fclose(f);
 }
 
@@ -129,6 +129,7 @@ static int run_script(const char *fn) {
         }
         else if (!strcmp(line, "save")) printf("save %d: %d\n", atoi(arg), save_game(atoi(arg)));
         else if (!strcmp(line, "load")) { printf("load %d: %d\n", atoi(arg), load_game(atoi(arg))); U.have_game = 1; U.screen = SCR_MARKET; U.dirty = 1; ui_frame(); }
+        else if (!strcmp(line, "size")) { int w = 320, h = 320; sscanf(arg, "%d %d", &w, &h); gfx_set_size(w, h); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "theme")) { CFG.theme = atoi(arg); settings_apply(); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);
     }

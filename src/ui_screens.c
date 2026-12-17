@@ -6,8 +6,8 @@
 #include "ui.h"
 
 #define LIST_TOP 4
-#define LIST_ROWS 19
-#define BIG_ROWS 9     /* double-height rows in the big-text market view */
+#define LIST_ROWS (ROWS - 7)      /* 19 on the PicoCalc */
+#define BIG_ROWS (LIST_ROWS / 2)  /* double-height rows in the big-text market view */
 
 /* compact numbers that fit an 8-wide column: 1.234  123.45  12345  1.23M */
 static void short_num(char *o, double v) {
@@ -136,7 +136,223 @@ static void tick_cell(int row, int i, int sel) {
     if (td) gfx_fill(CW - 1, ROWY(row) + 1, 5 * CW + 2, CH - 2, td > 0 ? C_UPBG : C_DNBG);
 }
 
+/* ================= wide screens: shared parts ================= */
+/* a selection band over columns c0..c0+n-1 only */
+static void hl_span(int row, int c0, int n, int bg) {
+    int y = ROWY(row);
+    gfx_fill(c0 * CW, y, n * CW + 1, CH, bg);
+    if (bg == C_SEL) gfx_fill(c0 * CW, y, 2, CH, C_HI);
+    else if (bg == C_PANEL) gfx_fill(c0 * CW, y + CH - 1, n * CW + 1, 1, C_DARK);
+}
+/* a section title over columns c0..c0+n-1 */
+static void pane_title(int row, int c0, int n, const char *t, int fg) {
+    hl_span(row, c0, n, C_PANEL);
+    gfx_text(c0 + 1, row, t, fg, -1);
+}
+static void news_for(int ai, int c0, int r0, int r1, int w);
+static void fund_lines(int ai, int c0, int r0, int r1);
+
+/* everything about one asset in a pane: columns c0.., rows r0..r1-1 */
+static void detail_pane(int ai, int c0, int r0, int r1) {
+    const Asset *a = &G.a[ai];
+    int w = COLS - c0;
+    char b1[24], b2[24], b3[24];
+    pane_title(r0, c0, w, "", C_HI);
+    gfx_text(c0 + 1, r0, a->tk, asset_color(a), -1);
+    gfx_textf(c0 + 7, r0, C_FG, -1, "%.*s", w - 22, a->name);
+    gfx_textf(COLS - 14, r0, C_DIM, -1, "%13s", sector_name(a->sector));
+    float dc = a->prev_close > 0 ? a->price / a->prev_close - 1 : 0;
+    fmt_price(b1, a->price); fmt_pct(b2, dc);
+    gfx_text(c0 + 1, r0 + 1, b1, C_FG, -1);
+    gfx_text(c0 + 2 + (int)strlen(b1), r0 + 1, b2, pct_color(dc), -1);
+    fmt_price(b1, bid_of(a)); fmt_price(b3, ask_of(a));
+    gfx_textf(COLS - 1 - (int)strlen(b1) - (int)strlen(b3) - 10, r0 + 1, C_DIM, -1, "bid %s  ask %s", b1, b3);
+    int ch_rows = (r1 - r0) / 3; if (ch_rows < 6) ch_rows = 6;
+    int days = 90;
+    draw_chart(c0 * CW + 2, ROWY(r0 + 2), w * CW - 4, ch_rows * CH, ai, days, 0);
+    int r = r0 + 2 + ch_rows;
+    gfx_textf(c0 + 1, r, C_DIM, -1, "O %s  H %s  L %s  %dd", (fmt_price(b1, a->open), b1), (fmt_price(b2, a->hi), b2), (fmt_price(b3, a->lo), b3), days);
+    r += 2;
+    int half = w / 2;
+    pane_title(r, c0, half - 1, a->etf ? "INDEX FUND" : a->bond ? "BOND FUND" : a->crypto ? "NETWORK" : "FUNDAMENTALS", C_DIM);
+    pane_title(r, c0 + half, w - half, "ORDER BOOK", C_DIM);
+    fund_lines(ai, c0 + 1, r + 1, r + 9);
+    book_side(c0 + half + 1, r + 1, ai, 1);
+    book_side(c0 + half + 1, r + 1, ai, 0);
+    gfx_fill((c0 + half + 2) * CW, ROWY(r + 6), 20 * CW, 1, C_DARK);
+    r += 10;
+    float pos = G.ppos[ai];
+    if (pos != 0) {
+        hl_span(r, c0, w, C_PANEL);
+        fmt_qty(b1, a, pos); fmt_price(b2, G.pavg[ai]);
+        float pnl = (a->price - G.pavg[ai]) * pos;
+        float pp = G.pavg[ai] > 0 ? (a->price / G.pavg[ai] - 1) * (pos > 0 ? 1 : -1) : 0;
+        fmt_money(b3, pnl);
+        gfx_textf(c0 + 1, r, C_FG, -1, "%s %s @ %s", pos > 0 ? "LONG" : "SHORT", b1, b2);
+        gfx_textf(c0 + half, r, pct_color(pnl), -1, "%s %+.1f%%", b3, pp * 100);
+    } else gfx_text(c0 + 1, r, "No position.  B buys, S sells.", C_DIM, -1);
+    r += 2;
+    if (r < r1 - 1) {
+        pane_title(r, c0, w, "NEWS", C_DIM);
+        news_for(ai, c0 + 1, r + 1, r1, w - 2);
+    }
+}
+
+/* fundamentals in lines, for the detail pane */
+static void fund_lines(int ai, int c0, int r0, int r1) {
+    const Asset *a = &G.a[ai];
+    char b1[24]; int r = r0;
+    (void)r1;
+    if (a->bond) {
+        gfx_textf(c0, r++, C_FG, -1, "Yield %.2f%%", bond_yield(a) * 100);
+        gfx_textf(c0, r++, C_FG, -1, "Duration %.1f yrs", bond_duration(a));
+        gfx_textf(c0, r++, C_FG, -1, "Policy rate %.2f%%", G.m.rate * 100);
+        gfx_textf(c0, r++, G.m.y10 < G.m.y2 ? C_DN : C_FG, -1, "Curve %+.2f%%", (G.m.y10 - G.m.y2) * 100);
+    } else if (a->crypto) {
+        fmt_money(b1, (double)a->price * a->supply * 1e6);
+        gfx_textf(c0, r++, C_FG, -1, "Cap %s", b1);
+        gfx_textf(c0, r++, C_FG, -1, "Supply %.1fM", a->supply);
+        gfx_textf(c0, r++, C_FG, -1, "Inflation %.1f%%/yr", a->inflation * 100);
+        gfx_textf(c0, r++, C_FG, -1, "Adoption %+.0f%%", a->growth * 100);
+        gfx_textf(c0, r++, C_FG, -1, "Cycle %s", G.m.c_bull ? "bull" : "bear");
+    } else if (a->etf) {
+        gfx_textf(c0, r++, C_FG, -1, "Tracks %s", a->etf_sec == 255 ? "every stock" : sector_name(a->etf_sec));
+        gfx_text(c0, r++, "Pays dividends monthly", C_DIM, -1);
+    } else {
+        float ttm = a->last_eps * 4;
+        fmt_money(b1, (double)a->price * a->shares * 1e6);
+        gfx_textf(c0, r++, C_FG, -1, "Cap %s", b1);
+        if (ttm > 0) gfx_textf(c0, r++, C_FG, -1, "P/E %.1f", a->price / ttm); else gfx_text(c0, r++, "P/E n/a (loss)", C_FG, -1);
+        gfx_textf(c0, r++, C_FG, -1, "EPS %.2f est %.2f", a->last_eps, a->est_eps);
+        gfx_textf(c0, r++, C_FG, -1, "Rev %.0fM gr %+.0f%%", a->revenue, a->growth * 100);
+        gfx_textf(c0, r++, C_FG, -1, "Margin %.1f%%", a->margin * 100);
+        gfx_textf(c0, r++, C_FG, -1, "Debt %.0fM", a->debt);
+        float y = a->payout > 0 && a->last_eps > 0 ? ttm * a->payout / a->price : 0;
+        gfx_textf(c0, r++, C_FG, -1, "Yield %.1f%%", y * 100);
+    }
+    gfx_textf(c0, r++, C_DIM, -1, "Beta %.2f  Vol %.0f%%", a->beta, a->vol * 100);
+    if (G.reveal) { fmt_price(b1, a->fair); gfx_textf(c0, r++, C_MAG, -1, "Fair %s", b1); }
+}
+
+/* the latest news about one asset (or all of it with ai < 0), wrapped to w */
+static void news_for(int ai, int c0, int r0, int r1, int w) {
+    int r = r0;
+    for (int k = 0; k < G.news_n && r < r1; k++) {
+        const News *nw = &G.news[(G.news_head - 1 - k + MAX_NEWS * 2) % MAX_NEWS];
+        if (ai >= 0 && nw->asset != ai) continue;
+        if (!CFG.f_crypto && nw->asset < G.nassets && G.a[nw->asset].crypto) continue;
+        int col = nw->tone > 0 ? C_UP : nw->tone < 0 ? C_DN : C_FG;
+        const char *t = nw->text; int len = (int)strlen(t), first = 1;
+        char d[16]; snprintf(d, sizeof d, "D%d", nw->day + 1);
+        while (len > 0 && r < r1) {
+            int lw = w - 6, cut = len;
+            if (cut > lw) { cut = lw; while (cut > 0 && t[cut] != ' ') cut--; if (cut <= 0) cut = lw; }
+            if (first) gfx_text(c0, r, d, C_DARK, -1);
+            gfx_textf(c0 + 6, r, first ? col : C_DIM, -1, "%.*s", cut, t);
+            r++; first = 0;
+            t += cut; len -= cut; while (*t == ' ') { t++; len--; }
+        }
+    }
+    if (r == r0) gfx_text(c0, r0, "No news yet.", C_DARK, -1);
+}
+
+/* ================= 1: market, wide ================= */
+enum { MC_TICK, MC_NAME, MC_SECTOR, MC_PRICE, MC_DAY, MC_20D, MC_1Y, MC_BID, MC_ASK, MC_HIGH, MC_LOW,
+       MC_VOL, MC_CAP, MC_PE, MC_YLD, MC_POS, MC_PNL, MC_SPARK, NUM_MC };
+static const struct { const char *h; int w, right; } MCOL[NUM_MC] = {
+    { "TICK", 5, 0 }, { "NAME", 18, 0 }, { "SECTOR", 11, 0 }, { "PRICE", 10, 1 }, { "DAY%", 7, 1 }, { "20D%", 7, 1 },
+    { "1Y%", 7, 1 }, { "BID", 9, 1 }, { "ASK", 9, 1 }, { "HIGH", 9, 1 }, { "LOW", 9, 1 }, { "$VOL", 7, 1 },
+    { "CAP", 7, 1 }, { "P/E", 5, 1 }, { "YLD", 5, 1 }, { "POS", 9, 1 }, { "P&L", 9, 1 }, { "", 10, 0 },
+};
+/* which columns appear first as the table gets wider */
+static const uint8_t MC_ORDER[NUM_MC] = { MC_TICK, MC_PRICE, MC_DAY, MC_20D, MC_NAME, MC_POS, MC_PNL, MC_SPARK, MC_VOL,
+                                          MC_CAP, MC_SECTOR, MC_1Y, MC_PE, MC_YLD, MC_BID, MC_ASK, MC_HIGH, MC_LOW };
+
+static void mc_cell(int c, const Asset *a, int i, char *o, int *col) {
+    float dc = a->prev_close > 0 ? a->price / a->prev_close - 1 : 0;
+    float ttm = a->last_eps * 4;
+    *col = C_FG; o[0] = 0;
+    switch (c) {
+        case MC_TICK: strcpy(o, a->tk); *col = asset_color(a); break;
+        case MC_NAME: snprintf(o, 24, "%s", a->name); *col = C_DIM; break;
+        case MC_SECTOR: snprintf(o, 24, "%s", sector_name(a->sector)); *col = C_DARK; break;
+        case MC_PRICE: fmt_price(o, a->price); break;
+        case MC_DAY: fmt_pct(o, dc); *col = pct_color(dc); break;
+        case MC_20D: fmt_pct(o, ret_days(a, 20)); *col = pct_color(ret_days(a, 20)); break;
+        case MC_1Y: fmt_pct(o, ret_days(a, 250)); *col = pct_color(ret_days(a, 250)); break;
+        case MC_BID: fmt_price(o, bid_of(a)); *col = C_UP; break;
+        case MC_ASK: fmt_price(o, ask_of(a)); *col = C_DN; break;
+        case MC_HIGH: fmt_price(o, a->hi); *col = C_DIM; break;
+        case MC_LOW: fmt_price(o, a->lo); *col = C_DIM; break;
+        case MC_VOL: { double dv = (double)a->vol_today * a->price;
+            if (dv >= 1e9) sprintf(o, "%.1fB", dv / 1e9); else if (dv >= 1e6) sprintf(o, "%.1fM", dv / 1e6); else sprintf(o, "%.0fK", dv / 1e3);
+            *col = C_DIM; break; }
+        case MC_CAP: { double cp = a->etf || a->bond ? 0 : a->crypto ? (double)a->price * a->supply * 1e6 : (double)a->price * a->shares * 1e6;
+            if (cp > 0) short_money(o, cp); else strcpy(o, "-"); break; }
+        case MC_PE: if (!is_stock(a)) strcpy(o, "-"); else if (ttm > 0) { float q = a->price / ttm; sprintf(o, q >= 999 ? ">999" : "%.0f", q); } else strcpy(o, "loss"); break;
+        case MC_YLD: if (a->bond) sprintf(o, "%.1f%%", bond_yield(a) * 100);
+            else if (is_stock(a)) sprintf(o, "%.1f%%", a->payout > 0 && a->last_eps > 0 ? ttm * a->payout / a->price * 100 : 0.0);
+            else strcpy(o, "-");
+            *col = C_DIM; break;
+        case MC_POS: if (G.ppos[i]) fmt_qty(o, a, G.ppos[i]); *col = G.ppos[i] < 0 ? C_DN : C_HI; break;
+        case MC_PNL: if (G.ppos[i]) { float pnl = (a->price - G.pavg[i]) * G.ppos[i]; short_money(o, pnl < 0 ? -pnl : pnl);
+                         memmove(o + 1, o, strlen(o) + 1); o[0] = pnl < 0 ? '-' : '+'; *col = pct_color(pnl); } break;
+    }
+}
+
+static void scr_market_wide(void) {
+    int *list = alist;
+    int n = visible_assets(list);
+    int pane = COLS >= 140;
+    int lw = pane ? COLS - 54 : COLS;            /* the table's width */
+    scroll_fix(&U.msel, &U.mscroll, n, LIST_ROWS);
+    double si = G.idx_base > 0 ? 1000.0 * index_value(0) / G.idx_base : 0;
+    float ip = G.hist_n ? (float)(si / G.idx_hist[(G.hist_pos - 1 + HIST) % HIST] - 1) : 0;
+    char p[16]; fmt_pct(p, ip);
+    gfx_textf(0, 2, C_HI, -1, "%s (%d)", FILTER_NAMES[U.filter], n);
+    gfx_textf(16, 2, C_DIM, -1, "sort:%s%s", SORT_NAMES[U.sort], U.sort == SORT_LIST ? "" : U.sort_rev ? " lo-hi" : " hi-lo");
+    gfx_textf(lw - 24, 2, C_DIM, -1, "PX %.1f", si);
+    gfx_text(lw - 8, 2, p, pct_color(ip), -1);
+    /* lay the columns out: as many as fit, in the order of MC_ORDER, shown left to right by id */
+    int on[NUM_MC] = { 0 }, used = 1;
+    for (int k = 0; k < NUM_MC; k++) { int c = MC_ORDER[k]; if (used + MCOL[c].w + 1 <= lw) { on[c] = 1; used += MCOL[c].w + 1; } }
+    int x[NUM_MC], cx = 1, extra = 0, nshown = 0;
+    for (int c = 0; c < NUM_MC; c++) nshown += on[c];
+    if (nshown > 1) extra = (lw - used) / nshown;   /* spread what is left */
+    if (extra > 3) extra = 3;
+    hl_span(3, 0, lw, C_PANEL);
+    for (int c = 0; c < NUM_MC; c++) {
+        if (!on[c]) continue;
+        x[c] = cx;
+        if (MCOL[c].right) gfx_textf(cx, 3, C_DIM, -1, "%*s", MCOL[c].w, MCOL[c].h); else gfx_text(cx, 3, MCOL[c].h, C_DIM, -1);
+        cx += MCOL[c].w + 1 + extra;
+    }
+    for (int r = 0; r < LIST_ROWS && U.mscroll + r < n; r++) {
+        int i = list[U.mscroll + r];
+        const Asset *a = &G.a[i];
+        int row = LIST_TOP + r, sel = U.mscroll + r == U.msel;
+        if (sel) hl_span(row, 0, lw, C_SEL);
+        int td = sel ? 0 : tick_dir(i);
+        for (int c = 0; c < NUM_MC; c++) {
+            if (!on[c]) continue;
+            if (c == MC_SPARK) { spark(x[c] * CW + 2, ROWY(row) + 2, MCOL[c].w * CW - 2, CH - 4, a); continue; }
+            char o[32]; int col;
+            mc_cell(c, a, i, o, &col);
+            o[MCOL[c].w] = 0;
+            if (c == MC_PRICE && td) { gfx_fill(x[c] * CW, ROWY(row) + 1, MCOL[c].w * CW + 2, CH - 2, td > 0 ? C_UPBG : C_DNBG); col = td > 0 ? C_UP : C_DN; }
+            if (MCOL[c].right) gfx_textf(x[c], row, col, -1, "%*s", MCOL[c].w, o); else gfx_text(x[c], row, o, col, -1);
+        }
+    }
+    if (n == 0) gfx_text(2, LIST_TOP + 1, U.filter == F_WATCH ? "Watchlist empty: press W on an asset." : "Nothing here.", C_DIM, -1);
+    gfx_textf(0, R_END - 1, C_DIM, -1, "%d/%d", n ? U.msel + 1 : 0, n);
+    if (pane) {
+        gfx_fill(lw * CW + 2, ROWY(2), 1, ROWY(R_END) - ROWY(2) - 2, C_DARK);
+        if (n) detail_pane(list[U.msel], lw + 1, 2, R_END);
+    }
+}
+
 void scr_market(void) {
+    if (WIDE) { scr_market_wide(); return; }
     int *list = alist;
     int n = visible_assets(list);
     scroll_fix(&U.msel, &U.mscroll, n, CFG.mview == 3 ? BIG_ROWS : LIST_ROWS);
@@ -261,7 +477,7 @@ void scr_market(void) {
         }
     }
     if (n == 0) gfx_text(2, LIST_TOP + 1, U.filter == F_WATCH ? "Watchlist empty: press W on an asset." : "Nothing here.", C_DIM, -1);
-    gfx_textf(0, 23, C_DIM, -1, "%d/%d", n ? U.msel + 1 : 0, n);
+    gfx_textf(0, R_END - 1, C_DIM, -1, "%d/%d", n ? U.msel + 1 : 0, n);
 }
 
 int key_market(int k) {
@@ -300,7 +516,7 @@ int key_market(int k) {
 }
 
 /* ================= 2: asset ================= */
-static const int RANGES[] = { 30, 90, 180, 365 };
+static const int RANGES[4] = { 30, 90, 180, 365 };
 
 void book_side(int col, int row, int ai, int asks) {
     const Asset *a = &G.a[ai];
@@ -333,7 +549,84 @@ void book_side(int col, int row, int ai, int asks) {
     }
 }
 
+static const int RANGES[4];
+/* ================= 2: one asset, wide ================= */
+static void scr_asset_wide(void) {
+    int ai = U.cur;
+    const Asset *a = &G.a[ai];
+    char b1[24], b2[24], b3[24];
+    int L = COLS - 50;                       /* the chart side; the right side is 49 wide */
+    gfx_text(0, 2, a->tk, a->crypto ? C_CYAN : C_HI, -1);
+    gfx_textf(6, 2, C_FG, -1, "%s", a->name);
+    if (a->etf) gfx_textf(30, 2, C_DIM, -1, "[%s ETF]", a->etf_sec == 255 ? "Market" : sector_name(a->sector));
+    else if (a->bond) gfx_text(30, 2, "[Bond fund]", C_DIM, -1);
+    else gfx_textf(30, 2, C_DIM, -1, "[%s]", sector_name(a->sector));
+    if (a->delisted) {
+        gfx_text(0, 4, "This company is no longer listed.", C_ORANGE, -1);
+        gfx_text(0, 5, "A new company will IPO in its place soon.", C_DIM, -1);
+        return;
+    }
+    if (a->distress) gfx_text(L - 12, 2, "DEBT CRISIS", C_BG, C_DN);
+    else if (a->halted) gfx_text(L - 7, 2, "HALTED", C_BG, C_ORANGE);
+    else if (a->listed_day >= 0 && G.day - a->listed_day < 30) gfx_text(L - 4, 2, "NEW", C_BG, C_HI);
+    float dc = a->price / a->prev_close - 1;
+    fmt_price(b1, a->price); fmt_pct(b2, dc);
+    int td = tick_dir(ai);
+    if (td) gfx_fill(0, ROWY(3) + 1, (int)strlen(b1) * CW + 2, CH - 2, td > 0 ? C_UPBG : C_DNBG);
+    gfx_text(0, 3, b1, td > 0 ? C_UP : td < 0 ? C_DN : C_FG, -1);
+    gfx_text(1 + (int)strlen(b1), 3, b2, pct_color(dc), -1);
+    fmt_price(b1, bid_of(a)); fmt_price(b3, ask_of(a));
+    gfx_textf(22, 3, C_DIM, -1, "bid %s  ask %s", b1, b3);
+    /* the chart: most of the left side */
+    int days = RANGES[U.range];
+    int chart_rows = R_END - 4 - 12;
+    if (chart_rows < 8) chart_rows = 8;
+    int candles = U.candles && days <= 90;
+    draw_chart(0, ROWY(4), L * CW - 4, chart_rows * CH, ai, days, candles);
+    int r = 4 + chart_rows;
+    {   char rl[16]; if (days >= 365) snprintf(rl, sizeof rl, "1y"); else snprintf(rl, sizeof rl, "%dd", days);
+        gfx_textf(0, r, C_DIM, -1, "O %s   H %s   L %s", (fmt_price(b1, a->open), b1), (fmt_price(b2, a->hi), b2), (fmt_price(b3, a->lo), b3));
+        gfx_textf(L - 22, r, C_DIM, -1, "%s %s   [ ] range", rl, candles ? "candles" : "line"); }
+    float lo, hi; range_days(a, 250, &lo, &hi);
+    fmt_price(b1, lo); fmt_price(b2, hi);
+    gfx_textf(0, r + 1, C_DIM, -1, "1y range %s - %s   20d %+.1f%%   1y %+.1f%%", b1, b2, ret_days(a, 20) * 100, ret_days(a, 250) * 100);
+    r += 3;
+    pane_title(r, 0, L - 1, "NEWS", C_DIM);
+    news_for(ai, 1, r + 1, R_END, L - 3);
+
+    /* the right side */
+    int c0 = L + 1, w = COLS - c0;
+    gfx_fill(L * CW - 1, ROWY(2), 1, ROWY(R_END) - ROWY(2) - 2, C_DARK);
+    r = 3;
+    pane_title(r, c0, w, a->etf ? "INDEX FUND" : a->bond ? "BOND FUND" : a->crypto ? "NETWORK" : "FUNDAMENTALS", C_DIM);
+    fund_lines(ai, c0 + 1, r + 1, r + 11);
+    r += 12;
+    pane_title(r, c0, w, "ORDER BOOK", C_DIM);
+    book_side(c0 + 4, r + 1, ai, 1);
+    book_side(c0 + 4, r + 1, ai, 0);
+    gfx_fill((c0 + 5) * CW, ROWY(r + 6), 20 * CW, 1, C_DARK);
+    r += 11;
+    pane_title(r, c0, w, "YOUR POSITION", C_DIM);
+    r++;
+    float pos = G.ppos[ai];
+    if (pos != 0) {
+        fmt_qty(b1, a, pos); fmt_price(b2, G.pavg[ai]);
+        float pnl = (a->price - G.pavg[ai]) * pos;
+        float pp = G.pavg[ai] > 0 ? (a->price / G.pavg[ai] - 1) * (pos > 0 ? 1 : -1) : 0;
+        fmt_money(b3, pnl);
+        gfx_textf(c0 + 1, r++, C_FG, -1, "%s %s @ %s", pos > 0 ? "LONG" : "SHORT", b1, b2);
+        fmt_money(b1, fabs(pos * a->price));
+        gfx_textf(c0 + 1, r++, C_FG, -1, "Value %s", b1);
+        gfx_textf(c0 + 1, r++, pct_color(pnl), -1, "P&L %s  %+.1f%%", b3, pp * 100);
+    } else { gfx_text(c0 + 1, r++, "None.  B buys, S sells,", C_DIM, -1); gfx_text(c0 + 1, r++, "H shorts, W watches.", C_DIM, -1); }
+    r++;
+    float si = a->short_int / ((a->crypto ? a->supply : a->shares) * 1e6f);
+    if (r < R_END) gfx_textf(c0 + 1, r++, C_DIM, -1, "Short interest %.2f%%", si * 100);
+    if (r < R_END) gfx_textf(c0 + 1, r++, C_DIM, -1, "Volume today %s", (fmt_qty(b1, a, a->vol_today), b1));
+}
+
 void scr_asset(void) {
+    if (WIDE) { scr_asset_wide(); return; }
     int ai = U.cur;
     const Asset *a = &G.a[ai];
     char b1[24], b2[24], b3[24];
