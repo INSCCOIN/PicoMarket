@@ -126,6 +126,7 @@ typedef struct {
     uint8_t etf_sec;    /* ETF: the stock sector it tracks, 255 = whole market */
     float peg;          /* stablecoin: price - 1 (0 = on peg) */
     float etf_ref;      /* stocks: price at the last ETF valuation */
+    float idx_ref;      /* price at the last index step (not saved: 0 = not yet) */
 
     /* daily bars, packed to 6 bytes so 242 assets fit in the Pico's RAM.
      * Closes use a scale 2^h_k set from the asset's volatility (fine steps for
@@ -630,6 +631,8 @@ void   bank_check(void);                   /* loan margin call if needed */
 void   bank_call(void);                    /* a loan margin call, now */
 #define BANK_INSURED 250000.0
 double index_value(int crypto);
+void index_chain(void);   /* step PX and the crypto index by price moves only */
+void index_reset(void);
 float  bond_yield(const Asset *a);   /* yield of a bond fund */
 float  bond_duration(const Asset *a);
 float  rate_shock(int ai, float dy);  /* fractional value change if yields rise by dy */
