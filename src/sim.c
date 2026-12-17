@@ -173,6 +173,39 @@ double index_value(int crypto) {
     return v;
 }
 
+/* PX and the crypto index are price-return indexes: each step they move by
+ * how their members' prices moved, weighted by market value. New listings,
+ * share issues, buybacks and coin supply changes don't move them; the base
+ * (the divisor) is set so that 1000 * index_value / base gives the level. */
+static double G_idx_level[2];   /* the last level, so composition changes leave it */
+/* a new or loaded world: start the chain from where the base puts it */
+void index_reset(void) {
+    G_idx_level[0] = G_idx_level[1] = 0;
+    for (int i = 0; i < G.nassets; i++) G.a[i].idx_ref = 0;
+    index_chain();
+}
+void index_chain(void) {
+    for (int cr = 0; cr < 2; cr++) {
+        float *base = cr ? &G.cidx_base : &G.idx_base;
+        double now = 0, ref = 0, all = 0;
+        for (int i = 0; i < G.nassets; i++) {
+            Asset *a = &G.a[i];
+            if (a->crypto != cr || a->stable || a->delisted || is_fund(a)) { a->idx_ref = 0; continue; }
+            double q = cr ? a->supply : a->shares, v = (double)a->price * q;
+            all += v;
+            if (a->idx_ref > 0) { now += v; ref += (double)a->idx_ref * q; }
+            a->idx_ref = a->price;
+        }
+        if (!(*base > 0) || !(all > 0)) continue;
+        if (ref > 0 && now > 0) {
+            double prev = G_idx_level[cr] > 0 ? G_idx_level[cr] : 1000.0 * all / *base;
+            double lv = prev * now / ref;
+            G_idx_level[cr] = lv;
+            *base = (float)(1000.0 * all / lv);
+        } else G_idx_level[cr] = 1000.0 * all / *base;
+    }
+}
+
 /* move an asset's price by a news gap; halt on big moves */
 static void gap(Asset *a, float lg) {
     if (a->stable || a->delisted) return;
@@ -599,6 +632,7 @@ static void crypto_daily(void) {
 
 /* ---------- end of day ---------- */
 static void end_of_day(void) {
+    index_chain();
     /* bars & indices */
     int hp = G.hist_pos;
     for (int i = 0; i < G.nassets; i++) {
@@ -890,7 +924,9 @@ static void check_alerts(void) {
     }
 }
 
-void sim_tick(void) {
+static void sim_tick_body(void);
+void sim_tick(void) { sim_tick_body(); index_chain(); }
+static void sim_tick_body(void) {
     if (G.hour == 0) {
         for (int i = 0; i < G.nassets; i++) { Asset *a = &G.a[i]; a->open = a->hi = a->lo = a->price; }
     }

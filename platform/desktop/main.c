@@ -359,13 +359,13 @@ static int selftest(void) {
         char e[64]; CHECK(!opt_buy(g10, 1, 100, 30, 1, e, sizeof e), "options refuse bonds");
     }
     {   /* index funds follow their holdings and pass on dividends */
-        new_world(13, 8);
+        new_world(12, 8);
         int mk = etf0();
         CHECK(G.netfs >= 2 && G.a[mk].etf && !strcmp(G.a[mk].tk, "MKT"), "%d index funds listed", G.netfs);
         G.ppos[mk] = 100; G.acc[0].cash -= 100 * G.a[mk].price;
-        double i0 = index_value(0), p0 = G.a[mk].price, c0 = G.acc[0].cash;
+        double i0 = 1000.0 * index_value(0) / G.idx_base, p0 = G.a[mk].price, c0 = G.acc[0].cash;
         for (int d = 0; d < 40 * HOURS_PER_DAY; d++) sim_tick();
-        double ir = index_value(0) / i0, er = G.a[mk].price / p0;
+        double ir = 1000.0 * index_value(0) / G.idx_base / i0, er = G.a[mk].price / p0;
         CHECK(fabs(er / ir - 1) < 0.08, "MKT tracks the market (%.3f vs index %.3f)", er, ir);
         CHECK(G.acc[0].cash > c0, "MKT paid dividends (%.2f)", G.acc[0].cash - c0);
         int sx = etf0() + 1, sec = G.a[sx].etf_sec, ok = sec < NUM_STOCK_SECTORS;

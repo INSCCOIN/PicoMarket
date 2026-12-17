@@ -454,6 +454,7 @@ void world_new(const NewGameOpts *o) {
         G.eq_hist[k] = o->cash;
         G.y2_hist[k] = (int16_t)lrintf(G.m.y2 * 10000); G.y10_hist[k] = (int16_t)lrintf(G.m.y10 * 10000);
     }
+    index_reset();
     /* first few tickers on the watch list */
     for (int i = 0; i < 4 && i < G.nassets; i++) G.watch[G.nwatch++] = i;
     for (int i = 0; i < G.nassets; i++) G.a[i].split_factor = 1;
