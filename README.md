@@ -1,7 +1,7 @@
 # PicoMarket for Windows
 
 > [!NOTE]
-> You are on **Windows**: PicoMarket as a Windows program. The game is scaled up sharp to fill a 1080p screen, with live panels either side. **F11** goes full screen. A ready-built `picomarket.exe` is in [`dist/`](dist/).
+> You are on **Windows**: PicoMarket as a Windows program. The game uses the whole window: the text grid grows with it, so a 1080p screen shows about 160 columns by 44 rows. **F11** goes full screen. A ready-built `picomarket.exe` is in [`dist/`](dist/).
 >
 > | Branch | What it is |
 > |---|---|
@@ -29,18 +29,13 @@ switches to full screen and back.
 
 ## The screen
 
-- **The game** is drawn at the biggest whole-number scale that fits: 3x
-  (960x960) on a 1080p screen, 2x in a 720p window, 4x at 1440p and above.
-  Whole-number scaling keeps every pixel sharp.
-- **Left panel:** your net worth, today's change, total return, cash and
-  bank; your biggest holdings with quantity, value and profit or loss; and
-  the news feed, newest first.
-- **Right panel:** the PX index and the crypto index with a chart of the
-  last year; the day's biggest risers and fallers; the economy and interest
-  rates; and your watchlist with names and prices.
-- The panels update twice a second in the theme's colours, and their text
-  grows with the window. On the title screens the right panel lists the
-  keys.
+- **The whole window is the game.** The text grid grows with the window:
+  about 160x44 cells at 1080p (each pixel drawn 2x), more in a bigger window.
+- The market, asset, portfolio, orders, log, news, funds, economy, heatmap,
+  chart, options, futures and bank screens use the extra room: more columns,
+  longer lists, a detail pane beside the list and bigger charts.
+- The remaining screens (saves, help, admin, goals, title menus) are drawn
+  at the PicoCalc's 320x320 and scaled up to fit.
 
 ## Keys
 
@@ -79,8 +74,8 @@ make dist       # and copy it to dist/
 
 The Windows part is [`platform/windows/main.c`](platform/windows/main.c)
 (the window, keys, full screen and files) and
-[`platform/windows/view.c`](platform/windows/view.c) (the scaled picture and
-the panels). `make viewtest` builds a Linux program that draws the same
+[`platform/windows/view.c`](platform/windows/view.c) (the grid size and
+the scaled picture). `make viewtest` builds a Linux program that draws the same
 picture to a PPM file, for checking layouts without Windows.
 
 ## About PicoMarket
@@ -581,7 +576,7 @@ The self-test checks:
 
 ```
 src/                 game: model, simulation, AI brokers, UI (portable C11)
-platform/windows/    the Windows program: window, scaling, panels, full screen
+platform/windows/    the Windows program: window, scaling, full screen
 platform/desktop/    headless harness for tests and screenshots
 tools/               font converter, screenshot scripts
 ```

@@ -16,7 +16,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
-#define WIN_BUILD "3"                 /* shown in the title bar: which exe is running */
+#define WIN_BUILD "4"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
