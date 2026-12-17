@@ -8,6 +8,7 @@
  * Saves go to a PicoMarket folder next to picomarket.exe. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <mmsystem.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
-#define WIN_BUILD "6"                 /* shown in the title bar: which exe is running */
+#define WIN_BUILD "7"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
@@ -155,7 +156,76 @@ int plat_battery(void) {
 static int mhz = 300;
 int plat_set_cpu_mhz(int m) { mhz = m; return mhz; }
 int plat_cpu_mhz(void) { return mhz; }
-void plat_tone(int hz, int ms, int vol) { (void)hz; (void)ms; (void)vol; }
+/* ---------- sound: the PicoCalc's square-wave notes, through waveOut ----------
+ * plat_tone queues a note; a thread keeps a few short buffers playing, filled
+ * from the queue (silence when it is empty). */
+#define SR      22050
+#define NBUF    4
+#define BUFN    (SR / 50)                /* 20 ms a buffer */
+static struct { int hz, n, vol; } nq[64];
+static int nqh, nqt;
+static CRITICAL_SECTION nq_lock;
+static HWAVEOUT wo;
+static HANDLE wo_ev;
+static short wbuf[NBUF][BUFN];
+static WAVEHDR whdr[NBUF];
+static int cur_hz, cur_n, cur_len, cur_vol;
+static double phase;
+
+static void synth(short *out, int n) {
+    for (int i = 0; i < n; i++) {
+        if (cur_n <= 0) {
+            EnterCriticalSection(&nq_lock);
+            if (nqh != nqt) { cur_hz = nq[nqh].hz; cur_len = cur_n = nq[nqh].n; cur_vol = nq[nqh].vol; nqh = (nqh + 1) % 64; }
+            LeaveCriticalSection(&nq_lock);
+            if (cur_n <= 0) { out[i] = 0; continue; }
+        }
+        int t = cur_len - cur_n;                       /* a 2 ms ramp at each end: no clicks */
+        int ramp = SR / 500, env = t < ramp ? t : cur_n < ramp ? cur_n : ramp;
+        double amp = cur_hz > 0 ? 1100.0 * cur_vol * env / ramp : 0;
+        phase += (double)cur_hz / SR; if (phase >= 1) phase -= 1;
+        out[i] = (short)(phase < 0.5 ? amp : -amp);
+        cur_n--;
+    }
+}
+static DWORD WINAPI audio_thread(LPVOID p) {
+    (void)p;
+    for (;;) {
+        WaitForSingleObject(wo_ev, 50);
+        for (int b = 0; b < NBUF; b++) {
+            if (!(whdr[b].dwFlags & WHDR_DONE)) continue;
+            synth(wbuf[b], BUFN);
+            whdr[b].dwFlags &= ~WHDR_DONE;
+            waveOutWrite(wo, &whdr[b], sizeof whdr[b]);
+        }
+    }
+    return 0;
+}
+static void audio_init(void) {
+    InitializeCriticalSection(&nq_lock);
+    WAVEFORMATEX f; memset(&f, 0, sizeof f);
+    f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 1; f.nSamplesPerSec = SR; f.wBitsPerSample = 16;
+    f.nBlockAlign = 2; f.nAvgBytesPerSec = SR * 2;
+    wo_ev = CreateEvent(NULL, FALSE, FALSE, NULL);
+    if (waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD_PTR)wo_ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { wo = NULL; return; }
+    for (int b = 0; b < NBUF; b++) {
+        memset(&whdr[b], 0, sizeof whdr[b]);
+        whdr[b].lpData = (LPSTR)wbuf[b]; whdr[b].dwBufferLength = sizeof wbuf[b];
+        waveOutPrepareHeader(wo, &whdr[b], sizeof whdr[b]);
+        whdr[b].dwFlags |= WHDR_DONE;            /* ready to fill */
+    }
+    CreateThread(NULL, 0, audio_thread, NULL, 0, NULL);
+    SetEvent(wo_ev);
+}
+void plat_tone(int hz, int ms, int vol) {
+    if (!wo || ms <= 0) return;
+    if (vol < 0) vol = 0;
+    if (vol > 10) vol = 10;
+    EnterCriticalSection(&nq_lock);
+    int n = (nqt + 1) % 64;
+    if (n != nqh) { nq[nqt].hz = hz; nq[nqt].n = SR * ms / 1000; nq[nqt].vol = vol; nqt = n; }
+    LeaveCriticalSection(&nq_lock);
+}
 
 /* ---------- saves: a PicoMarket folder next to the program ---------- */
 static char root[MAX_PATH + 32];
@@ -240,6 +310,7 @@ int main(void) {
     ShowWindow(wnd, SW_SHOW);
     if (getenv("PICOMARKET_FULL")) toggle_full();
     plat_palette_changed();
+    audio_init();
     ui_init();
     gfx_invalidate();
     const char *frames = getenv("PICOMARKET_FRAMES");   /* tests: stop after N frames */

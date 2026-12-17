@@ -159,7 +159,7 @@ static const char *const HINT[NUM_EF] = {
     "Left/Right to change.", "Time limit: 1 to 24 months of 21 trading days.", "",
     "", "", "", "", "Share of net worth that must be invested (T-bills don't count).",
     "Lose at once if net worth falls below this.", "",
-    "Writes Challenges/NAME.scn or .chal on the SD card.", "Start it now (saved or not).",
+    "Writes Challenges/NAME.scn or .chal to disk.", "Start it now (saved or not).",
     "A code with everything but the name and description.",
 };
 
@@ -218,7 +218,7 @@ static void trim_name(char *s) {
 static void editor_save(void) {
     trim_name(ED.name);
     if (!ED.name[0]) { ui_msg(C_DN, "Give it a name first"); ed_sel = F_NAME; return; }
-    if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: can't save"); return; }
+    if (!plat_fs_ready()) { ui_msg(C_DN, "Can't write the save folder"); return; }
     int same = ed_orig[0] && !strcmp(ED.name, ed_orig) && ED.type == ed_origtype;
     int exists = custom_exists(&ED);
     if (!same && exists && !ed_confirm) {
@@ -392,7 +392,7 @@ void scr_scen(void) {
         wrap(0, r + 1, 52, 4, "A six-digit code makes a challenge: same code, same world and goal. A share code (letters and digits) brings in someone else's scenario.", C_FG);
     }
     if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, 22, U.msg, U.msg_col, -1);
-    else if (!plat_fs_ready()) gfx_text(0, 22, "No SD card: your own can't be saved.", C_ORANGE, -1);
+    else if (!plat_fs_ready()) gfx_text(0, 22, "Save folder not writable: yours can't be saved.", C_ORANGE, -1);
     else gfx_textf(0, 22, C_DIM, -1, "Challenges won: %u of %u. Admin use = unranked.", REC.cwon, REC.cplayed);
     if (U.scn_sel == row_code()) gfx_text(0, 24, "Type a 6-digit code or a share code. Enter starts.", C_DIM, -1);
     else if (U.scn_sel < row_random()) draw_keys(0, 24, U.scn_sel < NUM_SCEN ? "Ent:play C:copy S:share code" : "Ent:play E:edit C:copy D:delete S:share");

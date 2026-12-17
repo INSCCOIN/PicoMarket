@@ -27,7 +27,6 @@ static const char *const L_DRIP[] = { "Off", "Stocks", "Bond funds", "Everything
 static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-blind" };
 static const char *const L_TAXW[] = { "On each sale", "Once a year" };
 static const char *const L_MVIEW[] = { "Compact", "Prices", "Value", "Big text" };
-static const char *const L_CPU[] = { "125 MHz", "150 MHz (stock)", "200 MHz", "250 MHz", "276 MHz", "300 MHz" };
 static const char *const L_FONT[] = { "Spleen", "Tamzen", "Gohu", "Crisp" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
@@ -59,15 +58,13 @@ static const SItem SITEMS[] = {
     NUM("  Custom amount", custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX, 0),
     NUM("Stocks", stocks, 0, MAX_STOCKS, 10), NUM("Crypto coins", coins, 0, MAX_COINS, 5),
     NUM("AI brokers", brokers, 0, MAX_BROKERS, 5),
-    HEAD("SYSTEM"),
-    LST("CPU speed", cpu_speed, L_CPU), ONF("Dynamic CPU speed", cpu_dynamic),
     HEAD("SAVING"),
     LST("Autosave every", autosave, L_AUTOSAVE), ONF("Autosave on exit to menu", save_on_menu),
     ONF("Ask before overwriting", confirm_overwrite), NUM("Quick-save (F5) slot", quick_slot, 1, 8, 1),
-    HEAD("TRADE JOURNAL  (CSV files on the SD card)"),
+    HEAD("TRADE JOURNAL  (CSV files in the save folder)"),
     ONF("Write a trade journal", csv_on), ONF("  Trades & fills", csv_trades), ONF("  Options trades", csv_options),
     ONF("  Daily net worth", csv_networth), ONF("  Dividends & events", csv_events),
-    LST("  Write to the card", csv_every, L_CSV),
+    LST("  Write to disk", csv_every, L_CSV),
     HEAD("LOOK"),
     FN("Colour theme", theme, NUM_THEMES, theme_name), FN("Accent colour", accent, NUM_ACCENTS, accent_name),
     FN("Up/down colours", updown, NUM_UPDOWN, updown_name), LST("Font", font, L_FONT), LST("Market list view", mview, L_MVIEW), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
@@ -87,8 +84,8 @@ static const SItem SITEMS[] = {
     HEAD("CONTROLS"),
     { V_LIST, "Clock speed at start", &CFG.speed, SPEED_TXT, NSPEED, 0, 0, 0, 0, 0 }, ONF("Pause on alerts & stops", autopause),
     LST("Arrow key repeat", key_repeat, L_REP),
-    HEAD("SD CARD"),
-    ACT("SD card & save files...", A_SDCARD), ACT("Restore defaults", A_DEFAULTS), ACT("Save settings & back", A_BACK),
+    HEAD("FILES"),
+    ACT("Save files...", A_SDCARD), ACT("Restore defaults", A_DEFAULTS), ACT("Save settings & back", A_BACK),
     /* only where the screen has room for them: keep these three last */
     HEAD("SIDE PANELS  (the screen's margins)"),
     LST("Left panel", side_left, L_SIDE), LST("Right panel", side_right, L_SIDE),
@@ -117,7 +114,7 @@ static void item_val(const SItem *it, char *val) {
             else sprintf(val, "%d", v);
             break;
         case V_ACT:
-            if (it->act == A_SDCARD) strcpy(val, plat_fs_ready() ? "Ready" : "No card");
+            if (it->act == A_SDCARD) strcpy(val, plat_fs_ready() ? "Ready" : "Not writable");
             break;
     }
 }
@@ -149,11 +146,11 @@ static void change_item(const SItem *it, int d) {
     features_changed();
 }
 static void scr_sdcard(void) {
-    ui_title("SD CARD", NULL, 0);
+    ui_title("SAVE FILES", NULL, 0);
     char info[64];
     int ok = plat_fs_info(info, sizeof info);
     gfx_text(0, 2, info, ok ? C_UP : C_DN, -1);
-    gfx_text(0, 3, "Files live in the PicoMarket folder on the card.", C_DIM, -1);
+    gfx_text(0, 3, "Files live in the PicoMarket folder next to the program.", C_DIM, -1);
     gfx_rows(5, 1, C_PANEL);
     gfx_text(0, 5, " FILE           DAY    EQUITY", C_DIM, C_PANEL);
     for (int s = 0; s < NUM_SAVE_SLOTS; s++) {
@@ -170,8 +167,8 @@ static void scr_sdcard(void) {
     gfx_text(16, 6 + NUM_SAVE_SLOTS, "game settings", C_DIM, -1);
     if (U.confirm_slot >= 0) gfx_textf(0, 18, C_ORANGE, -1, "Press D again to delete %s", slot_file(U.confirm_slot));
     if (!ok) {
-        gfx_text(0, 18, "Insert a FAT32 card, then press R.", C_ORANGE, -1);
-        gfx_text(0, 19, "Saving needs a card; the game still plays.", C_DIM, -1);
+        gfx_text(0, 18, "The save folder can't be written. Press R to retry.", C_ORANGE, -1);
+        gfx_text(0, 19, "Saving needs that folder; the game still plays.", C_DIM, -1);
     }
     gfx_text(0, 21, "Saves are plain text: you can read them on a PC.", C_DIM, -1);
     gfx_text(0, 22, "Edited saves still load, with a warning.", C_DIM, -1);
@@ -185,7 +182,7 @@ static int key_sdcard(int k) {
     if (k == K_ESC || k == K_BS) { U.set_sd = 0; U.confirm_slot = -1; return 1; }
     if (k == 'r' || k == 'R') {
         plat_fs_rescan();
-        ui_msg(plat_fs_ready() ? C_UP : C_DN, plat_fs_ready() ? "Card found" : "No card found");
+        ui_msg(plat_fs_ready() ? C_UP : C_DN, plat_fs_ready() ? "Save folder ready" : "Save folder not writable");
         return 1;
     }
     if (k == 'd' || k == 'D') {
@@ -212,8 +209,9 @@ static void scr_settings_wide(void) {
     for (int li = 0; li < NSI; li++) {
         const SItem *it = &SITEMS[li];
         if (it->kind == V_HEAD) {
-            /* a section starts a new column when fewer than four rows are left */
-            if (row > top && bot - row < 5) { col++; row = top; }
+            /* a section that won't fit what is left of the column starts the next one */
+            int len = 1; while (li + len < NSI && SITEMS[li + len].kind != V_HEAD) len++;
+            if (row > top && row + 1 + len > bot && len + 1 <= bot - top) { col++; row = top; }
             if (row > top) row++;              /* a gap above each section */
             if (col >= ncol) break;
             int c0 = col * cw;
@@ -259,7 +257,7 @@ static void scr_settings_wide(void) {
 void scr_settings(void) {
     if (U.set_sd) { scr_sdcard(); return; }
     if (WIDE && ROWS >= 30) { scr_settings_wide(); return; }
-    ui_title("SETTINGS", plat_fs_ready() ? "saved to the SD card" : "no SD card", plat_fs_ready() ? C_LIGHT : C_ORANGE);
+    ui_title("SETTINGS", plat_fs_ready() ? "saved next to the program" : "can't save settings", plat_fs_ready() ? C_LIGHT : C_ORANGE);
     if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
     int cur = U.set_sel;
     if (cur < U.set_scroll + 1) U.set_scroll = cur - 1 < 0 ? 0 : cur - 1;
@@ -302,8 +300,8 @@ void scr_settings(void) {
 
 static void leave_settings(void) {
     settings_apply();
-    if (settings_save()) ui_msg(C_UP, "Settings saved to the SD card");
-    else ui_msg(C_ORANGE, "No SD card: settings last until power-off");
+    if (settings_save()) ui_msg(C_UP, "Settings saved");
+    else ui_msg(C_ORANGE, "Could not save settings: they last until you quit");
     U.screen = SCR_MENU;
 }
 

@@ -645,12 +645,12 @@ static void cpu_govern(void) {
     if (want != plat_cpu_mhz()) plat_set_cpu_mhz(want);
 }
 
-/* writing a save takes a moment on the SD card: say so first */
+/* writing a save can take a moment: say so first */
 int ui_save(int slot) {
-    if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 0; }
+    if (!plat_fs_ready()) { ui_msg(C_DN, "Can't write the save folder"); return 0; }
     cpu_boost();
     journal_flush();
-    ui_msg(C_HI, "Saving %s to the SD card...", slot_file(slot));
+    ui_msg(C_HI, "Saving %s...", slot_file(slot));
     draw();
     int ok = save_game(slot) > 0;
     U.msg[0] = 0;
@@ -726,7 +726,7 @@ static int global_key(int k) {
     if (k == ':' || k == K_TAB) { U.cmd_on = 1; U.cmd_len = 0; U.cmd[0] = 0; return 1; }
     if (k == '/') { U.cmd_on = 1; strcpy(U.cmd, "/"); U.cmd_len = 1; return 1; }   /* admin commands start with / */
     if (k == K_F5) {
-        if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return 1; }
+        if (!plat_fs_ready()) { ui_msg(C_DN, "Can't write the save folder"); return 1; }
         int ok = ui_save(CFG.quick_slot);
         if (ok) U.tour_saved = 1;
         ui_msg(ok ? C_UP : C_DN, ok ? "Quick-saved to %s" : "Save to %s failed", slot_file(CFG.quick_slot));
@@ -911,7 +911,7 @@ void ui_frame(void) {
                 int every = AUTOSAVE_DAYS[CFG.autosave];
                 if (every && G.day != day && G.day % every == 0 && G.day != U.last_day_autosave) {
                     U.last_day_autosave = G.day;
-                    if (plat_fs_ready()) ui_msg(C_DIM, ui_save(0) ? "Autosaved to the SD card" : "Autosave failed");
+                    if (plat_fs_ready()) ui_msg(C_DIM, ui_save(0) ? "Autosaved" : "Autosave failed");
                 }
             }
             U.next_tick = (iv && (int32_t)(now - U.next_tick) < (int32_t)iv) ? U.next_tick + iv : now + iv;

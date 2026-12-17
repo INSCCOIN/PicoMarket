@@ -27,8 +27,10 @@ void view_resize(int w, int h) {
     }
     /* about 45 text rows: 2x at 1080p, 3x at 1440p and 4K-ish, 1x below 720p */
     px = h / 500; if (px < 1) px = 1;
-    while (px > 1 && (w / px > SCR_MAX_W || h / px > SCR_MAX_H)) px++;   /* huge screens */
     while (px > 1 && (w / px < 320 || h / px < 320)) px--;
+    /* the grid can't be bigger than SCR_MAX: a bigger pixel then, so the game
+     * still fills the window (a window 880 high: 2x, not 1x in a box) */
+    while (w / px > SCR_MAX_W || h / px > SCR_MAX_H) px++;
     gfx_set_size(w / px, h / px);
     fw_ = 0;                          /* lay the next frame out again */
 }

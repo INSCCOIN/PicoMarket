@@ -1629,13 +1629,13 @@ void scr_saves(void) {
     gfx_text(0, 2, "SAVED GAMES", C_HI, -1);
     char info[64];
     int card = plat_fs_info(info, sizeof info);
-    gfx_text(14, 2, card ? "SD card: PicoMarket/" : "NO SD CARD", card ? C_DIM : C_DN, -1);
+    gfx_text(14, 2, card ? "Folder: PicoMarket/" : "CAN'T WRITE THE SAVE FOLDER", card ? C_DIM : C_DN, -1);
     for (int i = 0; i < NUM_SAVE_SLOTS; i++) slot_line(3 + i, i, U.ssel == i, card);
     int r = 4 + NUM_SAVE_SLOTS;
     if (U.confirm_slot >= 0)
         gfx_textf(0, r, C_ORANGE, -1, "Press %c again to %s %s", U.confirm_key,
                   U.confirm_key == 'D' ? "delete" : "overwrite", slot_file(U.confirm_slot));
-    else if (!card) gfx_text(0, r, "Insert an SD card to save. R: look again.", C_ORANGE, -1);
+    else if (!card) gfx_text(0, r, "The save folder can't be written. R: retry.", C_ORANGE, -1);
     else gfx_textf(0, r, C_DIM, -1, "File: %s", slot_file(U.ssel));
     gfx_text(0, r + 2, "Saves are plain-text files with the whole world:", C_DIM, -1);
     gfx_text(0, r + 3, "prices, books, every account, news and logs.", C_DIM, -1);
@@ -1650,9 +1650,9 @@ int key_saves(int k) {
     int ns = NUM_SAVE_SLOTS;
     if (k != 's' && k != 'S' && k != 'd' && k != 'D') U.confirm_slot = -1;
     if (nav(k, &U.ssel, ns)) return 1;
-    if (k == 'r' || k == 'R') { plat_fs_rescan(); ui_msg(plat_fs_ready() ? C_UP : C_DN, plat_fs_ready() ? "SD card ready" : "No SD card found"); return 1; }
+    if (k == 'r' || k == 'R') { plat_fs_rescan(); ui_msg(plat_fs_ready() ? C_UP : C_DN, plat_fs_ready() ? "Save folder ready" : "Save folder not writable"); return 1; }
     if (!plat_fs_ready() && (k == 's' || k == 'S' || k == 'd' || k == 'D' || k == K_ENTER || k == 'l' || k == 'L')) {
-        ui_msg(C_DN, "No SD card: insert one, then press R"); game_sfx(SFX_ERROR); return 1;
+        ui_msg(C_DN, "Can't write the save folder (R retries)"); game_sfx(SFX_ERROR); return 1;
     }
     int32_t d; double e; uint32_t sd;
     if (k == 's' || k == 'S') {
@@ -1780,12 +1780,11 @@ static const char *HELP[][18] = {
     "A new company then IPOs in the empty slot,",
     "usually priced below fair value: it may pop.",
     "",
-    "SAVES live on the SD card in PicoMarket/ as",
-    "readable text files (autosave.txt, save1-8.txt)",
-    "with settings in settings.config. No card: you",
-    "can play but not save. Settings (themes,",
-    "currency, sounds, autosave) are on the main",
-    "menu." },
+    "SAVES live in the PicoMarket folder next to",
+    "the program as readable text files",
+    "(autosave.txt, save1-8.txt), with settings in",
+    "settings.config. Settings (themes, currency,",
+    "sounds, autosave) are on the main menu." },
     { "SETTINGS & THE TRADE JOURNAL",
     "Main menu > Settings. Features can be turned",
     "off at any time, even mid-game: options,",
@@ -1798,7 +1797,7 @@ static const char *HELP[][18] = {
     "as 1.23M, decimals, date style and what the",
     "header bar shows.",
     "TRADE JOURNAL: switch it on to write",
-    "trades.csv and networth.csv to the card for a",
+    "trades.csv and networth.csv to disk for a",
     "spreadsheet on a PC. Pick what is recorded",
     "and how often it is written: every day, week,",
     "month or only when you save.",
@@ -2139,7 +2138,7 @@ void scr_menu(void) {
             gfx_text_px(cx + cw - 22 - (int)strlen(m) * CW, y, m, C_DIM, -1);
         }
     }
-    if (!plat_fs_ready()) gfx_text(4, 23, "No SD card: you can play, but not save.", C_ORANGE, -1);
+    if (!plat_fs_ready()) gfx_text(4, 23, "Save folder not writable: you can play, not save.", C_ORANGE, -1);
     else if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(4, 23, U.msg, U.msg_col, -1);
     else if (has_auto) { char m[48]; snprintf(m, sizeof m, "Autosave: day %ld", (long)d + 1); gfx_text((COLS - (int)strlen(m)) / 2, 23, m, C_DIM, -1); }
     gfx_fill(0, ROWY(25) - 3, SCR_W, 1, C_DARK);

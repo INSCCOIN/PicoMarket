@@ -1,1 +1,29 @@
+#include <winver.h>
 1 ICON "picomarket.ico"
+1 24 "picomarket.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1,0,6,0
+PRODUCTVERSION  1,0,6,0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "PicoMarket"
+      VALUE "FileDescription",  "PicoMarket - stock and crypto market simulator"
+      VALUE "FileVersion",      "1.0.6.0"
+      VALUE "InternalName",     "picomarket"
+      VALUE "OriginalFilename", "picomarket.exe"
+      VALUE "ProductName",      "PicoMarket"
+      VALUE "ProductVersion",   "1.0.6.0"
+      VALUE "LegalCopyright",   "Open source, see the PicoMarket repository"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

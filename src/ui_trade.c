@@ -1128,7 +1128,7 @@ void run_command(const char *line_in) {
     else if (eq(c, "save")) {
         int s = ntok > 1 ? atoi(tok[1]) : CFG.quick_slot;
         if (s < 1 || s >= NUM_SAVE_SLOTS) { ui_msg(C_DN, "Slots 1-%d", NUM_SAVE_SLOTS - 1); return; }
-        if (!plat_fs_ready()) { ui_msg(C_DN, "No SD card: insert one to save"); return; }
+        if (!plat_fs_ready()) { ui_msg(C_DN, "Can't write the save folder"); return; }
         int ok = ui_save(s);
         ui_msg(ok ? C_UP : C_DN, ok ? "Saved to %s" : "Save to %s failed", slot_file(s));
     }
@@ -1137,7 +1137,7 @@ void run_command(const char *line_in) {
         if (s < 0 || s >= NUM_SAVE_SLOTS) { ui_msg(C_DN, "Slots 0-%d", NUM_SAVE_SLOTS - 1); return; }
         cpu_boost(); int r = load_game(s);
         if (r > 0) { U.running = 0; ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Loaded %s (edited)" : "Loaded %s", slot_file(s)); }
-        else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or no SD card", slot_file(s));
+        else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or missing", slot_file(s));
     }
     else if (eq(c, "speed")) {
         /* speed x1.5 | speed 3s (real seconds per game hour) | speed max (x100) | speed (list) */

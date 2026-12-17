@@ -39,6 +39,20 @@ switches to full screen and back.
 - The title screens (main menu, new game, scenarios) are drawn at the
   PicoCalc's 320x320 and scaled up to fit.
 
+## Sound
+
+The PicoCalc's beeps play through the default Windows sound device
+(Settings > Sound turns them on and off and sets the volume).
+
+## Windows Defender
+
+`picomarket.exe` is not code-signed, so Windows SmartScreen or Defender can
+flag it as unknown or even as a threat (a false positive that is common for
+small unsigned programs built with MinGW). The program carries version
+information and a manifest to help with this. If it is still flagged, you can
+build it yourself from this branch (see below), or report the file to
+Microsoft as a false positive at https://www.microsoft.com/wdsi/filesubmission.
+
 ## The mouse
 
 - **Click a tab** to open that page, or a sub-page name on the right to go to it.
@@ -172,7 +186,7 @@ V5 keeps the Release-Test game and redesigns how you move around it.
     goal is checked after every close. When it is won or lost, the clock
     stops and the result is shown; you can keep playing the world after.
   - Wins, attempts and your best return in each scenario are kept in
-    `records.txt` on the SD card. A result is unranked, and not recorded,
+    `records.txt` in the save folder. A result is unranked, and not recorded,
     if admin commands were used.
 - **Your own scenarios and challenges** (up to 64), made on the device.
   - **+ Create your own** opens an editor: type (scenario or challenge),
@@ -279,18 +293,6 @@ V5 keeps the Release-Test game and redesigns how you move around it.
 - **Colour-blind charts.** Settings > Chart colours: standard, hollow up
   candles, or colour-blind (blue up / orange down with hollow up candles
   and a light 50-day average) on the big chart.
-- **CPU speed.** Settings > System > CPU speed: 125, 150 (stock), 200,
-  250, 276 or 300 MHz. The core voltage and the flash chip's clock divider
-  are set to match (up to 1.30 V at 300 MHz, flash kept at 100 MHz or
-  less), and the screen, SD card and keyboard buses keep their usual
-  speeds. **Dynamic CPU speed** runs at 150 MHz most of the time and
-  boosts to the chosen speed only when it's needed: while the clock runs
-  at x8 or faster, and for a few seconds around saves, loads and new
-  worlds. Speeds above 150 MHz are overclocking: they run warmer and use
-  the battery faster. If a speed is unstable on your board, set
-  `cpu_mhz=150` in `settings.config` on a PC. A dot at the right end of
-  the header shows the CPU: red at 200 MHz or less, yellow at 250 MHz and
-  up, green while a dynamic boost is active.
 - **Four fonts.** Settings > Look > Font: Spleen (the default), Tamzen
   (thin strokes, a classic terminal look), Gohu (compact letters with more
   space between lines) or Crisp (sharp and even, converted from Terminus
@@ -426,7 +428,7 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   from open to flat, is counted. The page shows win rate, average hold,
   average win and loss, profit factor, expectancy, fines, the five best,
   worst and most recent trades, and your longest-held open positions.
-- **Saves on the SD card**, as readable text files (see below). There are
+- **Saves next to the program**, as readable text files (see below). There are
   eight slots plus an autosave.
 - **Settings** (main menu only), in sections you can jump between with
   PgUp/PgDn:
@@ -521,10 +523,10 @@ estimated fill, slippage, fee and your cash after the trade.
 The in-game Help screen (`F1`) explains orders, margin, options and every
 command.
 
-## SD card
+## Save files
 
-Everything the game keeps lives in a `PicoMarket` folder at the root of the
-card (FAT32 or exFAT). The folder is created on first use.
+Everything the game keeps lives in a `PicoMarket` folder next to
+`picomarket.exe`. The folder is created on first use.
 
 ```
 PicoMarket/
