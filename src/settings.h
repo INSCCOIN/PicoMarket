@@ -75,7 +75,7 @@ int  settings_save(void);         /* 1 = written */
 /* Scratch RAM shared by things that never run at the same time: reading and
  * writing settings.config, and laying out the heatmap. RAM is tight, and what
  * static data leaves over is the heap, which number formatting needs. */
-#define UI_SCRATCH 6144
+#define UI_SCRATCH 65536
 extern double ui_scratch[];
 void settings_apply(void);        /* palette, currency, layout */
 

@@ -18,7 +18,7 @@
 #define MAX_HOLD     32                  /* positions an AI fund can hold at once */
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
 #define MAX_ORDERS   160                 /* 64 brokers peak near 45 open orders */
-#define HIST         200                 /* daily bars kept per asset */
+#define HIST         400                 /* daily bars kept per asset (Linux: over a year) */
 #define MAX_NEWS     48
 #define MAX_MYLOG    120
 #define MAX_TAPE     60
@@ -391,7 +391,7 @@ typedef struct {
     uint8_t  watch[MAX_WATCH]; uint8_t nwatch;
 
     /* history common index (ring by hist_pos) */
-    int16_t  hist_n, hist_pos;
+    int16_t  hist_n, hist_pos, hist_len;   /* hist_len: ring size the save was written with */
     float    idx_hist[HIST], cidx_hist[HIST];
     double   eq_hist[HIST];
     int16_t  y2_hist[HIST], y10_hist[HIST];   /* yields in basis points (0.01%) */

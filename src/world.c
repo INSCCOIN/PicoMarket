@@ -329,7 +329,7 @@ static int name_taken(const char *n, int upto) {
 
 void world_new(const NewGameOpts *o) {
     undo_reset();
-    memset(&G, 0, sizeof G);
+    memset(&G, 0, sizeof G); G.hist_len = HIST;
     G.magic = GAME_MAGIC; G.version = GAME_VERSION; G.size = sizeof G;
     G.seed = o->seed;
     G.rng = 0x9E3779B97F4A7C15ULL ^ ((uint64_t)o->seed * 0xD1B54A32D192ED03ULL);

@@ -300,7 +300,7 @@ int key_market(int k) {
 }
 
 /* ================= 2: asset ================= */
-static const int RANGES[] = { 30, 60, 120, 199 };
+static const int RANGES[] = { 30, 90, 180, 365 };
 
 void book_side(int col, int row, int ai, int asks) {
     const Asset *a = &G.a[ai];
@@ -364,7 +364,8 @@ void scr_asset(void) {
     gfx_textf(0, 12, C_DIM, -1, "O %s", (fmt_price(b1, a->open), b1));
     gfx_textf(12, 12, C_DIM, -1, "H %s", (fmt_price(b1, a->hi), b1));
     gfx_textf(24, 12, C_DIM, -1, "L %s", (fmt_price(b1, a->lo), b1));
-    gfx_textf(37, 12, C_DIM, -1, "%dd %s", days, U.candles && days <= 60 ? "candle" : "line");
+    { char rl[16]; if (days >= 365) snprintf(rl, sizeof rl, "1y"); else snprintf(rl, sizeof rl, "%dd", days);
+      gfx_textf(37, 12, C_DIM, -1, "%s %s", rl, U.candles && days <= 60 ? "candle" : "line"); }
 
     /* fundamentals */
     int r = 13;

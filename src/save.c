@@ -54,7 +54,7 @@ static const Fld F_GAME[] = {
     F(Game, mylog_n, T_I16), F(Game, mylog_head, T_I16),
     F(Game, tape_n, T_I16), F(Game, tape_head, T_I16),
     F(Game, watch, T_U8), F(Game, nwatch, T_U8),
-    F(Game, hist_n, T_I16), F(Game, hist_pos, T_I16),
+    F(Game, hist_n, T_I16), F(Game, hist_pos, T_I16), F(Game, hist_len, T_I16),
     F(Game, idx_base, T_F32), F(Game, cidx_base, T_F32),
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
@@ -550,6 +550,23 @@ static void sanitize(void) {
     RING(G.news_n, G.news_head, MAX_NEWS);
     RING(G.mylog_n, G.mylog_head, MAX_MYLOG);
     RING(G.tape_n, G.tape_head, MAX_TAPE);
+    if (G.hist_len != HIST && G.hist_len > 0 && G.hist_len < HIST) {
+        /* a smaller ring: put its days in order at the start of ours */
+        int L = G.hist_len, p = G.hist_pos, n = G.hist_n;
+        if (n < 0 || n > L) n = 0;
+        if (p < 0 || p >= L) p = 0;
+#define UNWRAP(arr) do { __typeof__((arr)[0]) t_[HIST]; \
+            for (int k = 0; k < n; k++) t_[k] = (arr)[(p - n + k + 2 * L) % L]; \
+            memset((arr), 0, sizeof(arr)); memcpy((arr), t_, n * sizeof t_[0]); } while (0)
+        UNWRAP(G.idx_hist); UNWRAP(G.cidx_hist); UNWRAP(G.eq_hist); UNWRAP(G.y2_hist); UNWRAP(G.y10_hist);
+        for (int i = 0; i < MAX_ASSETS; i++) {
+            Asset *a = &G.a[i];
+            UNWRAP(a->h_c); UNWRAP(a->h_o); UNWRAP(a->h_h); UNWRAP(a->h_l); UNWRAP(a->h_v);
+        }
+#undef UNWRAP
+        G.hist_n = (int16_t)n; G.hist_pos = (int16_t)(n % HIST);
+    }
+    G.hist_len = HIST;
     RING(G.hist_n, G.hist_pos, HIST);
     if (G.nwatch > MAX_WATCH) G.nwatch = MAX_WATCH;
     for (int i = 0; i < G.nwatch; i++) if (G.watch[i] >= G.nassets) G.watch[i] = 0;
@@ -602,6 +619,7 @@ int load_game(int slot) {
     if (v <= 0) return v;
     if (!r_open(slot)) return 0;
     memset(&G, 0, sizeof G);
+    G.hist_len = 200;                    /* saves without the field had a 200-day ring */
 
     const Sect *S = NULL; uint8_t *base = NULL;
     while (r_line(NULL) >= 0) {

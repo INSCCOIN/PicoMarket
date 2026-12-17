@@ -289,7 +289,7 @@ int key_settings(int k) {
 }
 
 /* ================= full-screen chart ================= */
-static const int CH_RANGES[] = { 30, 60, 120, 200 };
+static const int CH_RANGES[] = { 30, 90, 180, 365 };
 
 /* close `back` bars ago; 0 = live */
 static float close_back(int ai, int back) {
@@ -324,7 +324,7 @@ void scr_chart(void) {
     gfx_textf(6, 2, C_FG, -1, "%.20s", a->name);
     gfx_text(28, 2, b1, C_FG, -1);
     gfx_text(29 + (int)strlen(b1), 2, b2, pct_color(dc), -1);
-    gfx_textf(46, 2, C_DIM, -1, "%3dd", n - 1);
+    if (n - 1 >= 365) gfx_text(46, 2, " 1y", C_DIM, -1); else gfx_textf(46, 2, C_DIM, -1, "%3dd", n - 1);
 
     int x = 0, y = ROWY(3), w = SCR_W, h = 15 * CH - 2;
     int vy = ROWY(18), vh = 3 * CH - 2;

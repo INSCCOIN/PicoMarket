@@ -128,7 +128,7 @@ static int run_script(const char *fn) {
             world_new(&o); U.screen = SCR_MARKET; U.dirty = 1; ui_frame();
         }
         else if (!strcmp(line, "save")) printf("save %d: %d\n", atoi(arg), save_game(atoi(arg)));
-        else if (!strcmp(line, "load")) { printf("load %d: %d\n", atoi(arg), load_game(atoi(arg))); U.dirty = 1; ui_frame(); }
+        else if (!strcmp(line, "load")) { printf("load %d: %d\n", atoi(arg), load_game(atoi(arg))); U.have_game = 1; U.screen = SCR_MARKET; U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "theme")) { CFG.theme = atoi(arg); settings_apply(); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);
     }
@@ -1192,7 +1192,7 @@ static int selftest(void) {
         static Asset t; memset(&t, 0, sizeof t);
         t.vol = 0.3f; t.price = 50; bar_scale(&t); t.h_base = logf(50);
         float worst = 0;
-        for (int i = 0; i < HIST; i++) {
+        for (int i = 0; i < 200; i++) {   /* first 200 days, up 54x */
             float c = 50 * expf(0.02f * (float)i), o = c * 0.99f, h = c * 1.03f, l = c * 0.97f;   /* up 54x */
             bar_set(&t, i, o, h, l, c, 12345.0f);
             float e = fabsf(bar_close(&t, i) / c - 1);
