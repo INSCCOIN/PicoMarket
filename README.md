@@ -1,7 +1,7 @@
 # PicoMarket
 
 > [!NOTE]
-> You are on **V5-Test**: the interface redesign. It plays like Release-Test but the keys differ: see [Version 5](#version-5-a-new-interface).
+> You are on **Linux**: PicoMarket for Linux machines with a 480x320 screen, drawn straight to the framebuffer. It is V5-Test's game; see [Linux](#linux) for how to build and run it.
 >
 > | Branch | What it is |
 > |---|---|
@@ -9,7 +9,38 @@
 > | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next release, being tested.** New gameplay (the bank, the hub menus and F1-F10 keys, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
 > | [V3-Test](https://github.com/insccoin/picomarket/tree/V3-Test) | **Look experiment: "Aurora".** A full graphical redesign (new theme, title screen, panels). Branched before the bank, so it has the older 1-9/0 screen keys. |
 > | [V4-Test](https://github.com/insccoin/picomarket/tree/V4-Test) | **Look experiment: retro MS-DOS.** Text only, drawn like a DOS program with the 16 PC text-mode colours. Branched before the bank, so it has the older 1-9/0 screen keys. |
-> | **V5-Test** (this branch) | **Interface redesign** on top of Release-Test (its hub menus came from here): a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
+> | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** on top of Release-Test (its hub menus came from here): a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
+> | **Linux** (this branch) | **Linux version** of V5-Test for 480x320 screens: draws to the framebuffer, reads the keyboard from the terminal, saves next to the program. |
+
+## Linux
+
+This branch also builds PicoMarket as a Linux program, for small Linux
+devices with a **480x320** screen (it fits any size: the game's 320x320
+picture is centred, so a 480x320 screen has an 80-pixel margin each side).
+It draws to the Linux **framebuffer** (`/dev/fb0`), so run it from a text
+console on the device, not inside a desktop terminal window or over SSH
+(the picture goes to the screen, not the terminal). The keyboard is read
+from the terminal it is started in.
+
+Build it (needs only a C compiler):
+
+```
+cd platform/linux
+make
+./picomarket
+```
+
+- **Saves** go to a `PicoMarket/` folder next to the program: the same
+  files the PicoCalc keeps on its SD card (`autosave.txt`, `save1.txt` …
+  `settings.config`, `Challenges/`), so saves move between the two.
+  `PICOMARKET_DIR=/some/folder` puts them elsewhere.
+- **Another screen:** `PICOMARKET_FB=/dev/fb1 ./picomarket`.
+- **Permissions:** your user needs access to the framebuffer (usually the
+  `video` group): `sudo usermod -aG video $USER`, then log in again.
+- **Keys** are the PicoCalc's: arrows, Enter, Esc, Tab, Backspace and
+  F1-F10 work from a normal keyboard. **Ctrl-Q** (or Ctrl-C) quits, saving
+  the game to the autosave first.
+- 16, 24 and 32-bit framebuffers are supported. There is no sound.
 
 A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
