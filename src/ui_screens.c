@@ -153,7 +153,7 @@ static void news_for(int ai, int c0, int r0, int r1, int w);
 static void fund_lines(int ai, int c0, int r0, int r1);
 
 /* everything about one asset in a pane: columns c0.., rows r0..r1-1 */
-static void detail_pane(int ai, int c0, int r0, int r1) {
+void detail_pane(int ai, int c0, int r0, int r1) {
     const Asset *a = &G.a[ai];
     int w = COLS - c0;
     char b1[24], b2[24], b3[24];

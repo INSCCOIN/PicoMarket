@@ -498,7 +498,11 @@ void scr_options(void) {
     gfx_rows(18, 1, C_PANEL);
     gfx_text(0, 18, " YOUR OPTIONS ON THIS STOCK       qty   paid    bid", C_DIM, C_PANEL);
     int row = 19;
-    for (int i = 0; i < MAX_OPTS && row < 24; i++) {
+    if (WIDE) {   /* the stock itself beside the chain */
+        gfx_fill(55 * CW, ROWY(2), 1, ROWY(R_END) - ROWY(2) - 2, C_DARK);
+        detail_pane(ai, 56, 2, R_END);
+    }
+    for (int i = 0; i < MAX_OPTS && row < R_END; i++) {
         const OptPos *o = &G.opt[i];
         if (!o->active || o->asset != ai) continue;
         char kk[16], d[20]; fmt_price(kk, o->strike); fmt_date(d, o->expiry, -1);

@@ -492,9 +492,19 @@ void scr_deriv(void) {
     /* what B and S will do */
     double q = LOTS[U.dlots] * drv_step(i);
     short_money(s1, drv_notional(i, q, p)); short_money(s2, drv_notional(i, q, p) * drv_mrate(i));
-    gfx_rows(23, 1, C_PANEL);
-    gfx_textf(1, 23, C_HI, C_PANEL, "[ x%-3d ]", LOTS[U.dlots]);
-    gfx_textf(10, 23, C_FG, C_PANEL, "%g %s = %s, margin %s", q, i < NUM_FUT ? (q == 1 ? "contract" : "contracts") : FX_BASE[i], s1, s2);
+    int lr = WIDE ? 22 : 23;
+    gfx_rows(lr, 1, C_PANEL);
+    gfx_textf(1, lr, C_HI, C_PANEL, "[ x%-3d ]", LOTS[U.dlots]);
+    gfx_textf(10, lr, C_FG, C_PANEL, "%g %s = %s, margin %s", q, i < NUM_FUT ? (q == 1 ? "contract" : "contracts") : FX_BASE[i], s1, s2);
+    if (WIDE) {   /* and big, on the right */
+        int c0 = 56;
+        gfx_fill((c0 - 1) * CW, ROWY(2), SCR_W - (c0 - 1) * CW, ROWY(R_END) - ROWY(2), C_BG);
+        gfx_fill((c0 - 1) * CW, ROWY(2), 1, ROWY(R_END) - ROWY(2) - 2, C_DARK);
+        gfx_text(c0, 2, DRV_TK[i], i < NUM_FUT ? C_ORANGE : C_CYAN, -1);
+        gfx_textf(c0 + 7, 2, C_FG, -1, "%s", DRV_NAME[i]);
+        gfx_text(COLS - 8, 2, "60 days", C_DIM, -1);
+        drv_chart(c0 * CW, ROWY(3), (COLS - c0) * CW - 2, (R_END - 4) * CH, i);
+    }
 }
 
 static void drv_order(int i, double q) {

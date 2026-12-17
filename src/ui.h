@@ -102,7 +102,8 @@ void scr_brokers(void);  int key_brokers(int k);
 void scr_macro(void);    int key_macro(int k);
 void scr_saves(void);    int key_saves(int k);
 void scr_help(void);
-void book_side(int col, int row, int ai, int asks);   /* four levels a side, 21 columns */
+void book_side(int col, int row, int ai, int asks);
+void detail_pane(int ai, int c0, int r0, int r1);   /* one asset: chart, book, news (wide screens) */   /* four levels a side, 21 columns */
 void help_open(int page);   /* < 0: the topic list */
 void scr_admin(void); int key_admin(int k); void admin_open(void);
 void scr_bank(void);
