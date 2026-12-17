@@ -520,7 +520,7 @@ static void draw_footer(void) {
         "</> [ ] V B/S/H/C A:alert G:chart O:options",
         "Up/Dn Ent X:close A:analytics R:review",
         "Up/Dn X:cancel E:amend Z:cancel all",
-        "</>:bank D:deposit W:withdraw L:borrow R:repay",
+        "",
         "Up/Dn:scroll F:this asset only",
         "Up/Dn:scroll T:your trades / market tape",
         "V: sectors / yield curve / calendar",
