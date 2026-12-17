@@ -40,6 +40,10 @@ make
 - **Keys** are the PicoCalc's: arrows, Enter, Esc, Tab, Backspace and
   F1-F10 work from a normal keyboard. **Ctrl-Q** (or Ctrl-C) quits, saving
   the game to the autosave first.
+- **The side margins** show two panels. Left: the market index, the day's
+  biggest gainers and losers, the economic phase and rates. Right: your net
+  worth, today's change, cash, total return, your biggest holdings with
+  their P&L, and your bank balance and debt.
 - 16, 24 and 32-bit framebuffers are supported. There is no sound.
 
 A real-time stock and crypto market simulator for the

@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <signal.h>
 #include <time.h>
+#include <math.h>
 #include <dirent.h>
 #include <termios.h>
 #include <sys/ioctl.h>
@@ -23,6 +24,7 @@
 #include <linux/fb.h>
 #include <linux/kd.h>
 #include "../../src/ui.h"
+#include "../../src/font6x12.h"
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) {
@@ -37,6 +39,7 @@ static uint8_t *fb;
 static size_t fb_len;
 static int fb_r, fb_g, fb_b, fb_rl, fb_gl, fb_bl;   /* bit offsets and lengths */
 
+static void side_draw(void);
 static uint32_t pack(uint32_t rgb) {
     uint32_t r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
     return (r >> (8 - fb_rl)) << fb_r | (g >> (8 - fb_gl)) << fb_g | (b >> (8 - fb_bl)) << fb_b;
@@ -63,8 +66,152 @@ void plat_lcd_row(int y, const uint8_t *row4) {
         put(line + px * bp, pal[c]);
     }
 }
-void plat_lcd_done(void) { if (fb && fb_fd < 0) msync(fb, fb_len, MS_ASYNC); }
+void plat_lcd_done(void) { side_draw(); if (fb && fb_fd < 0) msync(fb, fb_len, MS_ASYNC); }
 void plat_palette_changed(void) { fill_all(PALETTE[0]); gfx_invalidate(); }
+
+/* ---------- the side panels: what the margins of a wide screen show ---------- */
+#define SP_COLS 13
+static int side_w;   /* the margin's width in pixels; 0 = no room */
+static void sp_char(int px, int py, char ch, int fg) {
+    unsigned char u = (unsigned char)ch;
+    if (u < 32 || u > 126) u = '?';
+    const uint8_t *g = font6x12[u - 32];
+    int bp = fb_bpp / 8; uint32_t v = pack(PALETTE[fg]);
+    for (int r = 0; r < CH; r++) for (int c = 0; c < CW; c++)
+        if (g[r] & (0x80 >> c)) {
+            int x = px + c, y = py + r;
+            if (x >= 0 && x < fb_w && y >= 0 && y < fb_h) put(fb + (size_t)y * fb_stride + x * bp, v);
+        }
+}
+/* text at (col,row) of a panel whose left edge is x0 */
+static void sp_text(int x0, int col, int row, const char *t, int fg) {
+    for (int i = 0; t[i] && col + i < SP_COLS; i++) sp_char(x0 + 1 + (col + i) * CW, off_y + TOP + row * CH, t[i], fg);
+}
+static void sp_band(int x0, int row, int c) {   /* a section title's band */
+    int bp = fb_bpp / 8; uint32_t v = pack(PALETTE[c]);
+    for (int y = off_y + TOP + row * CH; y < off_y + TOP + (row + 1) * CH && y < fb_h; y++)
+        for (int x = x0; x < x0 + side_w - 1; x++) put(fb + (size_t)y * fb_stride + x * bp, v);
+}
+static void sp_clear(int x0) {
+    int bp = fb_bpp / 8; uint32_t v = pack(PALETTE[C_BG]);
+    for (int y = 0; y < fb_h; y++) for (int x = x0; x < x0 + side_w && x < fb_w; x++) put(fb + (size_t)y * fb_stride + x * bp, v);
+}
+static void sp_money(char *o, double v) {
+    double a = fabs(v); const char *sg = v < 0 ? "-" : "";
+    if (a >= 1e9) sprintf(o, "%s$%.2fB", sg, a / 1e9);
+    else if (a >= 1e6) sprintf(o, "%s$%.2fM", sg, a / 1e6);
+    else if (a >= 1e3) sprintf(o, "%s$%.1fK", sg, a / 1e3);
+    else sprintf(o, "%s$%.0f", sg, a);
+}
+static int pc(double d) { return d > 0.00005 ? C_UP : d < -0.00005 ? C_DN : C_DIM; }
+/* a ticker and a change on one line: "ABCD  +12.3%" */
+static void sp_mover(int x0, int row, const Asset *a, double d) {
+    char t[16]; snprintf(t, sizeof t, "%-5.5s", a->tk);
+    sp_text(x0, 0, row, t, asset_color(a));
+    snprintf(t, sizeof t, "%+6.1f%%", d * 100); sp_text(x0, 6, row, t, pc(d));
+}
+
+static void side_left(int x0) {   /* the market */
+    char b[32];
+    sp_band(x0, 0, C_PANEL); sp_text(x0, 0, 0, "MARKET", C_HI);
+    if (G.idx_base > 0) {
+        double px = 1000.0 * index_value(0) / G.idx_base;
+        float prev = G.hist_n ? G.idx_hist[(G.hist_pos - 1 + HIST) % HIST] : 0;
+        double d = prev > 0 ? px / prev - 1 : 0;
+        snprintf(b, sizeof b, "PX %.0f", px); sp_text(x0, 0, 1, b, C_FG);
+        snprintf(b, sizeof b, "%+.2f%%", d * 100); sp_text(x0, 0, 2, b, pc(d));
+    }
+    /* the day's biggest moves, up and down */
+    int up[6], dn[6], nu = 0, nd = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        int *L = pass ? dn : up, *n = pass ? &nd : &nu;
+        for (int k = 0; k < 6; k++) {
+            int best = -1; double bv = 0;
+            for (int i = 0; i < G.nassets; i++) {
+                const Asset *a = &G.a[i];
+                if (a->delisted || asset_hidden(a) || a->bond || a->prev_close <= 0) continue;
+                int used = 0; for (int j = 0; j < *n; j++) used |= L[j] == i;
+                if (used) continue;
+                double d = a->price / a->prev_close - 1;
+                if ((pass ? -d : d) > bv) { bv = pass ? -d : d; best = i; }
+            }
+            if (best < 0) break;
+            L[(*n)++] = best;
+        }
+    }
+    sp_band(x0, 4, C_PANEL); sp_text(x0, 0, 4, "UP TODAY", C_UP);
+    for (int k = 0; k < nu; k++) sp_mover(x0, 5 + k, &G.a[up[k]], G.a[up[k]].price / G.a[up[k]].prev_close - 1);
+    if (!nu) sp_text(x0, 0, 5, "none", C_DARK);
+    sp_band(x0, 12, C_PANEL); sp_text(x0, 0, 12, "DOWN TODAY", C_DN);
+    for (int k = 0; k < nd; k++) sp_mover(x0, 13 + k, &G.a[dn[k]], G.a[dn[k]].price / G.a[dn[k]].prev_close - 1);
+    if (!nd) sp_text(x0, 0, 13, "none", C_DARK);
+    /* the cycle and rates */
+    sp_band(x0, 20, C_PANEL); sp_text(x0, 0, 20, "ECONOMY", C_HI);
+    static const char *PH[] = { "expansion", "peak", "contraction", "trough", "recovery" };
+    if (G.m.phase < 5) sp_text(x0, 0, 21, PH[G.m.phase], C_FG);
+    snprintf(b, sizeof b, "rate %.2f%%", G.m.rate * 100); sp_text(x0, 0, 22, b, C_DIM);
+    snprintf(b, sizeof b, "10y  %.2f%%", G.m.y10 * 100); sp_text(x0, 0, 23, b, C_DIM);
+}
+
+static void side_right(int x0) {   /* you */
+    char b[32], m[24];
+    const Account *me = &G.acc[0];
+    double eq = equity_of(0), day = eq - me->eq_prev;
+    sp_band(x0, 0, C_PANEL); sp_text(x0, 0, 0, "YOU", C_HI);
+    sp_money(m, eq); snprintf(b, sizeof b, "%s", m); sp_text(x0, 0, 1, b, C_HI);
+    sp_money(m, day); snprintf(b, sizeof b, "%s%s today", day >= 0 ? "+" : "", m); sp_text(x0, 0, 2, b, pc(day));
+    sp_money(m, me->cash); snprintf(b, sizeof b, "cash %s", m); sp_text(x0, 0, 3, b, me->cash < 0 ? C_DN : C_FG);
+    double tr = G.start_cash > 0 ? eq / G.start_cash - 1 : 0;
+    if (tr >= 9.995) snprintf(b, sizeof b, "x%.0f total", tr + 1); else snprintf(b, sizeof b, "%+.1f%% total", tr * 100);
+    sp_text(x0, 0, 4, b, pc(tr));
+    /* the biggest holdings and how they are doing */
+    sp_band(x0, 6, C_PANEL); sp_text(x0, 0, 6, "HOLDINGS", C_HI);
+    int used[16], n = 0;
+    for (int k = 0; k < 14; k++) {
+        int best = -1; double bv = 0;
+        for (int i = 0; i < G.nassets; i++) {
+            if (!G.ppos[i]) continue;
+            int u = 0; for (int j = 0; j < n; j++) u |= used[j] == i;
+            if (u) continue;
+            double v = fabs((double)G.ppos[i] * G.a[i].price);
+            if (v > bv) { bv = v; best = i; }
+        }
+        if (best < 0) break;
+        used[n++] = best;
+    }
+    for (int k = 0; k < n && k < 14; k++) {
+        const Asset *a = &G.a[used[k]];
+        float avg = G.pavg[used[k]];
+        double pp = avg > 0 ? (a->price / avg - 1) * (G.ppos[used[k]] > 0 ? 1 : -1) : 0;
+        sp_mover(x0, 7 + k, a, pp);
+    }
+    if (!n) { sp_text(x0, 0, 7, "nothing yet", C_DARK); sp_text(x0, 0, 8, "B buys", C_DARK); }
+    if (n > 14) sp_text(x0, 0, 21, "...", C_DIM);
+    /* the bank */
+    double dp = bank_deposits(), dt = bank_debt();
+    if (dp > 0 || dt > 0) {
+        sp_band(x0, 22, C_PANEL); sp_text(x0, 0, 22, "BANK", C_HI);
+        sp_money(m, dp); snprintf(b, sizeof b, "in  %s", m); sp_text(x0, 0, 23, b, C_UP);
+        if (dt > 0) { sp_money(m, dt); snprintf(b, sizeof b, "owe %s", m); sp_text(x0, 0, 24, b, C_ORANGE); }
+    }
+}
+
+static void side_draw(void) {
+    static uint32_t next;
+    if (!fb || side_w < SP_COLS * CW || (int32_t)(plat_ms() - next) < 0) return;
+    next = plat_ms() + 500;
+    sp_clear(0); sp_clear(off_x + SCR_W);
+    if (!U.have_game || (U.screen == SCR_MENU || U.screen == SCR_NEWGAME || U.screen == SCR_SETTINGS || U.screen == SCR_SCEN || U.screen == SCR_EDIT)) {
+        sp_text(off_x - side_w + 0, 0, 1, "PicoMarket", C_HI);
+        sp_text(off_x - side_w + 0, 0, 2, "for Linux", C_DIM);
+        return;
+    }
+    side_left(off_x - side_w);
+    side_right(off_x + SCR_W);
+    /* thin rules between the panels and the game */
+    int bp = fb_bpp / 8; uint32_t v = pack(PALETTE[C_DARK]);
+    for (int y = 0; y < fb_h; y++) { put(fb + (size_t)y * fb_stride + (off_x - 1) * bp, v); put(fb + (size_t)y * fb_stride + (off_x + SCR_W) * bp, v); }
+}
 
 static int tty_graphics;
 static int fb_open(void) {
@@ -92,6 +239,7 @@ static int fb_open(void) {
     if (fb == MAP_FAILED) { fb = NULL; perror("mmap"); return 0; }
     off_x = (fb_w - SCR_W) / 2; off_y = (fb_h - SCR_H) / 2;
     if (off_y < 0) off_y = 0;   /* a short screen: the top stays (header first) */
+    side_w = off_x;
     /* the console's text cursor and messages stay off the picture */
     if (!test && ioctl(STDIN_FILENO, KDSETMODE, KD_GRAPHICS) == 0) tty_graphics = 1;
     return 1;
