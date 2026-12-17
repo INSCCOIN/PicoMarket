@@ -8,7 +8,7 @@ endif
 SRC := $(wildcard ../../src/*.c) view.c main.c
 CFLAGS ?= -O2 -Wall -Wextra -Wno-unused-parameter -std=c11
 picomarket.exe: $(SRC) $(wildcard ../../src/*.h) view.h
-	$(CC) $(CFLAGS) -o $@ $(SRC) -mwindows -static -lm -lgdi32 -luser32
+	$(CC) $(CFLAGS) -o $@ $(SRC) -mwindows -static -s -lm -lgdi32 -luser32
 dist: picomarket.exe
 	mkdir -p ../../dist && cp picomarket.exe ../../dist/
 clean:
