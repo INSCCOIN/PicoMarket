@@ -1288,11 +1288,13 @@ void scr_brokers(void) {
     gfx_rows(3, 1, C_PANEL);
     gfx_text(0, 3, " #  NAME                 STRATEGY    EQUITY   RETURN", C_DIM, C_PANEL);
     static int scroll;
-    scroll_fix(&U.bsel, &scroll, n, 12);
-    for (int r = 0; r < 12 && scroll + r < n; r++) {
+    int rows = WIDE ? R_END - 5 : 12, lw = WIDE ? 74 : COLS;
+    if (WIDE) { hl_span(3, 0, lw, C_PANEL); gfx_text(0, 3, " #  NAME                 STRATEGY    EQUITY   RETURN    TODAY  TRADES", C_DIM, -1); }
+    scroll_fix(&U.bsel, &scroll, n, rows);
+    for (int r = 0; r < rows && scroll + r < n; r++) {
         int w = list[scroll + r]; const Account *b = &G.acc[w];
         int row = 4 + r, sel = scroll + r == U.bsel, bg = sel ? C_SEL : -1;
-        if (sel) hl_row(row, C_SEL);
+        if (sel) { hl_span(row, 0, lw, C_SEL); bg = -1; }
         double eq = equity_of(w); float ret = (float)(eq / b->start - 1);
         char e[20], p[12];
         if (eq >= 1e6) sprintf(e, "%.1fM", eq / 1e6); else sprintf(e, "%.0fK", eq / 1e3);
@@ -1304,6 +1306,46 @@ void scr_brokers(void) {
         if (w && b->uni != UNI_STOCKS) gfx_text(34, row, b->uni == UNI_CRYPTO ? "c" : "*", C_CYAN, bg);
         gfx_textf(36, row, C_FG, bg, "%7s", e);
         gfx_textf(45, row, pct_color(ret), bg, "%8s", p);
+        if (WIDE) {
+            float td = b->eq_prev > 0 ? (float)(eq / b->eq_prev - 1) : 0;
+            fmt_pct(p, td); gfx_textf(54, row, pct_color(td), -1, "%8s", p);
+            gfx_textf(63, row, C_DIM, -1, "%7lu", (unsigned long)b->trades);
+        }
+    }
+    if (WIDE && n) {   /* the selected trader's holdings, all of them that fit */
+        int w = list[U.bsel]; const Account *b = &G.acc[w];
+        int c0 = lw + 1, pw = COLS - c0;
+        gfx_fill(lw * CW + 2, ROWY(2), 1, ROWY(R_END) - ROWY(2) - 2, C_DARK);
+        pane_title(2, c0, pw, "", C_HI);
+        gfx_textf(c0 + 1, 2, w == 0 ? C_HI : C_FG, -1, "%.30s", b->name);
+        gfx_textf(c0 + 33, 2, C_DIM, -1, "%s", w == 0 ? "you" : strat_name(b->strat));
+        char c[20]; fmt_money(c, b->cash);
+        double eq = equity_of(w);
+        gfx_textf(c0 + 1, 3, C_DIM, -1, "cash %s   equity ", c);
+        fmt_money(c, eq); gfx_textf(c0 + 25, 3, C_FG, -1, "%s", c);
+        hl_span(5, c0, pw, C_PANEL);
+        gfx_text(c0 + 1, 5, "HOLDING          QTY          VALUE  WEIGHT    DAY%", C_DIM, -1);
+        static uint8_t used[MAX_ASSETS]; memset(used, 0, sizeof used);
+        int r = 6, shown = 0;
+        for (; r < R_END - 1; r++) {
+            int best = -1; double bv = 0;
+            for (int i = 0; i < G.nassets; i++) {
+                double v = fabs((double)pos_of(w, i) * G.a[i].price);
+                if (!used[i] && v > bv) { bv = v; best = i; }
+            }
+            if (best < 0) break;
+            used[best] = 1; shown++;
+            const Asset *a = &G.a[best];
+            char v[20], q[16], d[12]; fmt_money(v, (double)pos_of(w, best) * a->price);
+            fmt_qty(q, a, pos_of(w, best));
+            float dc = a->prev_close > 0 ? a->price / a->prev_close - 1 : 0; fmt_pct(d, dc);
+            gfx_text(c0 + 1, r, a->tk, asset_color(a), -1);
+            gfx_textf(c0 + 7, r, pos_of(w, best) < 0 ? C_DN : C_FG, -1, "%12s %14s", q, v);
+            gfx_textf(c0 + 36, r, C_DIM, -1, "%5.1f%%", eq > 0 ? bv / eq * 100 : 0.0);
+            gfx_textf(c0 + 43, r, pct_color(dc), -1, "%8s", d);
+        }
+        if (!shown) gfx_text(c0 + 1, 6, "All cash", C_DIM, -1);
+        return;
     }
     /* holdings of the selected broker */
     if (n) {
@@ -1497,7 +1539,7 @@ void scr_macro(void) {
     if (!CFG.f_earnings) gfx_text(41, 8, "off", C_DIM, -1);
     else {
         int used[MAX_STOCKS] = { 0 };
-        for (int r = 8; r < 19; r++) {
+        for (int r = 8; r < (WIDE ? R_END : 19); r++) {
             int best = -1, bd = 1 << 30;
             for (int i = 0; i < G.nstocks; i++) {
                 const Asset *a = &G.a[i];
@@ -1513,6 +1555,21 @@ void scr_macro(void) {
             else gfx_textf(47, r, bd == 1 ? C_ORANGE : C_DIM, -1, "%3dd", bd);
         }
     }
+    }
+    if (WIDE) {   /* the indices on the right, a year of each */
+        int c0 = 56, w = COLS - c0, two = CFG.f_crypto, h = (R_END - 8) / (two ? 2 : 1) - 2;
+        double si = G.idx_base > 0 ? 1000.0 * index_value(0) / G.idx_base : 0;
+        pane_title(7, c0, w, "", C_DIM);
+        gfx_textf(c0 + 1, 7, C_DIM, -1, "STOCK INDEX  PX %.1f   the last year", si);
+        draw_series(c0 * CW, ROWY(8), w * CW - 2, h * CH, G.idx_hist, NULL, 365, C_HI);
+        if (two) {
+            int r = 8 + h + 1;
+            double cx = G.cidx_base > 0 ? 1000.0 * index_value(1) / G.cidx_base : 0;
+            pane_title(r, c0, w, "", C_DIM);
+            gfx_textf(c0 + 1, r, C_DIM, -1, "CRYPTO INDEX  %.1f   the last year", cx);
+            draw_series(c0 * CW, ROWY(r + 1), w * CW - 2, h * CH, G.cidx_hist, NULL, 365, C_CYAN);
+        }
+        return;
     }
     if (!CFG.f_crypto) {
         gfx_text(0, 19, "Stock index", C_DIM, -1);
