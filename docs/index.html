@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoMarket: a stock and crypto market simulator</title>
+<meta name="description" content="PicoMarket is a real-time stock and crypto market simulator for the ClockworkPi PicoCalc, Windows and Linux. Trade against AI funds in one shared order book.">
+<meta property="og:title" content="PicoMarket">
+<meta property="og:description" content="A real-time stock and crypto market simulator for the PicoCalc, Windows and Linux.">
+<meta property="og:image" content="screens/windows_heat.png">
+<style>
+  :root {
+    --bg: #0b1020; --panel: #121a30; --bar: #18223d; --line: #26324f;
+    --fg: #d8deea; --dim: #8a94ab; --hi: #f5b83d; --up: #34d399; --dn: #f87171; --cyan: #5ec8e5;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--cyan); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+  /* top bar, like the game's header */
+  header.top { position: sticky; top: 0; z-index: 5; background: var(--bar); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 18px; height: 48px; font-family: var(--mono); font-size: 14px; }
+  .badge { background: var(--hi); color: var(--bg); font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+  header.top nav { margin-left: auto; display: flex; gap: 16px; }
+  header.top nav a { color: var(--dim); text-decoration: none; }
+  header.top nav a:hover { color: var(--fg); }
+  .ticker { color: var(--up); }
+
+  .hero { padding: 64px 0 36px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; }
+  .hero h1 { font-family: var(--mono); font-size: clamp(36px, 6vw, 60px); line-height: 1.05; margin: 0 0 14px; letter-spacing: -1px; }
+  .hero h1 span { color: var(--hi); }
+  .hero p.lead { font-size: 19px; color: var(--fg); margin: 0 0 22px; max-width: 34em; }
+  .hero p.sub { color: var(--dim); margin: 0 0 26px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); color: var(--fg); background: var(--panel); }
+  .btn.primary { background: var(--hi); border-color: var(--hi); color: #1a1405; }
+  .btn:hover { filter: brightness(1.1); }
+  .shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+  .shot img { display: block; width: 100%; height: auto; image-rendering: auto; }
+
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font-family: var(--mono); font-size: 26px; margin: 0 0 8px; }
+  h2 small { color: var(--dim); font-size: 15px; font-weight: 400; margin-left: 8px; }
+  .lede { color: var(--dim); margin: 0 0 26px; max-width: 46em; }
+
+  .downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .dl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; }
+  .dl h3 { margin: 0 0 4px; font-size: 19px; }
+  .dl .tag { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-bottom: 12px; }
+  .dl p { margin: 0 0 14px; color: var(--dim); font-size: 15px; }
+  .dl .actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+  .dl .btn { justify-content: center; }
+  .note { font-size: 13px; color: var(--dim); margin-top: 10px; }
+  pre { background: #070b16; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font: 13px/1.5 var(--mono); color: var(--fg); overflow-x: auto; margin: 0 0 12px; }
+
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .feat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .feat h3 { margin: 0 0 6px; font-size: 17px; font-family: var(--mono); color: var(--hi); }
+  .feat p { margin: 0; color: var(--dim); font-size: 15px; }
+
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .gallery figure { margin: 0; }
+  .gallery figcaption { color: var(--dim); font-size: 14px; margin-top: 6px; }
+  .pico { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 26px; }
+  .pico img { width: 100%; border-radius: 8px; border: 1px solid var(--line); image-rendering: pixelated; }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--dim); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 26px; justify-content: space-between; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; padding-top: 40px; }
+    .downloads, .features { grid-template-columns: 1fr; }
+    .gallery { grid-template-columns: 1fr; }
+    .pico { grid-template-columns: repeat(2, 1fr); }
+    header.top nav { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <span class="badge">PM</span>
+    <strong>PicoMarket</strong>
+    <span class="ticker">PX +0.84%</span>
+    <nav>
+      <a href="#download">Download</a>
+      <a href="#features">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="https://github.com/INSCCOIN/PicoMarket">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <h1>Pico<span>Market</span></h1>
+    <p class="lead">A real-time stock and crypto market simulator. Trade against AI funds, retail traders and a market maker, all in one shared order book.</p>
+    <p class="sub">Written in C for the ClockworkPi PicoCalc, with builds for Windows and Linux. Free and open source.</p>
+    <div class="cta">
+      <a class="btn primary" href="#download">Download</a>
+      <a class="btn" href="https://github.com/INSCCOIN/PicoMarket">View the source</a>
+    </div>
+  </div>
+  <div class="shot"><img src="screens/windows_heat.png" width="1600" height="900" alt="The PicoMarket heatmap on Windows: stocks as tiles sized by market cap, green for up and red for down"></div>
+</div>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Download</h2>
+    <p class="lede">Pick your device. Each link is the latest build from its branch on GitHub.</p>
+    <div class="downloads">
+      <div class="dl">
+        <h3>Windows</h3>
+        <div class="tag">picomarket.exe · Windows 10 / 11 · 64-bit</div>
+        <p>One file, nothing to install. Fills any window size, with mouse support, sound, a text-size setting and menus for every action.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/INSCCOIN/PicoMarket/raw/Windows/dist/picomarket.exe">Download for Windows</a>
+          <a class="btn" href="https://github.com/INSCCOIN/PicoMarket/tree/Windows">Windows branch</a>
+        </div>
+        <p class="note">The exe isn't code-signed, so SmartScreen or Defender may warn the first time. Choose "More info", then "Run anyway".</p>
+      </div>
+      <div class="dl">
+        <h3>ClockworkPi PicoCalc</h3>
+        <div class="tag">picomarket.uf2 · Pico 2 / Pico 2 W (RP2350)</div>
+        <p>Hold <b>BOOTSEL</b> on the Pico 2 while you plug it into USB, then copy the .uf2 onto the drive that appears.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/INSCCOIN/PicoMarket/raw/main/dist/picomarket.uf2">Stable (.uf2)</a>
+          <a class="btn" href="https://github.com/INSCCOIN/PicoMarket/raw/Release-Test/dist/picomarket.uf2">Next release, in testing (.uf2)</a>
+          <a class="btn" href="https://github.com/INSCCOIN/PicoMarket/raw/main/dist/picomarket_diag.uf2">Hardware check (.uf2)</a>
+        </div>
+      </div>
+      <div class="dl">
+        <h3>Linux</h3>
+        <div class="tag">framebuffer · 480×320 and up</div>
+        <p>For small Linux devices. Build it with a C compiler and make, then run it from a text console.</p>
+<pre>git clone -b Linux https://github.com/INSCCOIN/PicoMarket
+cd PicoMarket/platform/linux
+make && ./picomarket</pre>
+        <div class="actions">
+          <a class="btn" href="https://github.com/INSCCOIN/PicoMarket/tree/Linux">Linux branch</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What's inside</h2>
+    <p class="lede">A market that moves for real reasons: order flow, company news, earnings, the economic cycle and a crypto boom-and-bust cycle of its own.</p>
+    <div class="features">
+      <div class="feat"><h3>One order book</h3><p>You, up to 64 AI funds with their own strategies, a crowd of retail traders and a market maker all trade in the same book. Big orders move prices.</p></div>
+      <div class="feat"><h3>Stocks, crypto, bonds</h3><p>Stocks by sector, coins and stablecoins, government and high-yield bond funds, and index ETFs, plus options on stocks and futures on the index, oil, gold and currencies.</p></div>
+      <div class="feat"><h3>Real orders</h3><p>Market, limit, stop, trailing stop and TWAP orders, with stop-loss and take-profit attached. You can sell short and trade on margin, and margin calls are real.</p></div>
+      <div class="feat"><h3>An economy</h3><p>GDP, inflation and a central bank that sets rates. A yield curve that can invert. Quarterly earnings, dividends, splits, takeovers, IPOs and the occasional flash crash.</p></div>
+      <div class="feat"><h3>Banks and loans</h3><p>Eight banks to save in or borrow from. Credit lines, fixed-rate term loans and a credit grade, plus bank failures with deposit insurance.</p></div>
+      <div class="feat"><h3>Scenarios</h3><p>Five built-in scenarios (rate shock, crypto winter, small account and more), endless six-digit challenges, and scenarios of your own that you can share as a code.</p></div>
+      <div class="feat"><h3>Charts and a heatmap</h3><p>Candles, moving averages, zoom and a day cursor. A heatmap of the whole market, sized by cap. On Windows you can save charts as PNG files.</p></div>
+      <div class="feat"><h3>Trade journal</h3><p>CSV files of every fill, event and day, with ISO dates, ready for a spreadsheet.</p></div>
+      <div class="feat"><h3>Make it yours</h3><p>12 colour themes, 4 fonts, text sizes, short or full numbers, sounds, and a lot of rules you can switch on and off.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="screens">
+  <div class="wrap">
+    <h2>Screens <small>Windows build</small></h2>
+    <p class="lede">On a PC, the game uses the whole window and shows more data at once: side panels, a wide order ticket and full numbers.</p>
+    <div class="gallery">
+      <figure><div class="shot"><img src="screens/windows_market.png" width="1600" height="900" loading="lazy" alt="The market list with prices, daily and yearly changes, volume, market cap and sparklines"></div><figcaption>The market: every asset, with the selected one beside it</figcaption></figure>
+      <figure><div class="shot"><img src="screens/windows_asset.png" width="1600" height="900" loading="lazy" alt="An asset page with a 90-day candle chart, fundamentals, the order book and your position"></div><figcaption>An asset: candles, fundamentals, the order book and your position</figcaption></figure>
+      <figure><div class="shot"><img src="screens/windows_port.png" width="1600" height="900" loading="lazy" alt="The portfolio screen with holdings, cash, profit and loss"></div><figcaption>Your portfolio: holdings, P&amp;L and what is at risk</figcaption></figure>
+      <figure><div class="shot"><img src="screens/windows_bank.png" width="1600" height="900" loading="lazy" alt="The bank screen comparing eight banks, with your credit, a chart and rate sheet"></div><figcaption>The banks: rates, health, your credit and loans</figcaption></figure>
+    </div>
+
+    <h2 style="margin-top:44px">On the PicoCalc</h2>
+    <p class="lede">The original: 320×320 on a handheld with a real keyboard.</p>
+    <div class="pico">
+      <img src="screens/00_menu.png" width="320" height="320" loading="lazy" alt="PicoCalc main menu">
+      <img src="screens/02_market.png" width="320" height="320" loading="lazy" alt="PicoCalc market list">
+      <img src="screens/04_ticket.png" width="320" height="320" loading="lazy" alt="PicoCalc order ticket">
+      <img src="screens/44_heatmap.png" width="320" height="320" loading="lazy" alt="PicoCalc heatmap">
+      <img src="screens/24_chart.png" width="320" height="320" loading="lazy" alt="PicoCalc chart">
+      <img src="screens/26_options.png" width="320" height="320" loading="lazy" alt="PicoCalc options chain">
+      <img src="screens/43_economy.png" width="320" height="320" loading="lazy" alt="PicoCalc economy screen">
+      <img src="screens/33_light_theme.png" width="320" height="320" loading="lazy" alt="PicoCalc light theme">
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>PicoMarket is free and open source. See the <a href="https://github.com/INSCCOIN/PicoMarket/blob/main/LICENSE">license</a>.</span>
+    <span><a href="https://github.com/INSCCOIN/PicoMarket">Source</a> · <a href="https://github.com/INSCCOIN/PicoMarket/blob/main/README.md">README</a> · <a href="https://github.com/INSCCOIN/PicoMarket/issues">Issues</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
