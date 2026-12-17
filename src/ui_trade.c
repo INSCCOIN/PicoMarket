@@ -605,7 +605,7 @@ static int term_months(const char *t) {
     return n >= 1 && n <= MAX_TERM_MONTHS ? (int)n : 0;
 }
 
-/* "5000", "$5,000", "5k", "2.5m", "1b": 1 if it was money */
+/* "5000", "$5,000", "5k", "2.5m", "1b", "3t", "1qa": 1 if it was money */
 static int money_arg(const char *t, double *v) {
     char b[24]; int n = 0;
     if (*t == '$') t++;
@@ -613,10 +613,15 @@ static int money_arg(const char *t, double *v) {
     b[n] = 0;
     char *e; double x = strtod(b, &e);
     if (e == b) return 0;
-    if (*e == 'k' || *e == 'K') { x *= 1e3; e++; }
-    else if (*e == 'm' || *e == 'M') { x *= 1e6; e++; }
-    else if (*e == 'b' || *e == 'B') { x *= 1e9; e++; }
-    if (*e) return 0;
+    /* the suffixes the screens show: K M B T Qa Qi Sx, any case */
+    static const struct { const char *s; double m; } SUF[] = {
+        { "k", 1e3 }, { "m", 1e6 }, { "b", 1e9 }, { "t", 1e12 }, { "qa", 1e15 }, { "qi", 1e18 }, { "sx", 1e21 } };
+    if (*e) {
+        int hit = 0;
+        for (int i = 0; i < 7 && !hit; i++) if (!strcasecmp(e, SUF[i].s)) { x *= SUF[i].m; hit = 1; }
+        if (!hit) return 0;
+    }
+    if (!isfinite(x)) return 0;
     *v = x;
     return 1;
 }

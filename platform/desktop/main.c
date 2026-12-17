@@ -639,6 +639,20 @@ static int selftest(void) {
     CFG.csv_on = 0;
     settings_defaults(); settings_apply();
 
+    /* bank commands take the screen's short numbers: 1.5k ... 2t, 1qa */
+    {
+        new_world(9, 4); bank_setup(1);
+        G.acc[0].cash = 5e15;
+        run_command("deposit 1.5k 1"); double d1 = G.bk_dep[0];
+        run_command("deposit 2T 2"); double d2 = G.bk_dep[1];
+        run_command("deposit 1qa 3"); double d3 = G.bk_dep[2];
+        run_command("withdraw 500 1"); double w1 = G.bk_dep[0];
+        run_command("withdraw 1.5t 2"); double w2 = G.bk_dep[1];
+        run_command("deposit 5x 4"); double bad = G.bk_dep[3];
+        CHECK(d1 == 1500 && d2 == 2e12 && d3 == 1e15 && w1 == 1000 && fabs(w2 - 5e11) < 1 && bad == 0,
+              "bank amounts: 1.5k 2T 1qa deposit, 500 and 1.5t withdraw, 5x refused (%.0f %.0f %.0f %.0f %.0f %.0f)", d1, d2, d3, w1, w2, bad);
+    }
+
     /* this round: new admin commands, reinvested dividends, reversed sorts, rate shock */
     {
         new_world(22, 8);

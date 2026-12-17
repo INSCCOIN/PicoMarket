@@ -80,6 +80,10 @@ selected on the Bank screen is used. Amounts take `5000`, `5k`, `1.5m`, `$2,000`
 | `borrow AMT\|max [@BANK]` | Borrow on that bank's credit line (floating rate) |
 | `borrow AMT TERM [monthly\|yearly] [@BANK]` | A fixed-rate term loan of 1 to 360 months (`18m`, `10y`). `monthly`/`yearly` pays it off in instalments from cash; otherwise it is due at the end. Up to 4 |
 | `repay AMT\|all [@BANK]` | Pay debt down: credit lines first, then term loans ending soonest |
+
+Amounts can be short: `deposit 1b`, `withdraw 250k`, `borrow 2.5m 10y monthly`,
+`repay 1t`. The suffixes are the ones the screens show: `k`, `m`, `b`, `t`,
+`qa`, `qi`, `sx` (any case); `$` and commas are ignored (`$1,500`).
 | `help CMD` | How to use one command, e.g. `help borrow` |
 
 On the Bank screen (`7`): `←`/`→` choose a bank, `D` deposit, `W` withdraw,
