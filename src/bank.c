@@ -1,4 +1,4 @@
-/* The banks: three, each tied to a listed asset.
+/* The banks: eight, each tied to a listed asset.
  *
  *   tied      a bank is either a listed finance company (BK_STOCK: it IS
  *             that stock) or a private bank whose fortunes follow a listed
@@ -231,21 +231,25 @@ static int pick_asset(int b) {
     if (ne) return etf[rnd_int(ne)];
     return -1;
 }
+static void bank_init(int b) {
+    int ai = pick_asset(b);
+    if (ai >= 0) bank_tie(b, ai);
+    else {   /* no finance stock or fund in this world: an unlisted bank that follows the market */
+        G.bk_ai[b] = NO_ASSET; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64);
+        G.bk_dep_off[b] = rnd_range(-0.004f, 0.006f); G.bk_loan_off[b] = rnd_range(-0.005f, 0.010f);
+    }
+}
 void bank_setup(int fresh) {
-    if (G.bk_ready && !fresh) return;
+    if (G.bk_ready && !fresh) {   /* a save from when there were fewer banks: open the rest */
+        for (int b = 0; b < NBANKS; b++) if (!G.bk_kind[b]) bank_init(b);
+        return;
+    }
     if (fresh) {
         memset(G.bk_dep, 0, sizeof G.bk_dep); memset(G.bk_line, 0, sizeof G.bk_line); memset(G.bk_earned, 0, sizeof G.bk_earned);
     }
     G.bk_ready = 1;
     memset(G.bk_kind, 0, sizeof G.bk_kind);
-    for (int b = 0; b < NBANKS; b++) {
-        int ai = pick_asset(b);
-        if (ai >= 0) bank_tie(b, ai);
-        else {   /* no finance stock or fund in this world: an unlisted bank that follows the market */
-            G.bk_ai[b] = NO_ASSET; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64);
-            G.bk_dep_off[b] = rnd_range(-0.004f, 0.006f); G.bk_loan_off[b] = rnd_range(-0.005f, 0.010f);
-        }
-    }
+    for (int b = 0; b < NBANKS; b++) bank_init(b);
     /* an older save: its term deposits and loan move to bank 1 */
     for (int k = 0; k < MAX_DEPOSITS; k++) {
         if (G.dep_amt[k] > 0) {

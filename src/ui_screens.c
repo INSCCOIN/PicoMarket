@@ -12,7 +12,7 @@
 /* compact numbers that fit an 8-wide column: 1.234  123.45  12345  1.23M */
 static void short_num(char *o, double v) {
     double a = v < 0 ? -v : v;
-    if (a >= 1e9) sprintf(o, "%.2fB", v / 1e9);
+    if (a >= 1e9) fmt_short(o, v, 2);
     else if (a >= 1e7) sprintf(o, "%.1fM", v / 1e6);
     else if (a >= 1e5) sprintf(o, "%.0f", v);
     else if (a >= 1e3) sprintf(o, "%.1f", v);
@@ -21,9 +21,7 @@ static void short_num(char *o, double v) {
 }
 
 static void short_money(char *o, double v) {
-    if (v >= 1e12) sprintf(o, "$%.1fT", v / 1e12);
-    else if (v >= 1e9) sprintf(o, "$%.1fB", v / 1e9);
-    else if (v >= 1e6) sprintf(o, "$%.1fM", v / 1e6);
+    if (v >= 1e6) { o[0] = '$'; fmt_short(o + 1, v, 1); }
     else if (v >= 1e3) sprintf(o, "$%.1fK", v / 1e3);
     else sprintf(o, "$%.0f", v);
 }
@@ -150,7 +148,6 @@ static void pane_title(int row, int c0, int n, const char *t, int fg) {
     gfx_text(c0 + 1, row, t, fg, -1);
 }
 static void news_for(int ai, int c0, int r0, int r1, int w);
-static void fund_lines(int ai, int c0, int r0, int r1);
 
 /* everything about one asset in a pane: columns c0.., rows r0..r1-1 */
 void detail_pane(int ai, int c0, int r0, int r1) {
@@ -199,7 +196,7 @@ void detail_pane(int ai, int c0, int r0, int r1) {
 }
 
 /* fundamentals in lines, for the detail pane */
-static void fund_lines(int ai, int c0, int r0, int r1) {
+void fund_lines(int ai, int c0, int r0, int r1) {
     const Asset *a = &G.a[ai];
     char b1[24]; int r = r0;
     (void)r1;
@@ -1674,7 +1671,7 @@ static const char *HELP[][18] = {
     "Time runs on its own: one tick = one hour,",
     "7 trading hours a day (10:00-16:00).",
     "  Space   pause / resume",
-    "  + / -   x0.25 .. x100, MAX (16 steps)",
+    "  + / -   x0.25 .. x50 (14 steps)",
     "  .  F2  F3  step 1 hour / 1 day / 1 week",
     "  1-7,0   hubs (again: next page)  F1 help",
     "  : or /  type a command     F5 quick save",
@@ -1925,7 +1922,7 @@ static const char *HELP[][18] = {
     " /bank N fail         it collapses now",
     " /bank N tie TK       tie it to a finance",
     "                      stock or an ETF",
-    " /banks               three new banks",
+    " /banks               eight new banks",
     " /loan AMT [BANK]     set a credit line",
     " /deposit AMT [BANK]  a free deposit",
     " /tloan AMT TERM [monthly|yearly] [BANK]",

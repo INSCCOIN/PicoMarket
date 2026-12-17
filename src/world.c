@@ -4,6 +4,7 @@
 #include <math.h>
 #include "game.h"
 #include "settings.h"
+#include "gfx.h"
 
 Game G;
 SimEvents EV;
@@ -516,13 +517,20 @@ static void commas(char *out, double v, int decimals) {
 }
 
 /* 1.23K 4.5M 6.78B 9.1T */
+/* thousand, million, billion, trillion, quadrillion, quintillion, sextillion */
+static const char *const NUM_SUF[7] = { "K", "M", "B", "T", "Qa", "Qi", "Sx" };
 static void shortnum(char *out, double av, int dec) {
-    static const char SUF[] = "KMBT";
     int k = -1;
-    if (!(av < 1e15)) { sprintf(out, "%.2e", av); return; }   /* absurd sizes, and NaN */
-    while (av >= 999.5 && k < 3) { av /= 1000; k++; }
+    if (!(av < 999.5e21)) { sprintf(out, "%.2e", av); return; }   /* past sextillions, and NaN */
+    while (av >= 999.5 && k < 6) { av /= 1000; k++; }
     if (k < 0) sprintf(out, "%.*f", dec, av);
-    else sprintf(out, "%.*f%c", dec < 1 ? 1 : dec, av, SUF[k]);
+    else sprintf(out, "%.*f%s", dec < 1 ? 1 : dec, av, NUM_SUF[k]);
+}
+/* a signed short number: 950, 12.3K, 4.56B, 7.8Qa */
+void fmt_short(char *out, double v, int dec) {
+    double av = v < 0 ? -v : v;
+    if (v < 0) *out++ = '-';
+    shortnum(out, av, dec);
 }
 
 void fmt_money(char *buf, double v) {
@@ -531,6 +539,7 @@ void fmt_money(char *buf, double v) {
     int dec = CFG.money_dec;
     char t[32];
     if (CFG.short_nums && av >= 1000) shortnum(t, av, dec);
+    else if (WIDE && av < 1e9) commas(t, av, av >= 1e5 ? 0 : dec);   /* room for the whole number */
     else if (av >= 1e9) { shortnum(t, av, 2); }
     else if (av >= 1e7) sprintf(t, "%.2fM", av / 1e6);
     else commas(t, av, av >= 1e5 ? 0 : dec);
@@ -539,6 +548,7 @@ void fmt_money(char *buf, double v) {
 
 void fmt_price(char *buf, float p) {
     static const int FIX[] = { -1, 0, 1, 2, 3, 4, 6 };
+    if (WIDE && !CFG.short_nums && p >= 1e5f && p < 1e9f) { commas(buf, p, 0); return; }
     if (p >= 1e5f || (CFG.short_nums && p >= 1e4f) || !(p == p)) { shortnum(buf, p, 2); return; }
     int fx = FIX[CFG.price_dec];
     if (fx >= 0 && p >= 1) { sprintf(buf, "%.*f", fx, p); return; }

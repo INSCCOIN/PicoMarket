@@ -16,7 +16,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
-#define WIN_BUILD "4"                 /* shown in the title bar: which exe is running */
+#define WIN_BUILD "5"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
@@ -79,6 +79,16 @@ int plat_key(void) {
     if (kh == kt) return -1;
     int k = kq[kh]; kh = (kh + 1) % 64; return k;
 }
+/* ---------- the mouse ---------- */
+static int mq[32][3], mh, mt;
+static void mpush(int m, int x, int y) { int n = (mt + 1) % 32; if (n != mh) { mq[mt][0] = m; mq[mt][1] = x; mq[mt][2] = y; mt = n; } }
+int plat_mouse(int *x, int *y) {
+    pump();
+    if (mh == mt) return -1;
+    int *e = mq[mh]; mh = (mh + 1) % 32; *x = e[1]; *y = e[2]; return e[0];
+}
+static int wheel_acc;
+
 static int vk_map(WPARAM vk) {
     switch (vk) {
         case VK_UP: return K_UP; case VK_DOWN: return K_DOWN; case VK_LEFT: return K_LEFT; case VK_RIGHT: return K_RIGHT;
@@ -111,6 +121,16 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (k) kpush(k);
             return 0;
         }
+        case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: {
+            int x, y;
+            if (view_hit((short)LOWORD(lp), (short)HIWORD(lp), &x, &y)) mpush(msg == WM_LBUTTONDOWN ? M_LEFT : M_RIGHT, x, y);
+            return 0;
+        }
+        case WM_MOUSEWHEEL:
+            wheel_acc += GET_WHEEL_DELTA_WPARAM(wp);
+            while (wheel_acc >= WHEEL_DELTA) { wheel_acc -= WHEEL_DELTA; mpush(M_WHEEL_UP, 0, 0); }
+            while (wheel_acc <= -WHEEL_DELTA) { wheel_acc += WHEEL_DELTA; mpush(M_WHEEL_DOWN, 0, 0); }
+            return 0;
         case WM_CHAR:
             if (wp >= 32 && wp < 127) kpush((int)wp);
             return 0;

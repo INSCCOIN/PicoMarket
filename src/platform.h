@@ -29,6 +29,10 @@
 
 uint32_t plat_ms(void);
 int      plat_key(void);                      /* -1 when no key waiting */
+/* the mouse: one event per call, -1 when none waiting. x, y are pixels of the
+ * frame on show (SCR_W x SCR_H). */
+enum { M_LEFT, M_RIGHT, M_WHEEL_UP, M_WHEEL_DOWN };
+int      plat_mouse(int *x, int *y);
 void     plat_lcd_row(int y, const uint8_t *row4);  /* 320 px, 4 bpp, high nibble first */
 void     plat_lcd_done(void);
 int      plat_battery(void);                  /* percent, -1 unknown */

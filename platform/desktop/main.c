@@ -21,6 +21,9 @@ static int keyq[256], kh, kt;
 uint32_t plat_ms(void) { return vclock; }
 int plat_key(void) { if (kh == kt) return -1; int k = keyq[kh]; kh = (kh + 1) & 255; return k; }
 static void push_key(int k) { keyq[kt] = k; kt = (kt + 1) & 255; }
+static int mq[16][3], mh, mt;
+int plat_mouse(int *x, int *y) { if (mh == mt) return -1; int *e = mq[mh]; mh = (mh + 1) & 15; *x = e[1]; *y = e[2]; return e[0]; }
+static void push_mouse(int m, int x, int y) { mq[mt][0] = m; mq[mt][1] = x; mq[mt][2] = y; mt = (mt + 1) & 15; }
 void plat_lcd_row(int y, const uint8_t *row4) {
     for (int x = 0; x < SCR_W; x++) {
         int c = (x & 1) ? (row4[x >> 1] & 15) : (row4[x >> 1] >> 4);
@@ -129,6 +132,13 @@ static int run_script(const char *fn) {
         }
         else if (!strcmp(line, "save")) printf("save %d: %d\n", atoi(arg), save_game(atoi(arg)));
         else if (!strcmp(line, "load")) { printf("load %d: %d\n", atoi(arg), load_game(atoi(arg))); U.have_game = 1; U.screen = SCR_MARKET; U.dirty = 1; ui_frame(); }
+        else if (!strcmp(line, "click") || !strcmp(line, "rclick") || !strcmp(line, "wheel")) {
+            /* click COL ROW (a text cell), rclick, wheel up|down; then frames for the selection to walk */
+            int c = 0, r = 0; sscanf(arg, "%d %d", &c, &r);
+            int m = line[0] == 'c' ? M_LEFT : line[0] == 'r' ? M_RIGHT : strstr(arg, "up") ? M_WHEEL_UP : M_WHEEL_DOWN;
+            push_mouse(m, c * CW + 2, ROWY(r) + CH / 2);
+            for (int i = 0; i < 300; i++) { vclock += 5; ui_frame(); }
+        }
         else if (!strcmp(line, "size")) { int w = 320, h = 320; sscanf(arg, "%d %d", &w, &h); gfx_set_size(w, h); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "theme")) { CFG.theme = atoi(arg); settings_apply(); U.dirty = 1; ui_frame(); }
         else if (!strcmp(line, "print")) printf("stocks %d coins %d day %d hour %d eq %.2f cash %.2f screen %d opts %d mhz %d msg '%s'\n", G.nstocks, n_coins(), G.day, G.hour, equity_of(0), G.acc[0].cash, U.screen, opt_count(), plat_cpu_mhz(), U.msg);
@@ -348,7 +358,7 @@ static int selftest(void) {
         char e[64]; CHECK(!opt_buy(g10, 1, 100, 30, 1, e, sizeof e), "options refuse bonds");
     }
     {   /* index funds follow their holdings and pass on dividends */
-        new_world(12, 8);
+        new_world(13, 8);
         int mk = etf0();
         CHECK(G.netfs >= 2 && G.a[mk].etf && !strcmp(G.a[mk].tk, "MKT"), "%d index funds listed", G.netfs);
         G.ppos[mk] = 100; G.acc[0].cash -= 100 * G.a[mk].price;

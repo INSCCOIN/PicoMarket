@@ -36,7 +36,7 @@
 #define HOURS_PER_DAY 7                  /* ticks at 10:00 .. 16:00 */
 #define DAYS_PER_YEAR 252
 #define MAX_DEPOSITS  6    /* older saves only: their term deposits move to bank 1 */
-#define NBANKS        3
+#define NBANKS        8
 #define MAX_TLOANS    4    /* fixed-rate term loans */
 #define MAX_TERM_MONTHS 360
 #define DAYS_PER_MONTH 21
@@ -699,6 +699,7 @@ double player_fee(const Asset *a, double notional);
 double opt_fee(float qty);
 
 /* ---- util ---- */
+void fmt_short(char *buf, double v, int dec);   /* 12.3K 4.56B 7.80Qa, signed */
 void fmt_money(char *buf, double v);          /* $1,234.56 / $12.3M */
 extern const char *CUR;                       /* currency symbol from settings */
 void fmt_price(char *buf, float p);

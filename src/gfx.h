@@ -57,4 +57,10 @@ void gfx_set_font(int f);                                   /* 0 Spleen, 1 Tamze
 void gfx_invalidate(void);                                  /* resend every row */
 int  gfx_row_y(int row);                                    /* text row -> pixel y */
 #define ROWY(r) gfx_row_y(r)
+/* the selection bars (C_SEL fills a row high) drawn in this frame, in frame
+ * pixels: the mouse uses them to move a list's selection to a clicked row */
+typedef struct { short x, y, w, h; } GRect;
+#define GFX_NSEL 16
+extern GRect gfx_sel[GFX_NSEL];
+extern int gfx_nsel;
 extern int gfx_bold, gfx_tabs_bottom;

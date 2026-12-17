@@ -16,9 +16,7 @@ static float ret_n(const Asset *a, int d) {
 static void short_money(char *o, double v) {
     const char *s = v < 0 ? "-" : "";
     double a = fabs(v);
-    if (a >= 1e12) sprintf(o, "%s%s%.1fT", s, CUR, a / 1e12);
-    else if (a >= 1e9) sprintf(o, "%s%s%.1fB", s, CUR, a / 1e9);
-    else if (a >= 1e6) sprintf(o, "%s%s%.1fM", s, CUR, a / 1e6);
+    if (a >= 1e6) { int n = sprintf(o, "%s%s", s, CUR); fmt_short(o + n, a, 1); }
     else if (a >= 1e4) sprintf(o, "%s%s%.1fK", s, CUR, a / 1e3);
     else sprintf(o, "%s%s%.0f", s, CUR, a);
 }

@@ -7,11 +7,11 @@
 
 UI U;
 
-/* x1 = one game hour every 2 real seconds; the last step (MAX) runs flat out */
+/* x1 = one game hour every 2 real seconds; x50 is the fastest */
 const char *const SPEED_TXT[NSPEED] = { "x0.25", "x0.5", "x1", "x1.5", "x2", "x3", "x4", "x6", "x8",
-                                        "x12", "x16", "x20", "x30", "x50", "x100", "MAX" };
+                                        "x12", "x16", "x20", "x30", "x50" };
 static const uint16_t SPEED_X100[NSPEED] = { 25, 50, 100, 150, 200, 300, 400, 600, 800,
-                                             1200, 1600, 2000, 3000, 5000, 10000, 0 };
+                                             1200, 1600, 2000, 3000, 5000 };
 
 /* real milliseconds per game hour; U.custom_ms overrides the ladder (speed 3s, speed x7) */
 uint32_t speed_ms(void) {
@@ -50,11 +50,12 @@ void ui_msg(int col, const char *fmt, ...) {
 int pct_color(float v) { return v > 0.00005f ? C_UP : (v < -0.00005f ? C_DN : C_DIM); }
 
 void fmt_pct(char *b, float v) {
-    float p = v * 100;
+    double p = (double)v * 100;
     if (!isfinite(p)) p = 0;
-    p = clampf(p, -99999, 99999);
-    if (fabsf(p) >= 1000) sprintf(b, "%+.0f%%", p);
-    else if (fabsf(p) >= 100) sprintf(b, "%+.0f%%", p);
+    double a = fabs(p);
+    if (a >= (WIDE ? 1e6 : 1e4)) { b[0] = p < 0 ? '-' : '+'; fmt_short(b + 1, a, 1); strcat(b, "%"); }
+    else if (WIDE && a >= 1000) { int i = (int)(a + 0.5); sprintf(b, "%c%d,%03d%%", p < 0 ? '-' : '+', i / 1000, i % 1000); }
+    else if (a >= 100) sprintf(b, WIDE ? "%+.1f%%" : "%+.0f%%", p);
     else sprintf(b, "%+.2f%%", p);
 }
 
@@ -286,6 +287,11 @@ static void hub_key(int h) {
     else ui_msg(C_DIM, "That page is off in Settings");
 }
 
+/* where the tabs were drawn, for the mouse: columns [c0, c1) */
+typedef struct { short c0, c1, hub, sub; } TabHit;
+static TabHit tab_hit[24];
+static int tab_n;
+
 void draw_header(void) {
     gfx_fill(0, 0, SCR_W, ROWY(0) + CH, C_BAR);   /* up to the top edge, no underline */
     /* the items the settings ask for, left to right */
@@ -347,6 +353,7 @@ void draw_header(void) {
     if (cur >= 0 && HUBS[cur].n > 1) for (int i = 0; i < HUBS[cur].n; i++) subw += (int)strlen(HUBS[cur].p[i].name) + 1;
     for (int h = 0; h < NHUBS; h++) full += (int)strlen(HUBS[h].name) + 2;
     int compact = cur >= 0; (void)full;
+    tab_n = 0;
     for (int h = 0; h < NHUBS; h++) {
         const char *nm = compact && h != cur ? "" : HUBS[h].name;
         int on = h == cur, len = (int)strlen(nm) + 1, x = c * CW, y = ROWY(1);
@@ -364,6 +371,7 @@ void draw_header(void) {
             gfx_fill(x, y + CH - 2, len * CW + 2, 2, C_HI);
             gfx_text_px(x + 1 + CW, y, nm, C_FG, -1);
         }
+        tab_hit[tab_n++] = (TabHit){ (short)c, (short)(c + len + 1), (short)h, -1 };
         c += len + 1;
     }
     /* the open hub's sub-pages, right-aligned: the open one bright, the rest dim */
@@ -378,6 +386,7 @@ void draw_header(void) {
                 int on = i == sub;
                 if (on) gfx_fill(x0 * CW, ROWY(1) + CH - 2, (int)strlen(p->name) * CW, 1, C_HI);
                 gfx_text(x0, 1, p->name, on ? C_FG : sub_ok(p) ? C_DIM : C_DARK, -1);
+                if (tab_n < 24) tab_hit[tab_n++] = (TabHit){ (short)x0, (short)(x0 + (int)strlen(p->name)), (short)cur, (short)i };
                 x0 += (int)strlen(p->name) + 1;
             }
         }
@@ -431,8 +440,7 @@ void draw_keys(int col, int row, const char *s) {
 /* ---------- the status bar: what you are worth and what is at risk, on every screen ---------- */
 static void kfmt(char *o, double v) {
     const char *sg = v < 0 ? "-" : ""; double a = v < 0 ? -v : v;
-    if (a >= 1e9) sprintf(o, "%s%.2fB", sg, a / 1e9);
-    else if (a >= 1e6) sprintf(o, "%s%.2fM", sg, a / 1e6);
+    if (a >= 1e6) { fmt_short(o, v, 2); (void)sg; return; }
     else if (a >= 1e4) sprintf(o, "%s%.0fK", sg, a / 1e3);
     else sprintf(o, "%s%.0f", sg, a);
 }
@@ -572,6 +580,7 @@ static int wide_screen(int s) {
 }
 static void draw(void) {
     gfx_use_full(wide_screen(U.screen));
+    gfx_nsel = 0; tab_n = 0;
     gfx_clear(C_BG);
     gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
@@ -768,20 +777,16 @@ static void handle_events(void) {
     }
 }
 
-void ui_frame(void) {
-    int k;
-    int got = 0;
-    while ((k = plat_key()) >= 0) {
-        got = 1;
+static void feed_key(int k) {
         U.dirty = 1;
         if (U.msg[0] && plat_ms() > U.msg_until) U.msg_seen = 1;
-        if (U.screen == SCR_MENU) { key_menu(k); continue; }
-        if (U.screen == SCR_NEWGAME) { key_newgame(k); continue; }
-        if (U.screen == SCR_SCEN) { key_scen(k); continue; }
-        if (U.screen == SCR_EDIT) { key_edit(k); continue; }
-        if (U.screen == SCR_SETTINGS) { key_settings(k); continue; }
-        if (U.t_on) { ticket_key(k); handle_events(); continue; }
-        if (U.cmd_on) { cmd_key(k); handle_events(); continue; }
+        if (U.screen == SCR_MENU) { key_menu(k); return; }
+        if (U.screen == SCR_NEWGAME) { key_newgame(k); return; }
+        if (U.screen == SCR_SCEN) { key_scen(k); return; }
+        if (U.screen == SCR_EDIT) { key_edit(k); return; }
+        if (U.screen == SCR_SETTINGS) { key_settings(k); return; }
+        if (U.t_on) { ticket_key(k); handle_events(); return; }
+        if (U.cmd_on) { cmd_key(k); handle_events(); return; }
         int used = 0;
         switch (U.screen) {
             case SCR_MARKET: used = key_market(k); break;
@@ -804,7 +809,65 @@ void ui_frame(void) {
         }
         if (!used) global_key(k);
         handle_events();
+}
+
+/* ---------- the mouse ----------
+ * Wheel: up and down. Right button: Esc. Left button: a tab picks that page;
+ * a row of a list moves the selection there, one step a frame, and a click on
+ * the row already selected is Enter. */
+static struct { int on, x, y, last_y, steps; } mclick;
+
+static GRect *sel_at(int x) {
+    GRect *best = NULL;
+    for (int i = 0; i < gfx_nsel; i++)
+        if (x >= gfx_sel[i].x && x < gfx_sel[i].x + gfx_sel[i].w) best = &gfx_sel[i];   /* the last drawn is on top */
+    return best;
+}
+static int has_header(void) {
+    return U.screen != SCR_MENU && U.screen != SCR_NEWGAME && U.screen != SCR_SCEN && U.screen != SCR_EDIT && U.screen != SCR_SETTINGS;
+}
+static void mouse_event(int m, int x, int y) {
+    mclick.on = 0;
+    if (m == M_WHEEL_UP || m == M_WHEEL_DOWN) {
+        for (int i = 0; i < 3; i++) feed_key(m == M_WHEEL_UP ? K_UP : K_DOWN);
+        return;
     }
+    if (m == M_RIGHT) { feed_key(K_ESC); return; }
+    if (m != M_LEFT) return;
+    if (has_header() && !U.t_on && !U.cmd_on && y >= ROWY(1) && y < ROWY(1) + CH) {
+        int c = x / CW;
+        for (int i = 0; i < tab_n; i++) {
+            if (c < tab_hit[i].c0 || c >= tab_hit[i].c1) continue;
+            int h = tab_hit[i].hub, want = tab_hit[i].sub, sub = 0;
+            if (want < 0) { if (hub_of(&sub) != h) feed_key(HUBS[h].key); return; }
+            for (int n = 0; n < HUBS[h].n + 1; n++) {
+                if (hub_of(&sub) == h && sub == want) break;
+                feed_key(HUBS[h].key);
+            }
+            return;
+        }
+        return;
+    }
+    GRect *s = sel_at(x);
+    if (!s) return;
+    if (y >= s->y && y < s->y + s->h) { feed_key(K_ENTER); return; }
+    mclick.on = 1; mclick.x = x; mclick.y = y; mclick.last_y = -1; mclick.steps = 0;
+}
+/* after each frame: one step toward the clicked row */
+static void mouse_step(void) {
+    if (!mclick.on) return;
+    GRect *s = sel_at(mclick.x);
+    if (!s || s->y == mclick.last_y || ++mclick.steps > 400) { mclick.on = 0; return; }
+    if (mclick.y >= s->y && mclick.y < s->y + s->h) { mclick.on = 0; return; }
+    mclick.last_y = s->y;
+    feed_key(mclick.y < s->y ? K_UP : K_DOWN);
+}
+
+void ui_frame(void) {
+    int k, got = 0, mx, my;
+    while ((k = plat_key()) >= 0) { got = 1; mclick.on = 0; feed_key(k); }
+    while ((k = plat_mouse(&mx, &my)) >= 0) { got = 1; mouse_event(k, mx, my); }
+    if (mclick.on && !U.dirty) { mouse_step(); got = 1; }
     {   /* colour-blind chart colours apply while the chart is on screen */
         static int cb_on = 0;
         int want = U.screen == SCR_CHART && CFG.chart_pal == 2;

@@ -354,7 +354,7 @@ static const char *const USAGE[][2] = {
     { "alert", "alert TK >|< PRICE" },
     { "goto", "goto TK   open an asset" },
     { "watch", "watch TK   add/remove on the watchlist" },
-    { "bank", "bank [1-3]   open the Bank, pick a bank" },
+    { "bank", "bank [1-8]   open the Bank, pick a bank" },
     { "deposit", "deposit AMT|all [BANK]   no term, no fee" },
     { "withdraw", "withdraw AMT|all [BANK]" },
     { "borrow", "borrow AMT|max [TERM [monthly|yearly]] [@BANK]" },
@@ -619,7 +619,7 @@ static int money_arg(const char *t, double *v) {
     *v = x;
     return 1;
 }
-/* a bank: "@2", "#2", "b2" or "bank2"; with bare_ok also a plain 1-3. 0-based, or -1 */
+/* a bank: "@2", "#2", "b2" or "bank2"; with bare_ok also a plain 1-8. 0-based, or -1 */
 static int bank_tok(const char *t, int bare_ok) {
     if (*t == '@' || *t == '#') t++;
     else if ((t[0] == 'b' || t[0] == 'B') && !strncasecmp(t, "bank", 4)) t += 4;
@@ -704,8 +704,8 @@ static void admin_cmd(void) {
         G.bank_int_in = G.bank_int_out = 0; G.bank_free = 0;
         ui_msg(C_MAG, "Banks reset (deposits and loans gone; cash kept)"); return;
     }
-    if (eq(c, "banks") || (eq(c, "bank") && ntok > 2 && eq(tok[2], "new"))) {   /* three new banks; balances keep their slots */
-        G.bk_ready = 0; bank_setup(0); U.screen = SCR_BANK; ui_msg(C_MAG, "Three new banks"); return;
+    if (eq(c, "banks") || (eq(c, "bank") && ntok > 2 && eq(tok[2], "new"))) {   /* eight new banks; balances keep their slots */
+        G.bk_ready = 0; bank_setup(0); U.screen = SCR_BANK; ui_msg(C_MAG, "Eight new banks"); return;
     }
     if (eq(c, "bank") && ntok > 3) {     /* /bank N rate dep|loan PCT|market, /bank N fail, /bank N tie TK */
         int bk = bank_tok(tok[2], 1);
@@ -1139,22 +1139,22 @@ void run_command(const char *line_in) {
         else ui_msg(C_DN, r < 0 ? "%s is not a PicoMarket save" : "%s is empty or no SD card", slot_file(s));
     }
     else if (eq(c, "speed")) {
-        /* speed x1.5 | speed 3s (real seconds per game hour) | speed max | speed (list) */
+        /* speed x1.5 | speed 3s (real seconds per game hour) | speed max (x50) | speed (list) */
         const char *t = ntok > 1 ? tok[1] : "";
         size_t L = strlen(t);
         double v = atof(t[0] == 'x' || t[0] == 'X' ? t + 1 : t);
         if (!L) { char b[16]; speed_label(b); ui_msg(C_DIM, "Speed %s. Try speed x1.5, speed 3s, speed max", b); }
         else if (eq(t, "max")) { U.custom_ms = 0; U.speed = NSPEED - 1; U.running = 1; }
         else if (L > 1 && (t[L - 1] == 's' || t[L - 1] == 'S') && v > 0) {
-            if (v < 0.02) v = 0.02;
+            if (v < 0.04) v = 0.04;   /* x50 */
             if (v > 600) v = 600;
             U.custom_ms = (uint32_t)(v * 1000 + 0.5); U.running = 1;
         }
         else if (v > 0) {
             if (v < 0.05) v = 0.05;
-            if (v > 100) v = 100;
+            if (v > 50) v = 50;
             int hit = -1;
-            for (int i = 0; i < NSPEED - 1; i++) if (fabs(atof(SPEED_TXT[i] + 1) - v) < 1e-6) hit = i;
+            for (int i = 0; i < NSPEED; i++) if (fabs(atof(SPEED_TXT[i] + 1) - v) < 1e-6) hit = i;
             if (hit >= 0) { U.speed = hit; U.custom_ms = 0; }
             else U.custom_ms = (uint32_t)(2000 / v + 0.5);
             U.running = 1;
@@ -1199,7 +1199,7 @@ void run_command(const char *line_in) {
         int in = eq(c, "deposit") || eq(c, "dep");
         int bk = ntok > 2 ? bank_tok(tok[2], 1) : U.ksel;
         double v;
-        if (ntok < 2 || bk < 0) { ui_msg(C_DIM, in ? "deposit AMT|all [BANK 1-3]" : "withdraw AMT|all [BANK 1-3]"); return; }
+        if (ntok < 2 || bk < 0) { ui_msg(C_DIM, in ? "deposit AMT|all [BANK 1-8]" : "withdraw AMT|all [BANK 1-8]"); return; }
         if (eq(tok[1], "all")) v = in ? floor(free_cash(OWNER_PLAYER) * 100) / 100 : G.bk_dep[bk];
         else if (!money_arg(tok[1], &v)) { ui_msg(C_DN, "'%s' is not an amount", tok[1]); return; }
         char m[24];

@@ -62,6 +62,12 @@ void plat_lcd_row(int y, const uint8_t *row4) {
     }
     need_present = 1;
 }
+int view_hit(int wx, int wy, int *x, int *y) {
+    if (!fw_ || !fs_) return 0;
+    int gx = (wx - fx) / fs_, gy = (wy - fy) / fs_;
+    if (wx < fx || wy < fy || gx >= fw_ || gy >= fh_) return 0;
+    *x = gx; *y = gy; return 1;
+}
 void view_redraw(void) { fw_ = 0; gfx_invalidate(); }
 void view_frame(void) {}
 void plat_palette_changed(void) { fw_ = 0; gfx_invalidate(); }

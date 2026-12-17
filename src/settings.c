@@ -154,7 +154,7 @@ void settings_apply(void) {
     CFG.theme = clampi(CFG.theme, 0, NUM_THEMES - 1);
     CFG.updown = clampi(CFG.updown, 0, NUM_UPDOWN - 1);
     CFG.volume = clampi(CFG.volume, 1, 10);
-    CFG.speed = clampi(CFG.speed, 0, 15);
+    CFG.speed = clampi(CFG.speed, 0, 13);   /* NSPEED - 1: x50 */
     CFG.stocks = clampi(CFG.stocks, 0, MAX_STOCKS);
     CFG.coins = clampi(CFG.coins, 0, MAX_COINS);
     CFG.brokers = clampi(CFG.brokers, 0, MAX_BROKERS);
@@ -262,7 +262,7 @@ static const Key KEYS[] = {
     E("cpu_mhz", "cpu_mhz: 125 150 200 250 276 300 (150 is stock; faster runs hotter and drains the battery sooner)", cpu_speed, CPUK),
     B("cpu_dynamic", "cpu_dynamic: stay at 150 and boost to cpu_mhz only when busy (fast clock, saving, loading, new worlds)", cpu_dynamic),
     E("key_repeat", "key_repeat: off slow normal fast (held arrow keys)", key_repeat, REPK),
-    N("start_speed", "start_speed: 1-16 (x0.25 x0.5 x1 x1.5 x2 x3 x4 x6 x8 x12 x16 x20 x30 x50 x100 MAX)", speed, 1, 1),
+    N("start_speed", "start_speed: 1-14 (x0.25 x0.5 x1 x1.5 x2 x3 x4 x6 x8 x12 x16 x20 x30 x50)", speed, 1, 1),
     B("auto_pause", 0, autopause),
     B("options", "features (apply to the game in progress too)", f_options),
     B("crypto", 0, f_crypto),

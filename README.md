@@ -37,6 +37,19 @@ switches to full screen and back.
 - The remaining screens (saves, help, admin, goals, title menus) are drawn
   at the PicoCalc's 320x320 and scaled up to fit.
 
+## The mouse
+
+- **Click a tab** to open that page, or a sub-page name on the right to go to it.
+- **Click a row** in any list (stocks, portfolio, orders, banks, menus...) to
+  select it; click the selected row again to open it (Enter).
+- **Scroll wheel** moves up and down. **Right click** is Esc.
+
+## Numbers
+
+On the big screen, money, prices and percentages are written out in full
+($1,234,567,890, +1,234%). Bigger amounts use K, M, B, T, Qa (quadrillion),
+Qi (quintillion) and Sx (sextillion). The fastest clock speed is x50.
+
 ## Keys
 
 | Key | |
@@ -113,7 +126,7 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   | `4` | World | News, Economy, Brokers |
   | `5` | Desk | Futures & FX, Log |
   | `6` | Options | The option chain of the selected stock |
-  | `7` | Bank | Three banks: deposits, loans, credit |
+  | `7` | Bank | Eight banks: deposits, loans, credit |
   | `0` | Save | Save slots |
 
 - **Status bar** on every screen: net worth, cash, bank loan and grade, short
@@ -314,7 +327,7 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   fees rise as short interest grows, and shorts pay out dividends. If your
   equity drops below 30% of your short exposure, a margin call forces a
   buy-in.
-- **Banks (hub 7).** Three banks, new each game, each tied to a Finance
+- **Banks (hub 7).** Eight banks, new each game, each tied to a Finance
   stock or an ETF and setting its own rates. Deposits have no term: cash
   stays in, earning interest, until you withdraw it. Borrow on a floating
   credit line or take up to four fixed-rate term loans of 1 to 360 months,
@@ -345,7 +358,7 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   portfolio analytics and the trade review.
 - **Command line.** Press `:`, then type something like
   `buy NOVA 100 @ 41.5 gtc sl 38 tp 50` or `sell NOVA all trail 8`.
-- **Real time with pause.** Sixteen speeds from x0.25 to x100, then MAX.
+- **Real time with pause.** Fourteen speeds from x0.25 to x50.
   x1 is one game hour every 2 real seconds. For any other rate, type
   `speed x7` or `speed 3s` (3 real seconds per game hour). While paused,
   `.` steps 1 hour, `F2` 1 trading day and `F3` 1 trading week. You can
@@ -479,7 +492,7 @@ estimated fill, slippage, fee and your cash after the trade.
 | Key | Action |
 |---|---|
 | `Space` | Pause or resume the clock |
-| `+` / `-` | Speed up or slow down (x0.25 … x100, MAX) |
+| `+` / `-` | Speed up or slow down (x0.25 … x50) |
 | `.` `F2` `F3` | While paused: step 1 hour, 1 trading day, 1 trading week |
 | `V` | On Market: compact, prices, value or big-text view |
 | `Q` | On Market: heatmap |

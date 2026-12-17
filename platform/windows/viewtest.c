@@ -14,6 +14,7 @@
 
 uint32_t plat_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t)(t.tv_sec * 1000u + t.tv_nsec / 1000000u); }
 static const char *keys;
+int plat_mouse(int *x, int *y) { (void)x; (void)y; return -1; }
 int plat_key(void) { return keys && *keys ? (*keys == '~' ? (keys++, K_ENTER) : *keys++) : -1; }
 void plat_idle(void) {}
 void plat_lcd_done(void) { view_frame(); }

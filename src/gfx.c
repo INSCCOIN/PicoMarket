@@ -76,12 +76,16 @@ void gfx_pixel(int x, int y, int c) {
 
 void gfx_clear(int c) { memset(fb, (c << 4) | c, (size_t)fbw / 2 * fbh); }
 
+GRect gfx_sel[GFX_NSEL];
+int gfx_nsel;
 void gfx_fill(int x, int y, int w, int h, int c) {
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
     if (x + w > SCR_W) w = SCR_W - x;
     if (y + h > SCR_H) h = SCR_H - y;
     if (w <= 0 || h <= 0) return;
+    if (c == C_SEL && h >= CH - 2 && h <= CH + 2 && w > 2 * CW && gfx_nsel < GFX_NSEL)
+        gfx_sel[gfx_nsel++] = (GRect){ (short)(x + ox), (short)(y + oy), (short)w, (short)h };
     for (int yy = y; yy < y + h; yy++) {
         int xx = x, e = x + w;
         if (xx & 1) put(xx++, yy, c);
