@@ -32,6 +32,9 @@ static void blit(HDC dc) {
     bi.bmiHeader.biWidth = cw_; bi.bmiHeader.biHeight = -ch_;   /* top-down rows */
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
     RECT rc; GetClientRect(wnd, &rc);
+    /* a fractional text size: the buffer is bigger than the window; average it down */
+    SetStretchBltMode(dc, cw_ == rc.right && ch_ == rc.bottom ? COLORONCOLOR : HALFTONE);
+    SetBrushOrgEx(dc, 0, 0, NULL);
     StretchDIBits(dc, 0, 0, rc.right, rc.bottom, 0, 0, cw_, ch_, bb, &bi, DIB_RGB_COLORS, SRCCOPY);
 }
 /* show the back buffer: through WM_PAINT, which Windows also uses after

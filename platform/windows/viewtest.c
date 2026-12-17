@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
     snprintf(root, sizeof root, "/tmp/pm_viewtest_%d", (int)getpid());
     view_resize(w, h);
     ui_init();
+    if (getenv("TS")) { CFG.text_size = atoi(getenv("TS")); view_resize(w, h); }
     if (argc > 4 && !strcmp(argv[4], "menu")) { for (int i = 0; i < 5; i++) ui_frame(); }
     else {
         NewGameOpts o; memset(&o, 0, sizeof o);
@@ -52,9 +53,18 @@ int main(int argc, char **argv) {
     }
     if (getenv("RESIZE")) { int a, b; sscanf(getenv("RESIZE"), "%dx%d", &a, &b); view_resize(a, b); view_redraw(); gfx_invalidate(); }
     plat_palette_changed(); U.dirty = 1; ui_frame(); view_frame();
+    /* the window as Windows shows it: the buffer averaged down to the window (HALFTONE) */
     FILE *f = fopen(argv[1], "wb");
-    fprintf(f, "P6\n%d %d\n255\n", cw_, ch_);
-    for (int i = 0; i < cw_ * ch_; i++) { uint32_t c = bb[i]; fputc(c >> 16 & 255, f); fputc(c >> 8 & 255, f); fputc(c & 255, f); }
+    fprintf(f, "P6\n%d %d\n255\n", ww_, wh_);
+    for (int y = 0; y < wh_; y++) for (int x = 0; x < ww_; x++) {
+        int x0 = (int)((long long)x * cw_ / ww_), x1 = (int)((long long)(x + 1) * cw_ / ww_);
+        int y0 = (int)((long long)y * ch_ / wh_), y1 = (int)((long long)(y + 1) * ch_ / wh_);
+        if (x1 <= x0) x1 = x0 + 1;
+        if (y1 <= y0) y1 = y0 + 1;
+        unsigned r = 0, g = 0, b = 0, n = 0;
+        for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { uint32_t c = bb[(size_t)yy * cw_ + xx]; r += c >> 16 & 255; g += c >> 8 & 255; b += c & 255; n++; }
+        fputc(r / n, f); fputc(g / n, f); fputc(b / n, f);
+    }
     fclose(f);
     return 0;
 }

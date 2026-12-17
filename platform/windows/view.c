@@ -7,31 +7,51 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <stdint.h>
 #include "../../src/ui.h"
+#include "../../src/settings.h"
 #include "view.h"
 
 int cw_, ch_;                         /* window size */
 uint32_t *bb;                         /* the window's pixels, 0x00RRGGBB */
 int need_present;
-static int px = 2;                    /* window pixels per game pixel for the full grid */
 static int fw_, fh_, fs_, fx, fy;     /* the frame now on show: size, scale, top-left */
 
-/* a new window size: the full grid is the window divided by the pixel scale */
+/* a new window size: the full grid is the window divided by the pixel scale.
+ * Text size picks the scale: Normal is a whole number (crisp); the others
+ * are fractional, drawn at the next whole scale and shrunk smoothly to the
+ * window when it is shown (see blit in main.c). */
+int ww_, wh_;                         /* the window; cw_ x ch_ is the buffer drawn into */
+static int applied_size = -1;
 void view_resize(int w, int h) {
+    static const float F[5] = { 0.6f, 0.8f, 1.0f, 1.25f, 1.6f };
     if (w < 1) w = 1;
     if (h < 1) h = 1;
-    if (w != cw_ || h != ch_ || !bb) {
-        free(bb); cw_ = w; ch_ = h;
-        bb = calloc((size_t)w * h, 4);
-    }
-    /* about 45 text rows: 2x at 1080p, 3x at 1440p and 4K-ish, 1x below 720p */
-    px = h / 500; if (px < 1) px = 1;
+    ww_ = w; wh_ = h;
+    int ts = CFG.text_size >= 0 && CFG.text_size <= 4 ? CFG.text_size : 2;
+    applied_size = ts;
+    /* Normal: about 45 text rows: 2x at 1080p, 3x at 1440p and 4K-ish, 1x
+     * below 720p, and never a grid past 1280x800 (a bigger pixel then) */
+    int px = h / 500; if (px < 1) px = 1;
     while (px > 1 && (w / px < 320 || h / px < 320)) px--;
-    /* the grid can't be bigger than SCR_MAX: a bigger pixel then, so the game
-     * still fills the window (a window 880 high: 2x, not 1x in a box) */
-    while (w / px > SCR_MAX_W || h / px > SCR_MAX_H) px++;
-    gfx_set_size(w / px, h / px);
+    while (w / px > 1280 || h / px > 800) px++;
+    float s = px * F[ts];
+    if (w / s > SCR_MAX_W) s = (float)w / SCR_MAX_W;
+    if (h / s > SCR_MAX_H) s = (float)h / SCR_MAX_H;
+    if (w / s < 320 || h / s < 320) s = (w < h ? w : h) / 320.0f;
+    if (s < 1) s = 1;
+    int k = (int)(s + 0.5f), gw, gh;
+    if (fabsf(s - k) < 0.02f) { gw = w / k; gh = h / k; cw_ = w; ch_ = h; }
+    else {
+        k = (int)ceilf(s);
+        gw = (int)(w / s); gh = (int)(h / s);
+        if (gw > SCR_MAX_W) gw = SCR_MAX_W;
+        if (gh > SCR_MAX_H) gh = SCR_MAX_H;
+        cw_ = gw * k; ch_ = gh * k;
+    }
+    free(bb); bb = calloc((size_t)cw_ * ch_, 4);
+    gfx_set_size(gw, gh);
     fw_ = 0;                          /* lay the next frame out again */
 }
 
@@ -66,10 +86,14 @@ void plat_lcd_row(int y, const uint8_t *row4) {
 }
 int view_hit(int wx, int wy, int *x, int *y) {
     if (!fw_ || !fs_) return 0;
+    if (ww_ > 0 && wh_ > 0) { wx = (int)((long long)wx * cw_ / ww_); wy = (int)((long long)wy * ch_ / wh_); }
     int gx = (wx - fx) / fs_, gy = (wy - fy) / fs_;
     if (wx < fx || wy < fy || gx >= fw_ || gy >= fh_) return 0;
     *x = gx; *y = gy; return 1;
 }
 void view_redraw(void) { fw_ = 0; gfx_invalidate(); }
-void view_frame(void) {}
+void view_frame(void) {
+    /* the text size setting changed: lay out again */
+    if (applied_size >= 0 && CFG.text_size != applied_size && ww_ > 0) { view_resize(ww_, wh_); view_redraw(); }
+}
 void plat_palette_changed(void) { fw_ = 0; gfx_invalidate(); }

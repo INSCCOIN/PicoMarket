@@ -28,6 +28,7 @@ static const char *const L_CHART[] = { "Standard", "Hollow up candles", "Colour-
 static const char *const L_TAXW[] = { "On each sale", "Once a year" };
 static const char *const L_MVIEW[] = { "Compact", "Prices", "Value", "Big text" };
 static const char *const L_FONT[] = { "Spleen", "Tamzen", "Gohu", "Crisp" };
+static const char *const L_TSIZE[] = { "Smallest", "Small", "Normal", "Large", "Largest" };
 static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
 static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
@@ -67,7 +68,7 @@ static const SItem SITEMS[] = {
     LST("  Write to disk", csv_every, L_CSV),
     HEAD("LOOK"),
     FN("Colour theme", theme, NUM_THEMES, theme_name), FN("Accent colour", accent, NUM_ACCENTS, accent_name),
-    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), LST("Font", font, L_FONT), LST("Market list view", mview, L_MVIEW), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
+    FN("Up/down colours", updown, NUM_UPDOWN, updown_name), LST("Text size", text_size, L_TSIZE), LST("Font", font, L_FONT), LST("Market list view", mview, L_MVIEW), ONF("Bold text", bold), LST("Chart colours", chart_pal, L_CHART),
     LST("Tab bar", tabs_bottom, L_TABS), LST("Panels", boxed, L_PANELS),
     HEAD("NUMBERS & DATES"),
     FN("Currency", currency, NUM_CURRENCIES, currency_name), LST("Big numbers", short_nums, L_NUMS),

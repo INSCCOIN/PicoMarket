@@ -137,7 +137,7 @@ void settings_defaults(void) {
     CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = CFG.f_tips = CFG.f_futures = CFG.fut_roll = 1;
     CFG.f_tax = 0; CFG.tax_rate = 20; CFG.tax_lt_rate = 10; CFG.tax_lt_days = 252; CFG.tax_when = 0; CFG.tax_income = 1;
     CFG.side_left = SP_MARKET; CFG.side_right = SP_YOU;
-    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.cpu_speed = 1; CFG.cpu_dynamic = 0; CFG.font = 0; CFG.volatility = VOL_NORMAL;
+    CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.cpu_speed = 1; CFG.cpu_dynamic = 0; CFG.font = 0; CFG.text_size = 2; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
     CFG.s_trade = CFG.s_alert = CFG.s_fill = CFG.s_bankrupt = 1;
@@ -163,6 +163,7 @@ void settings_apply(void) {
     CFG.start_cash = clampi(CFG.start_cash, 0, NUM_START_CASH - 1);
     CFG.drip = clampi(CFG.drip, 0, 3);
     CFG.font = clampi(CFG.font, 0, 3);
+    CFG.text_size = clampi(CFG.text_size, 0, 4);
     CFG.mview = clampi(CFG.mview, 0, 3);
     CFG.tax_rate = clampi(CFG.tax_rate, 0, 90); CFG.tax_lt_rate = clampi(CFG.tax_lt_rate, 0, 90);
     CFG.tax_lt_days = clampi(CFG.tax_lt_days, 0, 2520); CFG.tax_when = clampi(CFG.tax_when, 0, 1);
@@ -209,6 +210,7 @@ static const char *const TAXWK[] = { "sale", "yearly" };
 static const char *const MVIEWK[] = { "compact", "prices", "value", "big" };
 static const char *const CPUK[] = { "125", "150", "200", "250", "276", "300" };
 static const char *const FONTK[] = { "spleen", "tamzen", "gohu", "crisp" };
+static const char *const TSIZEK[] = { "smallest", "small", "normal", "large", "largest" };
 static const char *const DRIPK[] = { "off", "stocks", "bonds", "all" };
 static const char *const CHARTK[] = { "standard", "hollow", "colourblind" };
 static const char *const SIDEK[] = { "market", "movers", "you", "holdings", "watchlist", "crypto", "economy", "off" };
@@ -231,6 +233,7 @@ static const Key KEYS[] = {
     E("updown", "updown: green-red red-green blue-orange", updown, UPDOWN_KEYS),
     E("market_view", "market_view: compact, prices (open high low bid ask), value (cap P/E yield range P&L) or big (large text)", mview, MVIEWK),
     E("font", "font: spleen (default), tamzen (thin, classic terminal), gohu (compact, airy) or crisp (sharp, from Terminus)", font, FONTK),
+    E("text_size", "text_size: smallest small normal large largest (how big everything is in the window)", text_size, TSIZEK),
     B("bold_text", 0, bold),
     E("chart_colours", "chart_colours: standard, hollow (hollow up candles) or colourblind (blue/orange, hollow up)", chart_pal, CHARTK),
     E("tab_bar", "tab_bar: top or bottom", tabs_bottom, TABPOS),

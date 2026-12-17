@@ -463,6 +463,9 @@ V5 keeps the Release-Test game and redesigns how you move around it.
     and interest). Dates are ISO (year 1 is 2001) so spreadsheets read them
     as dates. Choose what is recorded and how often the files are written
     (every day, week, month, or only on save).
+  - **Text size (Windows):** Smallest, Small, Normal, Large or Largest.
+    Smaller text fits more columns and rows in the window; bigger text is
+    easier to read. Normal is pixel-sharp; the other sizes are smoothed.
   - **Look:** 12 colour themes (Midnight, Amber terminal, Phosphor,
     Daylight, High contrast, Ocean, Synthwave, Paper, Graphite, Solarized,
     Retro blue, Forest), each with its own tuned up/down colours; accent

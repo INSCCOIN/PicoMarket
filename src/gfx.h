@@ -4,8 +4,8 @@
 /* The screen is 320x320 (53x26 text cells) on the PicoCalc. On Windows it
  * follows the window: gfx_set_size picks a bigger grid and the screens lay
  * themselves out across it. */
-#define SCR_MAX_W 1280
-#define SCR_MAX_H 800
+#define SCR_MAX_W 1920
+#define SCR_MAX_H 1080
 extern int scr_w, scr_h;
 #define SCR_W scr_w
 #define SCR_H scr_h

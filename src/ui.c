@@ -391,7 +391,7 @@ void draw_header(void) {
         if (i + 1 < n && gap >= 2) gfx_fill((c + w) * CW + gap * CW / 2 + 1, y0 + 2, 1, CH - 5, C_DARK);
         c += w + gap;
     }
-    gfx_text(COLS - (int)strlen(tps), 0, tps, !U.running ? C_DIM : tps_ok ? C_UP : C_ORANGE, C_BAR);
+    gfx_text(COLS - (int)strlen(tps) - (WIDE ? 1 : 0), 0, tps, !U.running ? C_DIM : tps_ok ? C_UP : C_ORANGE, C_BAR);
 
     gfx_rows(1, 1, C_PANEL);
     c = 0;
@@ -592,7 +592,7 @@ static void draw_footer(void) {
                   : U.screen == SCR_HELP ? (U.hlist ? "Up/Dn Ent:read Esc:market" : "</>:topic Esc:topics F1:back")
                   : U.screen == SCR_ADMIN ? "</>:group Up/Dn A-Z:jump Ent Esc" : "";
     draw_keys(0, R_KEYS, h);
-    draw_keys(COLS - 6, R_KEYS, "Spc +-");
+    draw_keys(COLS - 6 - (WIDE ? 1 : 0), R_KEYS, "Spc +-");
 }
 
 /* ---------- main loop ---------- */
