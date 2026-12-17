@@ -4,3 +4,5 @@ platform/desktop/saves/
 *.ppm
 platform/desktop/host_asan
 platform/desktop/sdcard/
+platform/windows/picomarket.exe
+platform/windows/viewtest

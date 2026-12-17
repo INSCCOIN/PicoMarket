@@ -1,133 +1,87 @@
-# PicoMarket for Linux
+# PicoMarket for Windows
 
 > [!NOTE]
-> You are on **Linux**: PicoMarket as a Linux program for devices with a 480x320 screen. It draws straight to the framebuffer and fills the screen's side margins with live market and portfolio panels. The game itself is V5-Test's; [build and run it](#build-and-run) below.
+> You are on **Windows**: PicoMarket as a Windows program. The game is scaled up sharp to fill a 1080p screen, with live panels either side. **F11** goes full screen. A ready-built `picomarket.exe` is in [`dist/`](dist/).
 >
 > | Branch | What it is |
 > |---|---|
-> | [main](https://github.com/insccoin/picomarket/tree/main) | **Stable release.** The version to flash and play. Updated from Release-Test once a build has been tested. |
-> | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next release, being tested.** New gameplay (the bank, the hub menus and F1-F10 keys, 128 stocks / 96 coins / 64 funds) lands here first, then moves to main. |
-> | [V3-Test](https://github.com/insccoin/picomarket/tree/V3-Test) | **Look experiment: "Aurora".** A full graphical redesign (new theme, title screen, panels). Branched before the bank, so it has the older 1-9/0 screen keys. |
-> | [V4-Test](https://github.com/insccoin/picomarket/tree/V4-Test) | **Look experiment: retro MS-DOS.** Text only, drawn like a DOS program with the 16 PC text-mode colours. Branched before the bank, so it has the older 1-9/0 screen keys. |
-> | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** on top of Release-Test (its hub menus came from here): a status bar, a side-panel order ticket, command-line help, help per screen and a first-game tour. |
-> | **Linux** (this branch) | **Linux version** of V5-Test for 480x320 screens: framebuffer graphics, side panels in the margins, keyboard from the terminal, saves next to the program. |
+> | [main](https://github.com/insccoin/picomarket/tree/main) | **Stable release** for the PicoCalc. |
+> | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next PicoCalc release, being tested.** |
+> | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** for the PicoCalc. |
+> | [Linux](https://github.com/insccoin/picomarket/tree/Linux) | **Linux version** for 480x320 framebuffer screens. |
+> | **Windows** (this branch) | **Windows version**, built from Linux: up to 1000 stocks, 500 coins and 500 funds, a year of charts, 1080p and full screen. |
 
-![PicoMarket on a 480x320 Linux screen](docs/screens/linux_portfolio.png)
+![PicoMarket for Windows at 1920x1080](docs/screens/windows_1080p.png)
 
-*The Me hub on a 480x320 screen: the game in the middle, the market panel
-on the left and your panel on the right.*
+*At 1920x1080: the game scaled 3x in the middle, your account, holdings and
+the news on the left, the market, movers, economy and watchlist on the
+right.*
 
-## The Linux version
+## Download and play
 
-The same game as the PicoCalc (V5-Test), built as an ordinary Linux
-program for small Linux devices with a **480x320** screen.
+1. Download [`dist/picomarket.exe`](dist/picomarket.exe) (one file, no
+   installer, no .NET or other runtime needed; Windows 7 to 11, 64-bit).
+2. Put it in a folder of its own and double-click it. Windows SmartScreen
+   may warn about an unknown publisher: **More info**, then **Run anyway**.
 
-- **The screen.** It draws to the Linux framebuffer (`/dev/fb0`). The
-  game's 320x320 picture sits in the middle; on a 480x320 screen that leaves
-  80 pixels each side for the side panels. Other sizes work too: the game
-  is centred and the panels appear when the margins are wide enough
-  (at least 78 pixels).
-- **The side panels** update about twice a second, in the theme's colours.
-  Choose what each shows in **Settings > Side panels** (the last section;
-  it only appears when the screen has room). The choices:
-  - **Market** (left by default): the PX index and its day change, the six
-    biggest gainers and losers, the economic phase, policy rate and 10-year
-    yield.
-  - **You** (right by default): net worth, today's change, cash, total
-    return, up to 14 of your biggest holdings with their P&L, and your bank
-    deposits and debt.
-  - **Movers:** the 11 biggest gainers and 11 biggest losers today.
-  - **Holdings:** up to 24 of your positions, biggest first, with their P&L.
-  - **Watchlist:** each watched asset with its day change and price.
-  - **Crypto:** the crypto index, bull or bear market, and every coin's day
-    change.
-  - **Economy:** the cycle phase and days left, GDP, inflation,
-    unemployment, policy rate, 2y and 10y yields, the high-yield spread, an
-    inverted curve, the next expected rate move and market mood.
-  - **Off:** leaves that margin blank.
+The window opens at most of the screen's size. **F11** (or **Alt+Enter**)
+switches to full screen and back.
 
-  Changes show at once, so you can watch them while in Settings. They are
-  saved in `settings.config` as `side_left` and `side_right`. On the main
-  menu the panels show only the name.
-- **The keyboard** is read from the terminal the program is started in, so
-  any keyboard on the device works.
-- **Saves** go to a `PicoMarket/` folder next to the program, with the same
-  files the PicoCalc keeps on its SD card. Messages in the game still say
-  "SD card": on Linux that means this folder.
-- **No sound.** The CPU-speed settings do nothing (Linux runs the clock).
+## The screen
 
-## Build and run
+- **The game** is drawn at the biggest whole-number scale that fits: 3x
+  (960x960) on a 1080p screen, 2x in a 720p window, 4x at 1440p and above.
+  Whole-number scaling keeps every pixel sharp.
+- **Left panel:** your net worth, today's change, total return, cash and
+  bank; your biggest holdings with quantity, value and profit or loss; and
+  the news feed, newest first.
+- **Right panel:** the PX index and the crypto index with a chart of the
+  last year; the day's biggest risers and fallers; the economy and interest
+  rates; and your watchlist with names and prices.
+- The panels update twice a second in the theme's colours, and their text
+  grows with the window. On the title screens the right panel lists the
+  keys.
 
-You need a C compiler and `make`; nothing else.
+## Keys
 
-```
-cd platform/linux
-make
-./picomarket
-```
-
-Run it from a **text console on the device itself** (Ctrl-Alt-F2, or log
-in without a desktop). It does not work inside a desktop terminal window or
-over SSH: the picture goes to the framebuffer, not to the terminal. While
-it runs, the console's cursor and text are switched off; they come back
-when it quits.
-
-| Setting | What it does |
+| Key | |
 |---|---|
-| `PICOMARKET_FB=/dev/fb1` | Use another framebuffer (default `/dev/fb0`) |
-| `PICOMARKET_DIR=/path` | Keep saves there instead of `PicoMarket/` next to the program |
-| `./picomarket --help` | Show these |
+| Arrows, Enter, Esc, Tab, Backspace, Delete, Home/End, PgUp/PgDn | as on the PicoCalc |
+| F1 to F10 | the same as on the PicoCalc (F1 help, F10 admin menu) |
+| **F11** or **Alt+Enter** | full screen on and off |
+| **Ctrl+Q**, or closing the window | save and quit (the game autosaves) |
 
-For example: `PICOMARKET_FB=/dev/fb1 PICOMARKET_DIR=~/pm ./picomarket`
+## Saves
 
-### Keys
+Saves go to a `PicoMarket` folder next to `picomarket.exe`, created on the
+first run: `save1.txt` … `save8.txt`, the autosave, `settings.config` and
+`Challenges\`. Saves from the PicoCalc or the Linux version load here: copy
+them into that folder. To keep saves somewhere else, set the
+`PICOMARKET_DIR` environment variable.
 
-The PicoCalc's keys, from a normal keyboard: arrows, Enter, Esc, Tab,
-Backspace, Home/End/PgUp/PgDn, the number keys for the hubs and **F1-F10**.
-Both xterm-style and Linux-console key codes are understood. See
-[Controls](#controls) for what each does.
+## Bigger worlds and longer charts
 
-**Ctrl-Q** (or Ctrl-C) quits. The game is saved to the autosave first.
+As on the Linux branch: worlds of up to 1000 stocks, 500 coins and 500 AI
+funds, 25-character share codes (24- and 23-character ones still work), and
+400 days of history with charts to 30d, 90d, 180d and 1y.
 
-### Saves
+## Build it yourself
 
+With [MSYS2](https://www.msys2.org/) on Windows
+(`pacman -S mingw-w64-x86_64-gcc make`), or MinGW-w64 on Linux
+(`apt install gcc-mingw-w64-x86-64`):
+
+```bash
+cd platform/windows
+make            # picomarket.exe
+make dist       # and copy it to dist/
 ```
-PicoMarket/
-  autosave.txt        the autosave (also written on quit)
-  save1.txt .. save8.txt
-  settings.config
-  trades.csv, networth.csv   (if the trade journal is on)
-  Challenges/         your own scenarios and challenges
-```
 
-These are the same files as on the PicoCalc's SD card: copy them across
-either way to carry a game between the two.
-
-### If it doesn't start
-
-| Message | Fix |
-|---|---|
-| `can't open /dev/fb0: Permission denied` | Add yourself to the video group: `sudo usermod -aG video $USER`, log out and in again (or run with `sudo`) |
-| `can't open /dev/fb0: No such file or directory` | The device has no framebuffer there: check `ls /dev/fb*` and set `PICOMARKET_FB` |
-| `N-bit framebuffer not supported` | 16, 24 and 32-bit framebuffers work; switch the display mode (e.g. `fbset -depth 16`) |
-| Picture doesn't show, only text | You're in a desktop terminal or SSH session: run it from the device's console |
-
-### Source
-
-The game code is in `src/`. The Linux part is one file,
-[`platform/linux/main.c`](platform/linux/main.c): the framebuffer output and
-side panels, the terminal keyboard, and saves in the folder. This branch is
-Linux only: the PicoCalc firmware and its build files are on the other
-branches.
-
-### Linux-only differences
-
-- **Bigger worlds:** up to 1000 stocks, 500 coins and 500 AI funds
-  (the PicoCalc stops at 128, 96 and 64). Share codes for these worlds are
-  25 characters; the PicoCalc's 24- and 23-character codes still work.
-- **A year of charts:** 400 days of history are kept, and the stock charts
-  go to 30d, 90d, 180d and 1y.
-- Saves from the PicoCalc load here (not the other way round).
+The Windows part is [`platform/windows/main.c`](platform/windows/main.c)
+(the window, keys, full screen and files) and
+[`platform/windows/view.c`](platform/windows/view.c) (the scaled picture and
+the panels). `make viewtest` builds a Linux program that draws the same
+picture to a PPM file, for checking layouts without Windows.
 
 ## About PicoMarket
 
@@ -627,7 +581,7 @@ The self-test checks:
 
 ```
 src/                 game: model, simulation, AI brokers, UI (portable C11)
-platform/linux/      the Linux program: framebuffer, side panels, terminal keys
+platform/windows/    the Windows program: window, scaling, panels, full screen
 platform/desktop/    headless harness for tests and screenshots
 tools/               font converter, screenshot scripts
 ```

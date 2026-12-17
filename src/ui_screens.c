@@ -1690,7 +1690,7 @@ void scr_menu(void) {
     else if (has_auto) { char m[48]; snprintf(m, sizeof m, "Autosave: day %ld", (long)d + 1); gfx_text((COLS - (int)strlen(m)) / 2, 23, m, C_DIM, -1); }
     gfx_fill(0, ROWY(25) - 3, SCR_W, 1, C_DARK);
     draw_keys(1, 25, "Up/Dn:move Ent:select");
-    gfx_text(31, 25, "made for PicoCalc", C_DIM, -1);
+    gfx_text(36, 25, "for Windows", C_DIM, -1);
 }
 
 int key_menu(int k) {
