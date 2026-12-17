@@ -125,6 +125,7 @@ int bank_deposit(int b, double amt) {
     if (!(amt >= 1)) { say("Deposit at least $1%s%s", "", ""); return 0; }
     if (amt > free_cash(OWNER_PLAYER) + 0.005) { fmt_money(m, free_cash(OWNER_PLAYER)); say("Only %s free cash%s", m, ""); return 0; }
     G.acc[0].cash -= amt; G.bk_dep[b] += amt;
+    journal_note("bank deposit", bank_name(b), -amt);
     return 1;
 }
 double bank_withdraw(int b, double amt) {
@@ -133,6 +134,7 @@ double bank_withdraw(int b, double amt) {
     if (amt <= 0) return 0;
     G.bk_dep[b] -= amt; G.acc[0].cash += amt;
     if (G.bk_dep[b] < 0.005) G.bk_dep[b] = 0;
+    journal_note("bank withdrawal", bank_name(b), amt);
     return amt;
 }
 static int may_lend(int b, double amt) {
@@ -146,6 +148,8 @@ static int may_lend(int b, double amt) {
 int bank_borrow(int b, double amt) {
     if (!okb(b) || !may_lend(b, amt)) return 0;
     G.bk_line[b] += amt; G.acc[0].cash += amt;
+    { char d[64]; snprintf(d, sizeof d, "%s credit line at %.2f%%", bank_name(b), bank_line_rate(b) * 100);
+      journal_note("borrow", d, amt); }
     return 1;
 }
 int bank_borrow_term(int b, double amt, int months, int pay) {
@@ -157,6 +161,9 @@ int bank_borrow_term(int b, double amt, int months, int pay) {
     G.tl_start[k] = (int16_t)G.day; G.tl_days[k] = (int16_t)(months * DAYS_PER_MONTH);
     G.tl_pay[k] = (uint8_t)(pay == TP_YEAR && months < 12 ? TP_MONTH : pay);
     G.acc[0].cash += amt;
+    { char d[80]; snprintf(d, sizeof d, "%s %d-month loan at %.2f%%, %s", bank_name(b), months, G.tl_rate[k] * 100,
+                           G.tl_pay[k] == TP_END ? "repaid at the end" : G.tl_pay[k] == TP_YEAR ? "yearly payments" : "monthly payments");
+      journal_note("term loan", d, amt); }
     return k;
 }
 double bank_repay(int b, double amt) {
@@ -178,6 +185,7 @@ double bank_repay(int b, double amt) {
         if (G.tl_amt[best] < 0.005) G.tl_amt[best] = 0;
     }
     G.acc[0].cash -= done;
+    if (done > 0) journal_note("repay", b >= 0 ? bank_name(b) : "all banks", -done);
     return done;
 }
 
@@ -267,6 +275,10 @@ static void grade_move(int d) {
     if (g > CR_CCC) g = CR_CCC;
     if (g != credit_grade())
         add_news(NO_ASSET, d < 0 ? 1 : -1, "Your banks %s your credit to %s", d < 0 ? "upgrade" : "downgrade", credit_name(g));
+    if (g != credit_grade()) {
+        char t[40]; snprintf(t, sizeof t, "%s to %s", credit_name(credit_grade()), credit_name(g));
+        journal_note(d < 0 ? "credit upgrade" : "credit downgrade", t, 0);
+    }
     G.credit = (uint8_t)g; G.credit_clock = 0;
 }
 
@@ -277,6 +289,8 @@ void bank_fail(int b) {
     double dep = G.bk_dep[b], back = dep <= BANK_INSURED ? dep : BANK_INSURED + (dep - BANK_INSURED) * 0.5;
     G.bk_dep[b] = 0; G.acc[0].cash += back;
     G.acc[0].fees += dep - back;
+    { char d[64]; snprintf(d, sizeof d, "%s failed: %.0f of %.0f deposit paid back", nm, back, dep);
+      journal_note("bank failure", d, back); }
     /* a new bank takes its place, and your debts with it */
     int ai = pick_asset(b);
     if (ai >= 0) bank_tie(b, ai); else { G.bk_ai[b] = NO_ASSET; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64); }
@@ -319,6 +333,8 @@ void bank_daily(void) {
             double due = tloan_payment(k), fc = free_cash(OWNER_PLAYER);
             double pay = fc > 0 ? (fc < due ? fc : due) : 0;
             G.acc[0].cash -= pay; G.tl_amt[k] -= due;
+            { char d[64]; snprintf(d, sizeof d, "%s scheduled payment%s", bank_name(b), due - pay > 0.005 ? ", part missed" : "");
+              journal_note("loan payment", d, -pay); }
             if (G.tl_amt[k] < 0.005) G.tl_amt[k] = 0;
             if (due - pay > 0.005) {
                 G.bk_line[b] += due - pay;
@@ -331,6 +347,8 @@ void bank_daily(void) {
         double fc = free_cash(OWNER_PLAYER), pay = fc > 0 ? (fc < G.tl_amt[k] ? fc : G.tl_amt[k]) : 0;
         double rest = G.tl_amt[k] - pay;
         G.acc[0].cash -= pay; G.bk_line[b] += rest; G.tl_amt[k] = 0;
+        { char d[80]; snprintf(d, sizeof d, "%s loan ended%s", bank_name(b), rest > 0.005 ? ", rest moved to the credit line" : "");
+          journal_note("loan ended", d, -pay); }
         char m[24]; fmt_money(m, rest);
         if (rest > 0.005) add_news(NO_ASSET, -1, "Your %d-month loan ended: %s moved to your credit line", G.tl_days[k] / DAYS_PER_MONTH, m);
         else add_news(NO_ASSET, 0, "Your %d-month loan ended and is repaid", G.tl_days[k] / DAYS_PER_MONTH);

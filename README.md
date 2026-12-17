@@ -453,10 +453,16 @@ V5 keeps the Release-Test game and redesigns how you move around it.
     amount too.
   - **Saving:** autosave interval, autosave on leaving to the menu,
     overwrite confirmation, quick-save slot.
-  - **Trade journal:** writes `trades.csv` and `networth.csv` for a
-    spreadsheet. Choose what is recorded (trades, options, daily net worth,
-    dividends and events) and how often the files are written (every day,
-    week, month, or only on save).
+  - **Trade journal:** writes three CSV files for a spreadsheet:
+    `journal_trades.csv` (every fill with the asset's name and sector,
+    position and average cost afterwards, realized P&L and P&L %, cash and
+    equity after), `journal_events.csv` (dividends, splits, fees, taxes,
+    fines, bank deposits and withdrawals, loans and repayments, credit
+    changes, bank failures, scenario results) and `journal_daily.csv` (net
+    worth and its parts, day P&L, return against the PX index, trades, fees
+    and interest). Dates are ISO (year 1 is 2001) so spreadsheets read them
+    as dates. Choose what is recorded and how often the files are written
+    (every day, week, month, or only on save).
   - **Look:** 12 colour themes (Midnight, Amber terminal, Phosphor,
     Daylight, High contrast, Ocean, Synthwave, Paper, Graphite, Solarized,
     Retro blue, Forest), each with its own tuned up/down colours; accent
@@ -539,8 +545,9 @@ Everything the game keeps lives in a `PicoMarket` folder next to
 ```
 PicoMarket/
   settings.config     settings, key=value with comments
-  trades.csv          trade journal (when switched on in Settings)
-  networth.csv        one row per trading day (trade journal)
+  journal_trades.csv  trade journal: every fill (when switched on in Settings)
+  journal_events.csv  trade journal: dividends, bank, loans, taxes, results
+  journal_daily.csv   trade journal: one row per trading day
   records.txt         scenario and challenge results
   Challenges/         your own scenarios (NAME.scn) and challenges (NAME.chal)
   autosave.txt        autosave

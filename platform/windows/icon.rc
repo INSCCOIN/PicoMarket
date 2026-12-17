@@ -3,8 +3,8 @@
 1 24 "picomarket.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1,0,9,0
-PRODUCTVERSION  1,0,9,0
+FILEVERSION     1,0,10,0
+PRODUCTVERSION  1,0,10,0
 FILEOS          VOS_NT_WINDOWS32
 FILETYPE        VFT_APP
 BEGIN
@@ -14,11 +14,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName",      "PicoMarket"
       VALUE "FileDescription",  "PicoMarket - stock and crypto market simulator"
-      VALUE "FileVersion",      "1.0.9.0"
+      VALUE "FileVersion",      "1.0.10.0"
       VALUE "InternalName",     "picomarket"
       VALUE "OriginalFilename", "picomarket.exe"
       VALUE "ProductName",      "PicoMarket"
-      VALUE "ProductVersion",   "1.0.9.0"
+      VALUE "ProductVersion",   "1.0.10.0"
       VALUE "LegalCopyright",   "Open source, see the PicoMarket repository"
     END
   END

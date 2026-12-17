@@ -614,21 +614,27 @@ static int selftest(void) {
         settings_defaults(); settings_apply();
     }
     /* trade journal */
-    plat_fremove("trades.csv"); plat_fremove("networth.csv");
+    plat_fremove("journal_trades.csv"); plat_fremove("journal_events.csv"); plat_fremove("journal_daily.csv");
     CFG.csv_on = 1; CFG.csv_every = CSV_WEEK;
     new_world(5, 4);
     Order jo = { 0 }; jo.asset = 0; jo.side = SIDE_BUY; jo.type = OT_MARKET; jo.qty = 10;
     place_order(&jo, err, 64); jo.side = SIDE_SELL; place_order(&jo, err, 64);
     opt_buy(0, 1, opt_strike(0, 0), opt_expiry(0), 1, err, 64);
+    bank_deposit(0, 1000); bank_withdraw(0, 400);
     for (int i = 0; i < 10 * HOURS_PER_DAY; i++) sim_tick();
     journal_flush();
     {
-        char line[256]; int rows = 0, opts = 0, worth = 0;
-        FILE *jf = fopen("sdcard/PicoMarket/trades.csv", "r");
-        if (jf) { while (fgets(line, sizeof line, jf)) { rows++; if (strstr(line, ",option,")) opts++; } fclose(jf); }
-        jf = fopen("sdcard/PicoMarket/networth.csv", "r");
-        if (jf) { while (fgets(line, sizeof line, jf)) worth++; fclose(jf); }
-        CHECK(rows >= 4 && opts == 1 && worth == 11, "journal: %d trade rows (%d option), %d net-worth rows", rows - 1, opts, worth - 1);
+        char line[512]; int rows = 0, opts = 0, worth = 0, evs = 0, bank = 0, cols = 1, wcols = 1;
+        FILE *jf = fopen("sdcard/PicoMarket/journal_trades.csv", "r");
+        if (jf) { while (fgets(line, sizeof line, jf)) { rows++; if (strstr(line, ",option,")) opts++;
+                  if (rows == 2) for (char *c = line, q = 0; *c; c++) { if (*c == '"') q ^= 1; else if (*c == ',' && !q) cols++; } } fclose(jf); }
+        jf = fopen("sdcard/PicoMarket/journal_daily.csv", "r");
+        if (jf) { while (fgets(line, sizeof line, jf)) { worth++; if (worth == 3) for (char *c = line; *c; c++) wcols += *c == ','; } fclose(jf); }
+        jf = fopen("sdcard/PicoMarket/journal_events.csv", "r");
+        if (jf) { while (fgets(line, sizeof line, jf)) { evs++; if (strstr(line, ",bank deposit,") || strstr(line, ",bank withdrawal,")) bank++; } fclose(jf); }
+        CHECK(rows >= 4 && opts == 1 && worth == 11 && cols == 19 && wcols == 20 && bank == 2,
+              "journal: %d trade rows (%d option, %d cols), %d daily rows (%d cols), %d events (%d bank)",
+              rows - 1, opts, cols, worth - 1, wcols, evs - 1, bank);
     }
     CFG.csv_on = 0;
     settings_defaults(); settings_apply();

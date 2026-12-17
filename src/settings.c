@@ -295,7 +295,7 @@ static const Key KEYS[] = {
     N("stocks", "world size for new games: stocks 0-128, coins 0-96 (no stocks needs 2+ coins), ai_brokers 0-64", stocks, 0, 0),
     N("coins", 0, coins, 0, 0),
     N("ai_brokers", 0, brokers, 0, 0),
-    B("journal", "trade journal: trades.csv and networth.csv", csv_on),
+    B("journal", "trade journal: journal_trades.csv, journal_events.csv, journal_daily.csv", csv_on),
     B("journal_trades", 0, csv_trades),
     B("journal_options", 0, csv_options),
     B("journal_networth", 0, csv_networth),

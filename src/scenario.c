@@ -343,6 +343,8 @@ static void decide(int won, int why) {
     snprintf(EV.msg, sizeof EV.msg, "%s %s", t, won ? "won!" : "lost");
     EV.flags |= EV_PAUSE;
     add_news(NO_ASSET, won ? 1 : -1, "%s: %s (%+.1f%%)", t, won ? "goal reached" : "goal missed", s->final * 100);
+    { char d[64]; snprintf(d, sizeof d, "%s: %s (%+.1f%%)", t, won ? "won" : "lost", s->final * 100);
+      journal_note(won ? "scenario won" : "scenario lost", d, equity_of(0)); }
     if (!s->ranked) return;
     if (s->kind == SK_SCENARIO) {
         if (won) {

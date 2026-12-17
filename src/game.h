@@ -691,10 +691,11 @@ enum { SFX_BUY, SFX_SELL, SFX_OPT_BUY, SFX_OPT_SELL, SFX_ERROR, SFX_FILL, SFX_AL
 void game_sfx(int kind);
 void features_changed(void);         /* settings changed: leave hidden screens */
 
-/* ---- journal.c: trades.csv / networth.csv on the SD card ---- */
+/* ---- journal.c: journal_*.csv in the save folder ---- */
 void journal_trade(int ai, int side, int kind, float qty, float price, float fee, float pnl);
 void journal_option(const char *what, int ai, int call, float strike, int expiry, float qty, float price, float fee, float pnl);
 void journal_event(int ai, const char *what, float amount);
+void journal_note(const char *what, const char *detail, double amount);   /* bank, loan, credit, scenario */
 void journal_day(void);              /* after each close */
 void journal_flush(void);            /* write what is waiting to the card */
 

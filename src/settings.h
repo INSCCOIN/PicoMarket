@@ -50,7 +50,7 @@ typedef struct {
     /* sounds (CFG.sound is the master switch) */
     int s_trade, s_alert, s_news, s_bell, s_fill, s_bankrupt, s_week, s_month, s_year;
     int key_repeat;      /* 0 off, 1 slow, 2 normal, 3 fast */
-    /* trade journal: PicoMarket/trades.csv and networth.csv */
+    /* trade journal: journal_trades/events/daily.csv */
     int csv_on, csv_trades, csv_options, csv_networth, csv_events, csv_every;
     /* side panels, on screens wider than the game (the Linux build) */
     int side_left, side_right;
