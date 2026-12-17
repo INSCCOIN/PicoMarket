@@ -212,7 +212,7 @@ static int tied_elsewhere(int ai, int b) {
 }
 void bank_tie(int b, int ai) {
     if (!okb(b) || !bank_can_tie(ai)) return;
-    G.bk_ai[b] = (uint8_t)ai;
+    G.bk_ai[b] = (uint16_t)ai;
     G.bk_kind[b] = G.a[ai].etf ? BK_ETF : BK_STOCK;
     G.bk_nm[b] = (uint8_t)rnd_int(64);
     G.bk_dep_off[b] = rnd_range(-0.004f, 0.006f);
@@ -221,11 +221,11 @@ void bank_tie(int b, int ai) {
 }
 /* a finance stock if one is free, else a fund: most banks are listed */
 static int pick_asset(int b) {
-    static uint8_t fin[MAX_ASSETS], etf[MAX_ASSETS];
+    static uint16_t fin[MAX_ASSETS], etf[MAX_ASSETS];
     int nf = 0, ne = 0;
     for (int i = 0; i < G.nassets; i++) {
         if (!bank_can_tie(i) || tied_elsewhere(i, b)) continue;
-        if (G.a[i].etf) etf[ne++] = (uint8_t)i; else fin[nf++] = (uint8_t)i;
+        if (G.a[i].etf) etf[ne++] = (uint16_t)i; else fin[nf++] = (uint16_t)i;
     }
     if (nf && (!ne || rnd_f() < 0.65f)) return fin[rnd_int(nf)];
     if (ne) return etf[rnd_int(ne)];
@@ -242,7 +242,7 @@ void bank_setup(int fresh) {
         int ai = pick_asset(b);
         if (ai >= 0) bank_tie(b, ai);
         else {   /* no finance stock or fund in this world: an unlisted bank that follows the market */
-            G.bk_ai[b] = 255; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64);
+            G.bk_ai[b] = NO_ASSET; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64);
             G.bk_dep_off[b] = rnd_range(-0.004f, 0.006f); G.bk_loan_off[b] = rnd_range(-0.005f, 0.010f);
         }
     }
@@ -262,7 +262,7 @@ static void grade_move(int d) {
     if (g < CR_AAA) g = CR_AAA;
     if (g > CR_CCC) g = CR_CCC;
     if (g != credit_grade())
-        add_news(255, d < 0 ? 1 : -1, "Your banks %s your credit to %s", d < 0 ? "upgrade" : "downgrade", credit_name(g));
+        add_news(NO_ASSET, d < 0 ? 1 : -1, "Your banks %s your credit to %s", d < 0 ? "upgrade" : "downgrade", credit_name(g));
     G.credit = (uint8_t)g; G.credit_clock = 0;
 }
 
@@ -275,9 +275,9 @@ void bank_fail(int b) {
     G.acc[0].fees += dep - back;
     /* a new bank takes its place, and your debts with it */
     int ai = pick_asset(b);
-    if (ai >= 0) bank_tie(b, ai); else { G.bk_ai[b] = 255; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64); }
+    if (ai >= 0) bank_tie(b, ai); else { G.bk_ai[b] = NO_ASSET; G.bk_kind[b] = BK_ETF; G.bk_nm[b] = (uint8_t)rnd_int(64); }
     fmt_money(m, back);
-    add_news(255, -1, "%.22s FAILS: %s of your deposit paid back. %.20s takes over", nm, m, bank_name(b));
+    add_news(NO_ASSET, -1, "%.22s FAILS: %s of your deposit paid back. %.20s takes over", nm, m, bank_name(b));
     snprintf(EV.msg, sizeof EV.msg, "BANK FAILURE: %.18s. You get %.14s back", nm, m);
     EV.flags |= EV_PAUSE;
     /* the rest of the finance sector feels it */
@@ -296,7 +296,7 @@ void bank_daily(void) {
         if (G.bk_dep[b] > 0) {
             double in = G.bk_dep[b] * bank_dep_rate(b) / DAYS_PER_YEAR;
             G.bk_dep[b] += in; G.bk_earned[b] += in; G.bank_int_in += in;
-            tax_income(255, in);
+            tax_income(NO_ASSET, in);
         }
         if (G.bk_line[b] > 0 && !G.bank_free) {
             double in = G.bk_line[b] * bank_line_rate(b) / DAYS_PER_YEAR;
@@ -319,7 +319,7 @@ void bank_daily(void) {
             if (due - pay > 0.005) {
                 G.bk_line[b] += due - pay;
                 char m[24]; fmt_money(m, due - pay);
-                add_news(255, -1, "Missed loan payment: %s added to your credit line", m);
+                add_news(NO_ASSET, -1, "Missed loan payment: %s added to your credit line", m);
                 grade_move(1);
             }
             continue;
@@ -328,8 +328,8 @@ void bank_daily(void) {
         double rest = G.tl_amt[k] - pay;
         G.acc[0].cash -= pay; G.bk_line[b] += rest; G.tl_amt[k] = 0;
         char m[24]; fmt_money(m, rest);
-        if (rest > 0.005) add_news(255, -1, "Your %d-month loan ended: %s moved to your credit line", G.tl_days[k] / DAYS_PER_MONTH, m);
-        else add_news(255, 0, "Your %d-month loan ended and is repaid", G.tl_days[k] / DAYS_PER_MONTH);
+        if (rest > 0.005) add_news(NO_ASSET, -1, "Your %d-month loan ended: %s moved to your credit line", G.tl_days[k] / DAYS_PER_MONTH, m);
+        else add_news(NO_ASSET, 0, "Your %d-month loan ended and is repaid", G.tl_days[k] / DAYS_PER_MONTH);
     }
     /* the grade: reviewed every 21 days from leverage; broke = CCC */
     double eq = equity_of(OWNER_PLAYER);

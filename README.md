@@ -114,11 +114,20 @@ either way to carry a game between the two.
 
 ### Source
 
-The game code is shared with the PicoCalc build (`src/`). The Linux part is
-one file, [`platform/linux/main.c`](platform/linux/main.c): the framebuffer
-output and side panels, the terminal keyboard, and saves in the folder. The
-PicoCalc firmware and the desktop test harness still build from this branch
-as before (see below).
+The game code is in `src/`. The Linux part is one file,
+[`platform/linux/main.c`](platform/linux/main.c): the framebuffer output and
+side panels, the terminal keyboard, and saves in the folder. This branch is
+Linux only: the PicoCalc firmware and its build files are on the other
+branches.
+
+### Linux-only differences
+
+- **Bigger worlds:** up to 1000 stocks, 500 coins and 500 AI funds
+  (the PicoCalc stops at 128, 96 and 64). Share codes for these worlds are
+  25 characters; the PicoCalc's 24- and 23-character codes still work.
+- **A year of charts:** 400 days of history are kept, and the stock charts
+  go to 30d, 90d, 180d and 1y.
+- Saves from the PicoCalc load here (not the other way round).
 
 ## About PicoMarket
 
@@ -126,7 +135,7 @@ A real-time stock and crypto market simulator for the
 [ClockworkPi PicoCalc](https://www.clockworkpi.com/picocalc), written in C
 for the Raspberry Pi **Pico 2 / Pico 2 W** (RP2350).
 
-You trade alongside up to 64 AI funds, a crowd of retail traders and a
+You trade alongside up to 500 AI funds, a crowd of retail traders and a
 market maker, all using one shared order book. Prices move with order flow,
 company news, quarterly earnings, dividends, the economic cycle (GDP,
 inflation, central-bank rates) and a separate crypto boom/bust cycle.
@@ -212,12 +221,12 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   - They are saved as plain text, `NAME.scn` (scenario) or `NAME.chal`
     (challenge), in `PicoMarket/Challenges/`. You can write or edit them on
     a PC too. Each file keeps its own record of tries, wins and best return.
-  - **Share codes:** **S** in the picker shows a 24-character code such as
-    `AA87W-USECA-WWNAA-JAGAR-AQH6`. Older 23-character codes still work. Typed into the Code line, it starts the
+  - **Share codes:** **S** in the picker shows a 25-character code. Older 24- and
+    23-character codes still work. Typed into the Code line, it starts the
     same scenario anywhere. A code carries everything except the name and
     description.
-- **Worlds generated from a seed.** You choose 0–128 companies across 10
-  sectors, 0–96 coins (including a $1 stablecoin) and 0–64 AI brokers. The
+- **Worlds generated from a seed.** You choose 0–1000 companies across 10
+  sectors, 0–500 coins (including a $1 stablecoin) and 0–500 AI brokers. The
   same seed and settings always produce the same world. Each AI fund holds up
   to 32 positions at a time; your own portfolio has no such limit.
 - **Bonds and the yield curve.** Seven bond funds trade beside the stocks
@@ -341,8 +350,8 @@ V5 keeps the Release-Test game and redesigns how you move around it.
   to match, so the value of what you hold does not change.
 - **World size in Settings.** The NEW WORLDS section sets the default number
   of stocks, coins and AI brokers for new games.
-- **Compact history.** Each day's price bar is packed into 6 bytes, so 242
-  assets with 200 days of history fit in RAM. Saves are smaller and quicker
+- **Compact history.** Each day's price bar is packed into 6 bytes, so 1500
+  assets with 400 days of history stay small. Saves are smaller and quicker
   to write. Older saves still load: their history and fund holdings are
   converted (a fund that held more than 32 positions keeps its 32 largest,
   and the rest become cash at the day's price).
@@ -566,46 +575,6 @@ PC. The last line is a checksum: if you edit a file it still loads, but the
 game tells you it was changed. Without a card the game still plays, but
 saving is disabled. Insert a card and press `R` on the Saves screen.
 
-## Building for the PicoCalc
-
-Requirements:
-
-- the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (2.x)
-- `arm-none-eabi-gcc`
-- CMake
-
-```bash
-mkdir build && cd build
-cmake .. -DPICO_SDK_PATH=/path/to/pico-sdk      # PICO_BOARD defaults to pico2
-make -j
-```
-
-To flash it:
-
-1. Hold **BOOTSEL** on the Pico 2 while you plug it into USB.
-2. Copy `build/picomarket.uf2` onto the drive that appears. A prebuilt copy
-   is in `dist/picomarket.uf2`.
-
-If something doesn't work, flash `dist/picomarket_diag.uf2`. This hardware
-check:
-
-1. Fills the screen red, then green, then runs numbered checks.
-2. Reports whether it found the SD card, and plays a short beep.
-3. Shows the code of each key you press.
-
-Pinout, following ClockworkPi's PicoCalc examples:
-
-- display: SPI1, GP10–15. The driver is the one from CalcIDE: chip-select
-  held for a whole transaction, RGB565, blocking SPI.
-- SD card: SPI0, GP16–19
-- keyboard: I2C1 at 0x1F, GP6/7
-- speakers: PWM on GP26/27
-
-Memory use: about 340 KB of code. Of the 512 KB of main RAM, the game state
-takes about 407 KB and a 4-bit framebuffer 50 KB, leaving about 17 KB for the
-heap (the stack has its own 4 KB bank). The build fails if the heap would drop
-below 4 KB.
-
 The full list of typed commands and admin commands is in [COMMANDS.md](COMMANDS.md).
 
 ## Desktop harness (tests and screenshots)
@@ -649,7 +618,7 @@ The self-test checks:
   inflation (and in the save)
 - selling everything: slivers below a lot are sold, partial sales stay
   partial, and limit orders, crypto and covers close out completely
-- big worlds (128 stocks, 96 coins, 64 funds): AI fund holdings stay packed
+- big worlds (1000 stocks, 500 coins, 500 funds): AI fund holdings stay packed
   and capped at 32, a full fund takes no new asset, the 6-byte price bars
   stay within 0.1% (and survive a price that moves 50x), old 23-character
   share codes still decode, and every fund and asset has its own name
@@ -658,9 +627,7 @@ The self-test checks:
 
 ```
 src/                 game: model, simulation, AI brokers, UI (portable C11)
-platform/picocalc/   LCD, keyboard, SD card, sound for the PicoCalc
 platform/linux/      the Linux program: framebuffer, side panels, terminal keys
-third_party/fatfs/   FatFs R0.16 with upstream security patches (via CalcIDE)
 platform/desktop/    headless harness for tests and screenshots
 tools/               font converter, screenshot scripts
 ```
@@ -671,6 +638,5 @@ The fonts are [Spleen](https://github.com/fcambus/spleen) 6x12 by Frederic
 Cambus (BSD-2-Clause), Tamzen 6x12, GohuFont by Hugo Chargois (WTFPL) and
 Terminus Font by Dimitar Toshkov Zhekov (SIL OFL 1.1, shown in the game as
 "Crisp" because "Terminus Font" is a Reserved Font Name). Full licences are
-in `FONT_LICENSE`. The SD card uses FatFs by ChaN
-(see `third_party/fatfs`), and the LCD and SD drivers come from CalcIDE.
+in `FONT_LICENSE`.
 PicoMarket is an original game.

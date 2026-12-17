@@ -9,15 +9,16 @@
 #define GAME_MAGIC   0x504D4B54u   /* 'PMKT' */
 #define GAME_VERSION 5
 
-#define MAX_STOCKS   128
-#define MAX_COINS    96                  /* including the stablecoin */
+#define MAX_STOCKS   1000                /* Linux: far past the PicoCalc's 128 */
+#define MAX_COINS    500                 /* including the stablecoin */
 #define MAX_BONDS    7                   /* 2y, 10y government, high-yield, T-bills, 30y, inflation-linked, municipal */
 #define MAX_ETFS     11                  /* whole market + one per stock sector */
 #define MAX_ASSETS   (MAX_STOCKS + MAX_COINS + MAX_BONDS + MAX_ETFS)
-#define MAX_BROKERS  64
+#define MAX_BROKERS  500
 #define MAX_HOLD     32                  /* positions an AI fund can hold at once */
 #define MAX_ACCTS    (MAX_BROKERS + 1)   /* 0 = player */
-#define MAX_ORDERS   160                 /* 64 brokers peak near 45 open orders */
+#define NO_ASSET     0xFFFF              /* "no asset" in news, taxes and banks */
+#define MAX_ORDERS   (MAX_BROKERS * 3 + 64)   /* about 0.7 open orders per fund at the peak */
 #define HIST         400                 /* daily bars kept per asset (Linux: over a year) */
 #define MAX_NEWS     48
 #define MAX_MYLOG    120
@@ -172,7 +173,7 @@ typedef struct {
     /* AI funds hold up to MAX_HOLD positions; the player's are in G.ppos.
      * Use pos_of / avg_of / pos_put rather than these. */
     uint8_t nhold;
-    uint8_t h_ai[MAX_HOLD];       /* asset of each holding */
+    uint16_t h_ai[MAX_HOLD];      /* asset of each holding */
     double  h_q[MAX_HOLD];        /* units, < 0 short */
     float   h_avg[MAX_HOLD];      /* average price */
     double eq_prev;     /* equity at previous close */
@@ -181,7 +182,8 @@ typedef struct {
 
 typedef struct {
     uint32_t id;
-    uint8_t  active, owner, asset, side;
+    uint16_t owner, asset;
+    uint8_t  active, side;
     uint8_t  type, gtc, twap_left, twap_n;
     float    qty;       /* remaining */
     float    price;     /* limit price (0 = none) */
@@ -194,13 +196,13 @@ typedef struct {
 } Order;
 
 typedef struct {
-    int16_t day; uint8_t hour; uint8_t asset;  /* 255 = no asset */
+    int16_t day; uint8_t hour; uint16_t asset;  /* NO_ASSET = none */
     int8_t  tone;                              /* -1 bad, 0 neutral, +1 good */
     char    text[60];
 } News;
 
 typedef struct {
-    int16_t day; uint8_t hour, asset, side, kind;   /* kind: 0 trade,1 div,2 fee,3 margin */
+    int16_t day; uint16_t asset; uint8_t hour, side, kind;   /* kind: 0 trade,1 div,2 fee,3 margin */
     float   qty, price;
     double  cash_after;
     float   pos_after;
@@ -208,13 +210,13 @@ typedef struct {
 } LogEntry;
 
 typedef struct {
-    int16_t day; uint8_t hour, asset, owner, side;
+    int16_t day; uint16_t asset, owner; uint8_t hour, side;
     float qty, price;
 } Tape;
 
 /* a long option position held by the player */
 typedef struct {
-    uint8_t active, asset, call, pad;
+    uint16_t asset; uint8_t active, call;
     int16_t expiry;     /* trading day it expires at the close */
     int16_t pad2;
     float   strike;
@@ -223,7 +225,7 @@ typedef struct {
 } OptPos;
 
 typedef struct {
-    uint8_t active, asset, above;
+    uint16_t asset; uint8_t active, above;
     float   price;
 } Alert;
 
@@ -278,7 +280,7 @@ typedef struct {
 /* ---- rumours and insider tips (tips.c) ---- */
 #define MAX_TIPS 6
 typedef struct {
-    uint8_t active, asset, kind, insider, truth, stage;   /* stage 0 waiting, 1 under investigation */
+    uint16_t asset; uint8_t active, kind, insider, truth, stage;   /* stage 0 waiting, 1 under investigation */
     int8_t dir;
     int16_t reveal;              /* day the truth comes out, or the probe's decision day */
     float size;                  /* fractional price effect if true */
@@ -311,7 +313,7 @@ typedef struct {
     char name[CUSTOM_NAME];              /* also the file name, without .scn/.chal */
     char desc[CUSTOM_DESC];
     uint8_t type;                        /* CT_SCEN or CT_CHAL */
-    uint8_t ci, ns, nc, nb;              /* starting cash step (cash_of), world size */
+    uint8_t ci; uint16_t ns, nc, nb;     /* starting cash step (cash_of), world size */
     uint32_t seed;
     /* starting conditions, scenarios only */
     uint8_t phase, rate, infl, curve;    /* curve: 0 as generated, 1 normal, 2 inverted */
@@ -342,7 +344,7 @@ typedef struct {
     uint64_t rng;
     int32_t  day;
     uint8_t  hour;
-    uint8_t  nassets, nstocks, nbrokers;
+    uint16_t nassets, nstocks, nbrokers;
 
     /* cheats & options */
     uint8_t  nomargin, freetrade, reveal, cheated;
@@ -353,7 +355,7 @@ typedef struct {
     double   hdr_eq;          /* equity at save time, for the slot list */
 
     /* the banks (bank.c): three, each tied to a listed finance stock or an ETF */
-    uint8_t  bk_ai[NBANKS];             /* the asset it is tied to */
+    uint16_t bk_ai[NBANKS];             /* the asset it is tied to; NO_ASSET = unlisted */
     uint8_t  bk_kind[NBANKS];           /* BK_STOCK: it is that company; BK_ETF: it moves with that fund */
     uint8_t  bk_nm[NBANKS];             /* BK_ETF: its generated name */
     uint8_t  bk_ready;                  /* 0 = not set up yet (new world or older save) */
@@ -388,14 +390,14 @@ typedef struct {
     LogEntry mylog[MAX_MYLOG]; int16_t mylog_n, mylog_head;
     Tape     tape[MAX_TAPE];   int16_t tape_n, tape_head;
     Alert    alerts[MAX_ALERTS];
-    uint8_t  watch[MAX_WATCH]; uint8_t nwatch;
+    uint16_t watch[MAX_WATCH]; uint8_t nwatch;
 
     /* history common index (ring by hist_pos) */
     int16_t  hist_n, hist_pos, hist_len;   /* hist_len: ring size the save was written with */
     float    idx_hist[HIST], cidx_hist[HIST];
     double   eq_hist[HIST];
     int16_t  y2_hist[HIST], y10_hist[HIST];   /* yields in basis points (0.01%) */
-    uint64_t held[MAX_ASSETS];   /* bit w-1: AI fund w holds the asset (not saved, rebuilt on load) */
+    uint8_t  held[MAX_ASSETS][(MAX_BROKERS + 7) / 8];   /* bit w-1: AI fund w holds the asset (not saved, rebuilt on load) */
     double   ppos[MAX_ASSETS];   /* the player's positions (units, < 0 short) */
     float    pavg[MAX_ASSETS];   /* and their average prices */
     float    drip_acc[MAX_ASSETS];   /* dividends set aside to reinvest (whole-unit bond funds wait for a full unit) */
@@ -443,7 +445,7 @@ static inline int is_fund(const Asset *a) { return a->bond || a->etf; }
 
 /* positions of any account: the player (0) has a full table, AI funds a few slots */
 static inline int hold_slot(int who, int ai) {      /* AI fund's slot for ai, -1 = none */
-    if (!((G.held[ai] >> (who - 1)) & 1)) return -1;
+    if (!((G.held[ai][(who - 1) >> 3] >> ((who - 1) & 7)) & 1)) return -1;
     const Account *c = &G.acc[who];
     for (int k = 0; k < c->nhold; k++) if (c->h_ai[k] == ai) return k;
     return -1;

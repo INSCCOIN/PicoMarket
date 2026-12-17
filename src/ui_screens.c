@@ -1772,9 +1772,9 @@ int key_newgame(int k) {
                 if (U.ng_cash_i == CASH_CUSTOM) U.ng.cash = CFG.custom_cash;
             }
             break;
-        case 2: U.ng.nstocks += d * 2; if (U.ng.nstocks < 0) U.ng.nstocks = 0; if (U.ng.nstocks > MAX_STOCKS) U.ng.nstocks = MAX_STOCKS; break;
-        case 3: U.ng.ncoins += d; if (U.ng.ncoins < 0) U.ng.ncoins = 0; if (U.ng.ncoins > MAX_COINS) U.ng.ncoins = MAX_COINS; break;
-        case 4: U.ng.nbrokers += d * 2; if (U.ng.nbrokers < 0) U.ng.nbrokers = 0; if (U.ng.nbrokers > MAX_BROKERS) U.ng.nbrokers = MAX_BROKERS; break;
+        case 2: U.ng.nstocks += d * (U.ng.nstocks >= 100 ? 10 : 2); if (U.ng.nstocks < 0) U.ng.nstocks = 0; if (U.ng.nstocks > MAX_STOCKS) U.ng.nstocks = MAX_STOCKS; break;
+        case 3: U.ng.ncoins += d * (U.ng.ncoins >= 100 ? 10 : 1); if (U.ng.ncoins < 0) U.ng.ncoins = 0; if (U.ng.ncoins > MAX_COINS) U.ng.ncoins = MAX_COINS; break;
+        case 4: U.ng.nbrokers += d * (U.ng.nbrokers >= 100 ? 10 : 2); if (U.ng.nbrokers < 0) U.ng.nbrokers = 0; if (U.ng.nbrokers > MAX_BROKERS) U.ng.nbrokers = MAX_BROKERS; break;
     }
     if (U.ng.nstocks == 0 && U.ng.ncoins < 2) {          /* a world needs something to trade */
         U.ng.ncoins = 2;

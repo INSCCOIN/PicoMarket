@@ -181,9 +181,9 @@ static void change(int f, int d) {
         case F_TYPE: c->type = !c->type; break;
         case F_SEED: { long s = (long)c->seed + d; if (s < 0) s = 999999; if (s > 999999) s = 0; c->seed = (uint32_t)s; break; }
         case F_CASH: c->ci = (uint8_t)clampi(c->ci + d, 0, 21); break;
-        case F_NS: c->ns = (uint8_t)clampi(c->ns + 2 * d, 0, MAX_STOCKS); break;
-        case F_NC: c->nc = (uint8_t)clampi(c->nc + d, 0, MAX_COINS); break;
-        case F_NB: c->nb = (uint8_t)clampi(c->nb + 2 * d, 0, MAX_BROKERS); break;
+        case F_NS: c->ns = (uint16_t)clampi(c->ns + 2 * d, 0, MAX_STOCKS); break;
+        case F_NC: c->nc = (uint16_t)clampi(c->nc + d, 0, MAX_COINS); break;
+        case F_NB: c->nb = (uint16_t)clampi(c->nb + 2 * d, 0, MAX_BROKERS); break;
         case F_PHASE: { int p = c->phase < NUM_PHASES ? c->phase : -1; p += d; if (p < -1) p = NUM_PHASES - 1; if (p >= NUM_PHASES) p = -1;
                         c->phase = (uint8_t)(p < 0 ? CX_ANY_PHASE : p); break; }
         case F_RATE: { int r = c->rate == CX_ANY_RATE ? -1 : c->rate; r = clampi(r + d, -1, 62); c->rate = (uint8_t)(r < 0 ? CX_ANY_RATE : r); break; }

@@ -69,35 +69,35 @@ int pos_room(int who, int ai) {
 void pos_put(int who, int ai, double q, float avg) {
     if (who == 0) { G.ppos[ai] = q; G.pavg[ai] = q != 0 ? avg : 0; return; }
     Account *c = &G.acc[who];
-    uint64_t bit = (uint64_t)1 << (who - 1);
+    int byte = (who - 1) >> 3; uint8_t bit = (uint8_t)(1 << ((who - 1) & 7));
     int s = hold_slot(who, ai);
     if (q == 0) {
         if (s < 0) return;
         int last = c->nhold - 1;
         if (s != last) { c->h_ai[s] = c->h_ai[last]; c->h_q[s] = c->h_q[last]; c->h_avg[s] = c->h_avg[last]; }
         c->h_ai[last] = 0; c->h_q[last] = 0; c->h_avg[last] = 0;
-        c->nhold--; G.held[ai] &= ~bit;
+        c->nhold--; G.held[ai][byte] &= (uint8_t)~bit;
         return;
     }
     if (s < 0) {
         if (c->nhold >= MAX_HOLD) return;   /* callers check pos_room first */
         s = c->nhold++;
-        c->h_ai[s] = (uint8_t)ai; G.held[ai] |= bit;
+        c->h_ai[s] = (uint16_t)ai; G.held[ai][byte] |= bit;
     }
     c->h_q[s] = q; c->h_avg[s] = avg;
 }
 
 void acc_reindex(int who) {
     Account *c = &G.acc[who];
-    uint64_t bit = (uint64_t)1 << (who - 1);
-    for (int i = 0; i < MAX_ASSETS; i++) G.held[i] &= ~bit;
+    int byte = (who - 1) >> 3; uint8_t bit = (uint8_t)(1 << ((who - 1) & 7));
+    for (int i = 0; i < MAX_ASSETS; i++) G.held[i][byte] &= (uint8_t)~bit;
     if (c->nhold > MAX_HOLD) c->nhold = MAX_HOLD;
     int n = 0;
     for (int k = 0; k < c->nhold; k++) {   /* drop bad, empty or repeated entries, keep the rest packed */
         int ai = c->h_ai[k];
-        if (ai >= G.nassets || c->h_q[k] == 0 || (G.held[ai] & bit)) continue;
-        c->h_ai[n] = (uint8_t)ai; c->h_q[n] = c->h_q[k]; c->h_avg[n] = c->h_avg[k];
-        G.held[ai] |= bit; n++;
+        if (ai >= G.nassets || c->h_q[k] == 0 || (G.held[ai][byte] & bit)) continue;
+        c->h_ai[n] = (uint16_t)ai; c->h_q[n] = c->h_q[k]; c->h_avg[n] = c->h_avg[k];
+        G.held[ai][byte] |= bit; n++;
     }
     for (int k = n; k < MAX_HOLD; k++) { c->h_ai[k] = 0; c->h_q[k] = 0; c->h_avg[k] = 0; }
     c->nhold = (uint8_t)n;

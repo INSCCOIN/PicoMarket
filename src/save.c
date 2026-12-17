@@ -47,19 +47,19 @@ typedef struct { const char *name; uint32_t off; uint8_t type; uint16_t n; } Fld
 
 static const Fld F_GAME[] = {
     F(Game, seed, T_U32), F(Game, rng, T_U64), F(Game, day, T_I32), F(Game, hour, T_U8),
-    F(Game, nassets, T_U8), F(Game, nstocks, T_U8), F(Game, nbrokers, T_U8),
+    F(Game, nassets, T_U16), F(Game, nstocks, T_U16), F(Game, nbrokers, T_U16),
     F(Game, nomargin, T_U8), F(Game, freetrade, T_U8), F(Game, reveal, T_U8), F(Game, cheated, T_U8), F(Game, frozen, T_U8), F(Game, nbonds, T_U8), F(Game, netfs, T_U8),
     F(Game, next_oid, T_U32),
     F(Game, news_n, T_I16), F(Game, news_head, T_I16),
     F(Game, mylog_n, T_I16), F(Game, mylog_head, T_I16),
     F(Game, tape_n, T_I16), F(Game, tape_head, T_I16),
-    F(Game, watch, T_U8), F(Game, nwatch, T_U8),
+    F(Game, watch, T_U16), F(Game, nwatch, T_U8),
     F(Game, hist_n, T_I16), F(Game, hist_pos, T_I16), F(Game, hist_len, T_I16),
     F(Game, idx_base, T_F32), F(Game, cidx_base, T_F32),
     F(Game, start_cash, T_F64), F(Game, peak_eq, T_F64),
     F(Game, n_ipo, T_U16), F(Game, n_bankrupt, T_U16),
     F(Game, dep_amt, T_F64), F(Game, dep_rate, T_F32), F(Game, dep_start, T_I16), F(Game, dep_days, T_I16),
-    F(Game, loan, T_F64), F(Game, bk_ai, T_U8), F(Game, bk_kind, T_U8), F(Game, bk_nm, T_U8), F(Game, bk_ready, T_U8),
+    F(Game, loan, T_F64), F(Game, bk_ai, T_U16), F(Game, bk_kind, T_U8), F(Game, bk_nm, T_U8), F(Game, bk_ready, T_U8),
     F(Game, bk_dep_off, T_F32), F(Game, bk_loan_off, T_F32), F(Game, bk_dep_fix, T_F32), F(Game, bk_loan_fix, T_F32),
     F(Game, bk_dep, T_F64), F(Game, bk_line, T_F64), F(Game, bk_earned, T_F64), F(Game, tl_bank, T_U8), F(Game, tl_amt, T_F64), F(Game, tl_rate, T_F32), F(Game, tl_start, T_I16), F(Game, tl_days, T_I16), F(Game, tl_pay, T_U8), F(Game, bank_int_in, T_F64), F(Game, bank_int_out, T_F64),
     F(Game, credit, T_U8), F(Game, credit_clock, T_U8), F(Game, loan_calls, T_U8), F(Game, bank_free, T_U8),
@@ -110,12 +110,12 @@ static const Fld F_ACCT[] = {
     F(Account, cash, T_F64), F(Account, start, T_F64), F(Account, realized, T_F64), F(Account, fees, T_F64),
     F(Account, trades, T_U32), F(Account, eq_prev, T_F64),
     F(Account, whale_target, T_I16), F(Account, whale_days, T_I16),
-    F(Account, nhold, T_U8), F(Account, h_ai, T_U8), F(Account, h_q, T_F64), F(Account, h_avg, T_F32),
+    F(Account, nhold, T_U8), F(Account, h_ai, T_U16), F(Account, h_q, T_F64), F(Account, h_avg, T_F32),
     END
 };
 
 static const Fld F_ORDER[] = {
-    F(Order, id, T_U32), F(Order, active, T_U8), F(Order, owner, T_U8), F(Order, asset, T_U8), F(Order, side, T_U8),
+    F(Order, id, T_U32), F(Order, active, T_U8), F(Order, owner, T_U16), F(Order, asset, T_U16), F(Order, side, T_U8),
     F(Order, type, T_U8), F(Order, gtc, T_U8), F(Order, twap_left, T_U8), F(Order, twap_n, T_U8),
     F(Order, qty, T_F32), F(Order, price, T_F32), F(Order, stop, T_F32), F(Order, trail, T_F32),
     F(Order, ref, T_F32), F(Order, sl, T_F32), F(Order, tp, T_F32), F(Order, oco, T_U32), F(Order, day, T_I16),
@@ -123,25 +123,25 @@ static const Fld F_ORDER[] = {
 };
 
 static const Fld F_NEWS[] = {
-    F(News, day, T_I16), F(News, hour, T_U8), F(News, asset, T_U8), F(News, tone, T_I8), F(News, text, T_STR),
+    F(News, day, T_I16), F(News, hour, T_U8), F(News, asset, T_U16), F(News, tone, T_I8), F(News, text, T_STR),
     END
 };
 
 static const Fld F_LOG[] = {
-    F(LogEntry, day, T_I16), F(LogEntry, hour, T_U8), F(LogEntry, asset, T_U8), F(LogEntry, side, T_U8),
+    F(LogEntry, day, T_I16), F(LogEntry, hour, T_U8), F(LogEntry, asset, T_U16), F(LogEntry, side, T_U8),
     F(LogEntry, kind, T_U8), F(LogEntry, qty, T_F32), F(LogEntry, price, T_F32),
     F(LogEntry, cash_after, T_F64), F(LogEntry, pos_after, T_F32), F(LogEntry, pnl, T_F32),
     END
 };
 
 static const Fld F_TAPE[] = {
-    F(Tape, day, T_I16), F(Tape, hour, T_U8), F(Tape, asset, T_U8), F(Tape, owner, T_U8), F(Tape, side, T_U8),
+    F(Tape, day, T_I16), F(Tape, hour, T_U8), F(Tape, asset, T_U16), F(Tape, owner, T_U16), F(Tape, side, T_U8),
     F(Tape, qty, T_F32), F(Tape, price, T_F32),
     END
 };
 
 static const Fld F_ALERT[] = {
-    F(Alert, active, T_U8), F(Alert, asset, T_U8), F(Alert, above, T_U8), F(Alert, price, T_F32),
+    F(Alert, active, T_U8), F(Alert, asset, T_U16), F(Alert, above, T_U8), F(Alert, price, T_F32),
     END
 };
 
@@ -159,7 +159,7 @@ static const Fld F_REV[] = {
 };
 
 static const Fld F_TIP[] = {
-    F(Tip, active, T_U8), F(Tip, asset, T_U8), F(Tip, kind, T_U8), F(Tip, insider, T_U8), F(Tip, truth, T_U8),
+    F(Tip, active, T_U8), F(Tip, asset, T_U16), F(Tip, kind, T_U8), F(Tip, insider, T_U8), F(Tip, truth, T_U8),
     F(Tip, stage, T_U8), F(Tip, dir, T_I8), F(Tip, reveal, T_I16), F(Tip, size, T_F32), F(Tip, pos0, T_F64), F(Tip, profit, T_F32),
     END
 };
@@ -180,7 +180,7 @@ static const Fld F_SCN[] = {
 };
 
 static const Fld F_OPT[] = {
-    F(OptPos, active, T_U8), F(OptPos, asset, T_U8), F(OptPos, call, T_U8), F(OptPos, expiry, T_I16),
+    F(OptPos, active, T_U8), F(OptPos, asset, T_U16), F(OptPos, call, T_U8), F(OptPos, expiry, T_I16),
     F(OptPos, strike, T_F32), F(OptPos, qty, T_F32), F(OptPos, cost, T_F32),
     END
 };
@@ -573,7 +573,7 @@ static void sanitize(void) {
     for (int i = 0; i < MAX_ORDERS; i++) if (G.ord[i].asset >= G.nassets) G.ord[i].active = 0;
     for (int i = 0; i < MAX_ALERTS; i++) if (G.alerts[i].asset >= G.nassets) G.alerts[i].active = 0;
     for (int i = 0; i < MAX_OPTS; i++) if (G.opt[i].asset >= G.nassets) G.opt[i].active = 0;
-    for (int i = 0; i < MAX_NEWS; i++) if (G.news[i].asset >= G.nassets) G.news[i].asset = 255;
+    for (int i = 0; i < MAX_NEWS; i++) if (G.news[i].asset >= G.nassets) G.news[i].asset = NO_ASSET;
     for (int i = 0; i < G.nassets; i++) {
         Asset *a = &G.a[i];
         a->tk[sizeof a->tk - 1] = 0; a->name[sizeof a->name - 1] = 0;

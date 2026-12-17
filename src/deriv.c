@@ -212,7 +212,7 @@ int drv_trade(int i, double q, char *msg, int msglen) {
     me->cash -= fee; me->fees += fee; me->trades++;
     d->qty = nw; d->mark = px;
     if (nw == 0) { d->avg = 0; d->paid = 0; } else d->paid -= (float)fee;
-    if (pnl) tax_gain(MAX_ASSETS + i, 255, pnl);
+    if (pnl) tax_gain(MAX_ASSETS + i, NO_ASSET, pnl);
     review_fill(MAX_ASSETS + i, DRV_TK[i], old, nw, pnl, drv_notional(i, fmax(fabs(old), fabs(nw)), px));
     log_drv(i, q > 0 ? (old < 0 ? SIDE_COVER : SIDE_BUY) : (old > 0 ? SIDE_SELL : SIDE_SHORT), fabs(q), px, pnl);
     char ps[16]; fmt_price(ps, px);
@@ -236,7 +236,7 @@ void drv_margin_check(void) {
         drv_trade(worst, -G.d[worst].qty, m, sizeof m);
         snprintf(EV.msg, sizeof EV.msg, "MARGIN CALL: closed your %s position", DRV_TK[worst]);
         EV.flags |= EV_PAUSE;
-        add_news(255, -1, "Margin call: your %s position was closed", DRV_TK[worst]);
+        add_news(NO_ASSET, -1, "Margin call: your %s position was closed", DRV_TK[worst]);
     }
 }
 
@@ -253,7 +253,7 @@ static void oil_shock(void) {
     o->fair *= up ? 1 + sz * 0.4f : 1 - sz * 0.4f;
     o->carry = clampf(o->carry + (up ? 0.08f : -0.06f), -0.10f, 0.25f);
     drv_oil_ret += logf(up ? 1 + sz : 1 - sz);
-    add_news(255, up ? 0 : 0, "%s (oil %+.0f%%)", (up ? UP : DN)[rnd_int(3)], (up ? sz : -sz) * 100);
+    add_news(NO_ASSET, up ? 0 : 0, "%s (oil %+.0f%%)", (up ? UP : DN)[rnd_int(3)], (up ? sz : -sz) * 100);
     /* energy companies earn more when crude is dear */
     for (int i = 0; i < G.nstocks; i++)
         if (G.a[i].sector == SEC_ENERGY && !G.a[i].delisted) news_gap(i, (up ? 1 : -1) * sz * 0.35f, 1);
@@ -269,7 +269,7 @@ static void fx_bank(int i) {
     float step = gap > 0 ? 0.0025f : -0.0025f;
     if (fabsf(gap) > 0.008f && rnd_f() < 0.3f) step *= 2;
     d->carry += step;
-    add_news(255, 0, "%s %s rates %.2f%% to %.2f%%", BANK[i], step > 0 ? "raises" : "cuts", fabsf(step) * 100, d->carry * 100);
+    add_news(NO_ASSET, 0, "%s %s rates %.2f%% to %.2f%%", BANK[i], step > 0 ? "raises" : "cuts", fabsf(step) * 100, d->carry * 100);
 }
 
 void drv_day(void) {
@@ -316,7 +316,7 @@ void drv_day(void) {
             } else {
                 float pnl = (float)drv_pnl(i, d->qty, d->avg, s);
                 me->realized += pnl;
-                tax_gain(MAX_ASSETS + i, 255, pnl);
+                tax_gain(MAX_ASSETS + i, NO_ASSET, pnl);
                 review_fill(MAX_ASSETS + i, DRV_TK[i], d->qty, 0, pnl, drv_notional(i, d->qty, s));
                 log_drv(i, d->qty > 0 ? SIDE_SELL : SIDE_COVER, fabs(d->qty), s, pnl);
                 snprintf(EV.msg, sizeof EV.msg, "%s futures expired at %.2f: position settled", DRV_TK[i], s);

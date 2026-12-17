@@ -54,7 +54,7 @@ int tv_clamp(int goal, int tv) {
         case GL_REACH: case GL_END: lo = 0; hi = NPCT - 1; break;
         case GL_INDEX:   lo = 0; hi = 50; break;
         case GL_SHORT:   lo = 1; hi = 100; break;
-        case GL_RANK:    lo = 1; hi = MAX_BROKERS; break;
+        case GL_RANK:    lo = 1; hi = MAX_BROKERS < 255 ? MAX_BROKERS : 255; break;   /* tv is 8 bits */
         default:         lo = 30; hi = 90; break;
     }
     return tv < lo ? lo : tv > hi ? hi : tv;
@@ -175,7 +175,8 @@ void custom_from_code(uint32_t code, Custom *c) {
 /* share codes                                                         */
 
 static const char ALPHA[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no I, O, 0 or 1 */
-#define CODE_CHARS 24                 /* codes made before the bigger worlds had 23 */
+#define CODE_CHARS 25                 /* Linux worlds; PicoCalc codes have 24, older ones 23 */
+#define MID_CHARS 24
 #define OLD_CHARS 23
 #define CHECK_BITS 13
 
@@ -191,9 +192,11 @@ static uint32_t get(Bits *r, int n) {
 }
 
 /* widths of the fields, in order (stocks, coins and funds took a bit more
- * when worlds grew to 128/96/64; 23-character codes use the old widths) */
+ * when worlds grew to 128/96/64 and again for Linux; 24- and 23-character
+ * codes use the older widths) */
 #define NF 19
-static const uint8_t W[NF]     = { 1, 20, 5, 8, 7, 7, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
+static const uint8_t W[NF]     = { 1, 20, 5, 10, 9, 9, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
+static const uint8_t W_MID[NF] = { 1, 20, 5, 8, 7, 7, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
 static const uint8_t W_OLD[NF] = { 1, 20, 5, 7, 6, 6, 3, 6, 5, 2, 2, 5, 4, 3, 8, 5, 4, 5, 5 };
 
 static uint32_t body_check(const Bits *w, int nbytes) {
@@ -228,21 +231,21 @@ int share_decode(const char *s, Custom *c) {
         put(&w, (uint32_t)(p - ALPHA), 5);
         n++;
     }
-    if (n != CODE_CHARS && n != OLD_CHARS) return 0;
-    const uint8_t *wd = n == CODE_CHARS ? W : W_OLD;
+    if (n != CODE_CHARS && n != MID_CHARS && n != OLD_CHARS) return 0;
+    const uint8_t *wd = n == CODE_CHARS ? W : n == MID_CHARS ? W_MID : W_OLD;
     Bits r = w; r.pos = 0;
     uint32_t v[NF];
     for (int i = 0; i < NF; i++) v[i] = get(&r, wd[i]);
     uint32_t chk = get(&r, CHECK_BITS);
     Bits body; memset(&body, 0, sizeof body);
     for (int i = 0; i < NF; i++) put(&body, v[i], wd[i]);
-    if (body_check(&body, n == CODE_CHARS ? 14 : 13) != chk) return 0;
+    if (body_check(&body, n == OLD_CHARS ? 13 : 14) != chk) return 0;
     custom_default(c);
     c->type = (uint8_t)v[0]; c->seed = v[1] % 1000000;
     c->ci = (uint8_t)(v[2] > 21 ? 21 : v[2]);
-    c->ns = (uint8_t)(v[3] > MAX_STOCKS ? MAX_STOCKS : v[3]);
-    c->nc = (uint8_t)(v[4] > MAX_COINS ? MAX_COINS : v[4]);
-    c->nb = (uint8_t)(v[5] > MAX_BROKERS ? MAX_BROKERS : v[5]);
+    c->ns = (uint16_t)(v[3] > MAX_STOCKS ? MAX_STOCKS : v[3]);
+    c->nc = (uint16_t)(v[4] > MAX_COINS ? MAX_COINS : v[4]);
+    c->nb = (uint16_t)(v[5] > MAX_BROKERS ? MAX_BROKERS : v[5]);
     c->phase = (uint8_t)(v[6] < NUM_PHASES ? v[6] : CX_ANY_PHASE);
     c->rate = (uint8_t)v[7]; c->infl = (uint8_t)v[8];
     c->curve = (uint8_t)(v[9] > 2 ? 0 : v[9]); c->cmood = (uint8_t)(v[10] > 2 ? 0 : v[10]);
@@ -344,9 +347,9 @@ int custom_load(const char *file, Custom *c) {
         if (K("description")) snprintf(c->desc, sizeof c->desc, "%s", v);
         else if (K("seed")) c->seed = (uint32_t)strtoul(v, NULL, 10) % 1000000;
         else if (K("cash")) c->ci = (uint8_t)cash_ci(dv > 1 ? dv : 1);
-        else if (K("stocks")) c->ns = (uint8_t)(iv < 0 ? 0 : iv > MAX_STOCKS ? MAX_STOCKS : iv);
-        else if (K("coins")) c->nc = (uint8_t)(iv < 0 ? 0 : iv > MAX_COINS ? MAX_COINS : iv);
-        else if (K("brokers")) c->nb = (uint8_t)(iv < 0 ? 0 : iv > MAX_BROKERS ? MAX_BROKERS : iv);
+        else if (K("stocks")) c->ns = (uint16_t)(iv < 0 ? 0 : iv > MAX_STOCKS ? MAX_STOCKS : iv);
+        else if (K("coins")) c->nc = (uint16_t)(iv < 0 ? 0 : iv > MAX_COINS ? MAX_COINS : iv);
+        else if (K("brokers")) c->nb = (uint16_t)(iv < 0 ? 0 : iv > MAX_BROKERS ? MAX_BROKERS : iv);
         else if (K("phase")) { int p = -1; for (int i = 0; i < NUM_PHASES; i++) if (!strcasecmp(v, phase_name(i))) p = i; c->phase = (uint8_t)(p < 0 ? CX_ANY_PHASE : p); }
         else if (K("rate")) c->rate = (uint8_t)(any ? CX_ANY_RATE : lrint(fmin(fmax(dv, 0), 15.5) / 0.25));
         else if (K("inflation")) c->infl = (uint8_t)(any ? CX_ANY_INFL : lrint((fmin(fmax(dv, -2), 13) + 2) / 0.5));

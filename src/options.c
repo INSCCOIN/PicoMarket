@@ -110,7 +110,7 @@ int opt_buy(int ai, int call, float strike, int expiry, float qty, char *err, in
     }
     if (!slot) for (int i = 0; i < MAX_OPTS; i++) if (!G.opt[i].active) { slot = &G.opt[i]; memset(slot, 0, sizeof *slot); break; }
     if (!slot) { snprintf(err, errlen, "Too many option positions (max %d)", MAX_OPTS); return 0; }
-    if (!slot->active) { slot->active = 1; slot->asset = (uint8_t)ai; slot->call = (uint8_t)call; slot->strike = strike; slot->expiry = (int16_t)expiry; }
+    if (!slot->active) { slot->active = 1; slot->asset = (uint16_t)ai; slot->call = (uint8_t)call; slot->strike = strike; slot->expiry = (int16_t)expiry; }
     slot->cost = (slot->cost * slot->qty + px * qty) / (slot->qty + qty);
     slot->qty += qty;
     Account *me = &G.acc[0];

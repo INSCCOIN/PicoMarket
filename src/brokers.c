@@ -234,7 +234,7 @@ void brokers_daily(void) {
             char old[22]; strcpy(old, b->name);
             broker_liquidate(w);
             broker_init(b, rnd_int(NUM_STRATS));
-            add_news(255, -1, "%s shuts down after heavy losses", old);
+            add_news(NO_ASSET, -1, "%s shuts down after heavy losses", old);
             snprintf(b->name, sizeof b->name, "%s %s Fund", FIRM_NEW_A[rnd_int(6)], strat_name(b->strat));
         }
     }

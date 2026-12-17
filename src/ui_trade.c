@@ -571,11 +571,11 @@ static void fair_list(void) {
     }
     for (int k = 0; k < 3 && k < n; k++) {
         const Asset *x = &G.a[idx[n - 1 - k]];
-        add_news(255, -1, "Fair value: %s trades %.0f%% ABOVE fair", x->tk, (x->price / x->fair - 1) * 100);
+        add_news(NO_ASSET, -1, "Fair value: %s trades %.0f%% ABOVE fair", x->tk, (x->price / x->fair - 1) * 100);
     }
     for (int k = 0; k < 3 && k < n; k++) {
         const Asset *x = &G.a[idx[k]];
-        add_news(255, 1, "Fair value: %s trades %.0f%% below fair", x->tk, (1 - x->price / x->fair) * 100);
+        add_news(NO_ASSET, 1, "Fair value: %s trades %.0f%% below fair", x->tk, (1 - x->price / x->fair) * 100);
     }
     ui_msg(C_MAG, "Most mispriced assets listed in News (4)");
 }
@@ -627,7 +627,7 @@ static void admin_cmd(void) {
         return;
     }
     if (G.cheated < 255) G.cheated++;
-    add_news(255, 0, "Admin: %.52s", admin_line);
+    add_news(NO_ASSET, 0, "Admin: %.52s", admin_line);
     float pct;
 
     /* ---- the originals ---- */
@@ -940,7 +940,7 @@ static void admin_cmd(void) {
             int st = -1;
             if (ntok > 3) for (int k = 0; k < NUM_STRATS; k++) if (ieq_prefix(tok[3], strat_name(k))) st = k;
             broker_init(&G.acc[w], st >= 0 ? st : rnd_int(NUM_STRATS));
-            add_news(255, 0, "New fund opens: %s (%s)", G.acc[w].name, strat_name(G.acc[w].strat));
+            add_news(NO_ASSET, 0, "New fund opens: %s (%s)", G.acc[w].name, strat_name(G.acc[w].strat));
             ui_msg(C_MAG, "Added %s", G.acc[w].name);
             return;
         }
@@ -955,7 +955,7 @@ static void admin_cmd(void) {
         if (ntok > 3 && eq(tok[3], "remove")) {
             broker_liquidate(w);
             G.acc[w].active = 0;
-            add_news(255, -1, "%s closes its doors", G.acc[w].name);
+            add_news(NO_ASSET, -1, "%s closes its doors", G.acc[w].name);
             ui_msg(C_MAG, "%s removed", G.acc[w].name);
             return;
         }

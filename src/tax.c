@@ -46,7 +46,7 @@ void tax_gain(int slot, int ai, double pnl) {
 
 void tax_income(int ai, double amt) {
     if (!CFG.f_tax || !CFG.tax_income || amt <= 0) return;
-    pay(amt * CFG.tax_rate / 100.0, ai, ai == 255 ? NULL : "income");
+    pay(amt * CFG.tax_rate / 100.0, ai, ai == NO_ASSET ? NULL : "income");
 }
 
 /* what this year's bill would be if the year ended now */
@@ -71,12 +71,12 @@ void tax_year_end(void) {
         if (net < 0) G.tax_carry += -net;
         else G.tax_carry = fmax(0, G.tax_carry - net);
         if (bill > 0.005) {
-            pay(bill, 255, "year");
+            pay(bill, NO_ASSET, "year");
             char m[24]; fmt_money(m, bill);
-            add_news(255, -1, "Tax bill for the year: %s paid", m);
+            add_news(NO_ASSET, -1, "Tax bill for the year: %s paid", m);
             snprintf(EV.msg, sizeof EV.msg, "Year-end tax bill: %s paid", m);
             EV.flags |= EV_PAUSE;
-        } else if (net != 0) add_news(255, 0, "No tax due this year");
+        } else if (net != 0) add_news(NO_ASSET, 0, "No tax due this year");
     }
     G.tax_st_year = G.tax_lt_year = 0;
     G.tax_year_paid = 0;

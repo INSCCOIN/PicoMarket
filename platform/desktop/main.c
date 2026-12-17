@@ -1165,7 +1165,7 @@ static int selftest(void) {
             if (b->nhold > MAX_HOLD) ok = 0;
             if (b->nhold > most) most = b->nhold;
             int n = 0;
-            for (int i = 0; i < MAX_ASSETS; i++) if ((G.held[i] >> (w - 1)) & 1) {
+            for (int i = 0; i < MAX_ASSETS; i++) if ((G.held[i][(w - 1) >> 3] >> ((w - 1) & 7)) & 1) {
                 n++;
                 int s = hold_slot(w, i);
                 if (s < 0 || b->h_q[s] == 0) ok = 0;
@@ -1183,7 +1183,7 @@ static int selftest(void) {
         pos_put(w, 4, 0, 0);
         CHECK(b->nhold == MAX_HOLD - 1 && pos_of(w, 4) == 0 && pos_of(w, MAX_HOLD - 1) == MAX_HOLD && pos_room(w, MAX_HOLD),
               "closing one frees a slot, the others keep their values");
-        uint64_t keep[MAX_ASSETS]; memcpy(keep, G.held, sizeof keep);
+        static uint8_t keep[sizeof G.held]; memcpy(keep, G.held, sizeof keep);
         acc_reindex(w);
         int same = !memcmp(keep, G.held, sizeof keep);
         CHECK(same, "rebuilding the index finds the same holdings");
@@ -1218,7 +1218,9 @@ static int selftest(void) {
         for (int i = 1; i <= G.nbrokers; i++) for (int j = i + 1; j <= G.nbrokers; j++) if (!strcmp(G.acc[i].name, G.acc[j].name)) dupn++;
         int dupc = 0;
         for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].name, G.a[j].name)) dupc++;
-        CHECK(!dupn && !dupc, "64 funds and 242 assets all have their own names");
+        for (int i = 0; i < G.nassets; i++) for (int j = i + 1; j < G.nassets; j++) if (!strcmp(G.a[i].name, G.a[j].name)) printf("   dup asset %d %d %s\n", i, j, G.a[i].name);
+        for (int i = 1; i <= G.nbrokers; i++) for (int j = i + 1; j <= G.nbrokers; j++) if (!strcmp(G.acc[i].name, G.acc[j].name)) printf("   dup fund %s\n", G.acc[i].name);
+        CHECK(!dupn && !dupc, "%d funds and %d assets all have their own names", G.nbrokers, G.nassets);
     }
     /* ---- banks ---- */
     {

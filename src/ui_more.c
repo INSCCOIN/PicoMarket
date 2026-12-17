@@ -30,7 +30,7 @@ static void signed_money(char *o, double v) {
 
 /* ===================== heatmap ===================== */
 typedef struct { int16_t x, y, w, h; } Rect;
-typedef struct { Rect r; uint8_t ai; } Tile;
+typedef struct { Rect r; uint16_t ai; } Tile;
 static Tile tiles[MAX_STOCKS + MAX_COINS + MAX_BONDS];
 static int ntile;
 static const char *HM_METRIC[3] = { "day %", "20-day %", "60-day %" };

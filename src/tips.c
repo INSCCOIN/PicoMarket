@@ -67,7 +67,7 @@ static void new_tip(int insider) {
     if (a->delisted || a->halted || tip_on(ai)) return;
     Tip *t = &G.tips[slot];
     memset(t, 0, sizeof *t);
-    t->active = 1; t->asset = (uint8_t)ai; t->insider = (uint8_t)insider;
+    t->active = 1; t->asset = (uint16_t)ai; t->insider = (uint8_t)insider;
     do t->kind = (uint8_t)rnd_int(NUM_TK);
     while ((t->kind == TK_DRUG && a->sector != SEC_HEALTH) || (t->kind == TK_TAKEOVER && !CFG.f_takeover));
     t->dir = t->kind == TK_TAKEOVER ? 1 : t->kind == TK_PROBE ? -1 : (rnd_f() < 0.5f ? 1 : -1);

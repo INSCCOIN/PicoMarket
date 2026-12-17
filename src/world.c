@@ -79,10 +79,11 @@ static void make_ticker(char *out, const char *n1, const char *n2, int len) {
     if (n2) t[k++] = n2[0] & ~0x20;
     while (k < len) t[k++] = 'X';
     t[len] = 0;
-    for (int tries = 0; tries < 40; tries++) {
+    for (int tries = 0; tries < 400; tries++) {
         if (find_asset(t) < 0) break;
         t[len - 1] = 'A' + rnd_int(26);
         if (tries > 10) t[len - 2] = 'A' + rnd_int(26);
+        if (tries > 100 && len > 2) t[len - 3] = 'A' + rnd_int(26);
     }
     strcpy(out, t);
 }
@@ -327,6 +328,17 @@ static int name_taken(const char *n, int upto) {
     return 0;
 }
 
+/* big worlds run out of word pairs: number the repeats ("Tern Pharma 2") */
+static void name_unique(char *name, int size, int upto) {
+    if (!name_taken(name, upto)) return;
+    char base[24];
+    snprintf(base, sizeof base, "%.*s", size - 6, name);
+    for (int n = 2; n < 10000; n++) {
+        snprintf(name, size, "%s %d", base, n);
+        if (!name_taken(name, upto)) return;
+    }
+}
+
 void world_new(const NewGameOpts *o) {
     undo_reset();
     memset(&G, 0, sizeof G); G.hist_len = HIST;
@@ -358,6 +370,7 @@ void world_new(const NewGameOpts *o) {
             make_stock(&G.a[i], i % NUM_STOCK_SECTORS);
             if (!name_taken(G.a[i].name, i)) break;
         }
+        name_unique(G.a[i].name, sizeof G.a[i].name, i);
         init_history(&G.a[i]);
     }
     G.nassets = ns;
@@ -368,6 +381,7 @@ void world_new(const NewGameOpts *o) {
             make_coin(&G.a[ns + i], cat, tries);
             if (!name_taken(G.a[ns + i].name, ns + i)) break;
         }
+        name_unique(G.a[ns + i].name, sizeof G.a[ns + i].name, ns + i);
         init_history(&G.a[ns + i]);
         G.nassets = ns + i + 1;
     }
@@ -411,14 +425,14 @@ void world_new(const NewGameOpts *o) {
         broker_init(&G.acc[i], i - 1);
         /* a name already used gets a number (no extra random draws, so a seed
          * still makes the same world) */
-        for (int n = 2, dup = 1; dup && n < 100; n++) {
+        for (int n = 2, dup = 1; dup && n < 10000; n++) {
             dup = 0;
             for (int j = 1; j < i; j++) if (!strcmp(G.acc[j].name, G.acc[i].name)) dup = 1;
             if (dup) {
                 char base[sizeof G.acc[i].name];
                 snprintf(base, sizeof base, "%s", G.acc[i].name);
                 char *sp = strrchr(base, ' ');
-                if (sp && sp[1] >= '2' && sp[1] <= '9') *sp = 0;
+                if (sp && sp[1] >= '1' && sp[1] <= '9' && strspn(sp + 1, "0123456789") == strlen(sp + 1)) *sp = 0;
                 snprintf(G.acc[i].name, sizeof G.acc[i].name, "%.*s %d", (int)sizeof G.acc[i].name - 4, base, n);
             }
         }
@@ -448,7 +462,7 @@ void world_new(const NewGameOpts *o) {
     review_reset();
     bank_setup(1);
 
-    add_news(255, 0, "Welcome to the Pico Exchange. Markets are open.");
+    add_news(NO_ASSET, 0, "Welcome to the Pico Exchange. Markets are open.");
 }
 
 /* a new company takes over slot i (which must be a delisted stock) */
@@ -462,6 +476,8 @@ void world_ipo_stock(int i) {
         if (find_asset(fresh.tk) < 0) break;
         sector = rnd_int(NUM_STOCK_SECTORS);
     }
+    a->name[0] = 0;                    /* the old name is free again too */
+    name_unique(fresh.name, sizeof fresh.name, G.nassets);
     /* young companies grow faster and swing harder */
     fresh.base_growth += rnd_range(0.03f, 0.15f);
     fresh.growth = fresh.base_growth;

@@ -229,15 +229,15 @@ static void conditions(const Custom *c) {
     if (c->phase < NUM_PHASES) {
         m->phase = c->phase;
         m->phase_left = (int16_t)(c->phase == PH_PEAK ? (c->distress ? 25 + rnd_int(15) : 60 + rnd_int(40)) : 60 + rnd_int(120));
-        add_news(255, m->phase == PH_EXPANSION || m->phase == PH_RECOVERY ? 1 : m->phase == PH_PEAK ? 0 : -1,
+        add_news(NO_ASSET, m->phase == PH_EXPANSION || m->phase == PH_RECOVERY ? 1 : m->phase == PH_PEAK ? 0 : -1,
                  "Economists: the economy is in its %s phase", phase_name(m->phase));
         moved = 1;
     }
     if (c->rate != CX_ANY_RATE) { m->rate = c->rate * 0.0025f; moved = 1; }
     if (c->infl != CX_ANY_INFL) {
         m->infl = c->infl * 0.005f - 0.02f; moved = 1;
-        if (m->infl > 0.04f) add_news(255, -1, "Inflation hits %.1f%%: the central bank signals hikes", m->infl * 100);
-        if (m->infl < 0) add_news(255, -1, "Prices are falling: deflation fears grow");
+        if (m->infl > 0.04f) add_news(NO_ASSET, -1, "Inflation hits %.1f%%: the central bank signals hikes", m->infl * 100);
+        if (m->infl < 0) add_news(NO_ASSET, -1, "Prices are falling: deflation fears grow");
     }
     if (moved || c->curve) {
         m->y2 = m->rate + 0.004f;
@@ -246,7 +246,7 @@ static void conditions(const Custom *c) {
         if (c->curve == 2) { m->y2 = m->rate + 0.013f; m->y10 = m->y2 - 0.011f; }
         if (m->y10 < 0.002f) m->y10 = 0.002f;
         m->inverted = m->y10 < m->y2;
-        if (m->inverted) add_news(255, -1, "Yield curve inverted: 10Y %.2f%% below 2Y %.2f%%", m->y10 * 100, m->y2 * 100);
+        if (m->inverted) add_news(NO_ASSET, -1, "Yield curve inverted: 10Y %.2f%% below 2Y %.2f%%", m->y10 * 100, m->y2 * 100);
         for (int i = 0; i < G.nstocks; i++) refair(&G.a[i]);
     }
     if (c->cmood) {
@@ -259,7 +259,7 @@ static void conditions(const Custom *c) {
             if (a->stable) continue;
             a->hype = boom ? 0.7f : -0.5f; a->hype_up = !boom; a->hype_left = (int16_t)(5 + rnd_int(15));
         }
-        add_news(255, boom ? 1 : -1, boom ? "Crypto: every coin is up; taxi drivers give tips" : "Crypto: prices down 70% from the top");
+        add_news(NO_ASSET, boom ? 1 : -1, boom ? "Crypto: every coin is up; taxi drivers give tips" : "Crypto: prices down 70% from the top");
     }
     if (c->distress && G.nstocks) {
         int n = c->distress > G.nstocks ? G.nstocks : c->distress;
@@ -271,7 +271,7 @@ static void conditions(const Custom *c) {
             a->drift_gap = 0.25f;                   /* still priced for good times */
         }
         m->hy = 0.055f;
-        add_news(255, 0, "Analysts: corporate debt at record highs");
+        add_news(NO_ASSET, 0, "Analysts: corporate debt at record highs");
     }
     if (c->cpct) {                                  /* start with part of the money in coins */
         Account *me = &G.acc[0];
@@ -304,7 +304,7 @@ void scn_apply(const Custom *c, int kind, int id) {
     s->floor = c->flr * 0.05f;
     if (c->inv) { s->restr |= R_INVEST; s->invest = (uint8_t)(c->inv * 5); }
     if (kind == SK_CUSTOM) {
-        add_news(255, 0, "%s: %s", c->type == CT_SCEN ? "Scenario" : "Challenge", c->name);
+        add_news(NO_ASSET, 0, "%s: %s", c->type == CT_SCEN ? "Scenario" : "Challenge", c->name);
         if (id == 1) custom_record(c, -1, 0);
     }
 }
@@ -342,7 +342,7 @@ static void decide(int won, int why) {
     char t[40]; scn_title(t, sizeof t);
     snprintf(EV.msg, sizeof EV.msg, "%s %s", t, won ? "won!" : "lost");
     EV.flags |= EV_PAUSE;
-    add_news(255, won ? 1 : -1, "%s: %s (%+.1f%%)", t, won ? "goal reached" : "goal missed", s->final * 100);
+    add_news(NO_ASSET, won ? 1 : -1, "%s: %s (%+.1f%%)", t, won ? "goal reached" : "goal missed", s->final * 100);
     if (!s->ranked) return;
     if (s->kind == SK_SCENARIO) {
         if (won) {
