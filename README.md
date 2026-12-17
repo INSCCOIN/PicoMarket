@@ -1,7 +1,7 @@
-# PicoMarket for Windows
+# PicoMarket in the browser
 
 > [!NOTE]
-> You are on **Windows**: PicoMarket as a Windows program. The game uses the whole window: the text grid grows with it, so a 1080p screen shows about 160 columns by 44 rows. **F11** goes full screen. A ready-built `picomarket.exe` is in [`dist/`](dist/).
+> You are on **Web**: the Windows version built to WebAssembly, so it plays in a browser tab with nothing to install. It is the same game and screens as the Windows branch; the page fills the tab and the grid grows with it. A ready-built `picomarket-web.zip` (for itch.io or any web host) is in [`dist/`](dist/), next to the Windows `picomarket.exe` it shares its code with.
 >
 > | Branch | What it is |
 > |---|---|
@@ -9,7 +9,8 @@
 > | [Release-Test](https://github.com/insccoin/picomarket/tree/Release-Test) | **Next PicoCalc release, being tested.** |
 > | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** for the PicoCalc. |
 > | [Linux](https://github.com/insccoin/picomarket/tree/Linux) | **Linux version** for 480x320 framebuffer screens. |
-> | **Windows** (this branch) | **Windows version**, built from Linux: up to 1000 stocks, 500 coins and 500 funds, a year of charts, 1080p and full screen. |
+> | [Windows](https://github.com/insccoin/picomarket/tree/Windows) | **Windows version**, built from Linux: up to 1000 stocks, 500 coins and 500 funds, a year of charts, 1080p and full screen. |
+> | **Web** (this branch) | **Browser version**: the Windows version built with Emscripten. |
 
 ![PicoMarket for Windows at 1920x1080](docs/screens/windows_1080p.png)
 
@@ -121,6 +122,44 @@ them into that folder. To keep saves somewhere else, set the
 As on the Linux branch: worlds of up to 1000 stocks, 500 coins and 500 AI
 funds, 25-character share codes (24- and 23-character ones still work), and
 400 days of history with charts to 30d, 90d, 180d and 1y.
+
+## Play in the browser
+
+[`dist/picomarket-web.zip`](dist/picomarket-web.zip) holds `index.html`,
+`index.js` and `index.wasm` (about 240 kB zipped). Unzip it on any web
+server, or upload the zip to itch.io as an HTML game ("This file will be
+played in the browser"; an embed of about 1280x800 with the fullscreen
+button on works well). Opening `index.html` straight from the disk does not
+work: browsers only load WebAssembly from a web server (`make serve` below
+runs one).
+
+- **Keys and mouse** work as on Windows; right-click is Esc. **F11** or
+  **Alt+Enter** is full screen. Ctrl and Cmd shortcuts are left to the
+  browser. F1, F5 and F12 are taken by the game (some browsers keep F12
+  for their tools; the footer's F12 and M work by mouse).
+- **Saves** stay in the browser (IndexedDB) between visits, for that site
+  only; clearing the site's data deletes them. The game also autosaves when
+  you leave the tab.
+- **Files** (the small button at the bottom right) lists your saves, chart
+  PNGs and trade-journal CSVs; click one to download it.
+- **Sound** starts after the first key or click (a browser rule).
+- A tab in the background is slowed down by the browser, so the market
+  crawls while you are away.
+
+Build it with [Emscripten](https://emscripten.org/docs/getting_started/downloads.html):
+
+```bash
+cd platform/web
+make            # build/index.html, index.js, index.wasm
+make dist       # and zip them to dist/picomarket-web.zip
+make serve      # try it at http://localhost:8000
+```
+
+The browser part is [`platform/web/main.c`](platform/web/main.c) (canvas,
+keys, mouse, Web Audio and the IndexedDB folder) and
+[`platform/web/shell.html`](platform/web/shell.html) (the page and the Files
+list); the picture itself is the Windows build's
+[`platform/windows/view.c`](platform/windows/view.c).
 
 ## Build it yourself
 

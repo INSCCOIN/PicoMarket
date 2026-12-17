@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PicoMarket</title>
+<style>
+html,body{margin:0;height:100%;background:#0a0f1e;overflow:hidden;font:13px system-ui,sans-serif;color:#dce3f0}
+#canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none;image-rendering:auto}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+#load b{font:700 40px ui-monospace,monospace}#load b span{color:#f5b83d}
+#filesbtn{position:fixed;right:8px;bottom:30px;z-index:2;background:#121a2ecc;color:#f5b83d;border:1px solid #24304a;border-radius:6px;padding:3px 9px;cursor:pointer;font-size:12px;opacity:.55}
+#filesbtn:hover{opacity:1}
+#files{position:fixed;right:8px;bottom:60px;z-index:3;background:#121a2e;border:1px solid #24304a;border-radius:8px;padding:10px 12px;max-height:60vh;overflow:auto;min-width:260px;display:none;box-shadow:0 8px 30px #000a}
+#files h3{margin:0 0 6px;font-size:13px;color:#f5b83d}#files a{color:#dce3f0;display:block;padding:2px 0}#files p{margin:6px 0 0;color:#8a96b0;font-size:11px}
+#files .row{display:flex;justify-content:space-between;gap:12px}#files .row span{color:#8a96b0}
+</style></head><body>
+<div id="load"><b>Pico<span>Market</span></b><div id="status">Loading…</div></div>
+<canvas id="canvas" tabindex="0"></canvas>
+<button id="filesbtn" title="Download your saves, charts and trade journal">Files</button>
+<div id="files"></div>
+<script>
+var Module={canvas:document.getElementById('canvas'),
+  setStatus:function(t){const s=document.getElementById('status');if(s)s.textContent=t||'Loading…'},
+  onRuntimeInitialized:function(){document.getElementById('load').remove();Module.canvas.focus()}};
+window.addEventListener('mousedown',()=>Module.canvas.focus());
+function walk(dir,out){for(const n of FS.readdir(dir)){if(n[0]=='.')continue;const p=dir+'/'+n,st=FS.stat(p);
+  if(FS.isDir(st.mode))walk(p,out);else out.push([p,st.size])}return out}
+function showFiles(){const box=document.getElementById('files');
+  let h='<h3>Your files</h3>';const list=walk('/PicoMarket',[]).sort();
+  if(!list.length)h+='<p>Nothing saved yet.</p>';
+  for(const [p,sz] of list)h+='<div class="row"><a href="#" data-p="'+p+'">'+p.slice(12)+'</a><span>'+(sz<1024?sz+' B':(sz/1024).toFixed(1)+' kB')+'</span></div>';
+  h+='<p>Saved in this browser. Click a file to download it.</p>';box.innerHTML=h;
+  box.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();const p=a.dataset.p,d=FS.readFile(p);
+    const u=URL.createObjectURL(new Blob([d]));const l=document.createElement('a');l.href=u;l.download=p.split('/').pop();l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)})}
+document.getElementById('filesbtn').onclick=()=>{const b=document.getElementById('files');
+  if(b.style.display=='block'){b.style.display='none';Module.canvas.focus()}else{showFiles();b.style.display='block'}};
+Module.onFilesChanged=()=>{if(document.getElementById('files').style.display=='block')showFiles()};
+</script>
+{{{ SCRIPT }}}
+</body></html>
