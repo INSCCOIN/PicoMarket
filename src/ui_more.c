@@ -29,6 +29,7 @@ static void signed_money(char *o, double v) {
 /* ===================== heatmap ===================== */
 typedef struct { int16_t x, y, w, h; } Rect;
 typedef struct { Rect r; uint16_t ai; } Tile;
+int heat_tile_at(int x, int y);
 static Tile tiles[MAX_STOCKS + MAX_COINS + MAX_BONDS];
 static int ntile;
 static const char *HM_METRIC[3] = { "day %", "20-day %", "60-day %" };
@@ -153,7 +154,7 @@ static void hm_layout(void) {
         sec_avg[k] = ws > 0 ? (float)(vs / ws) : 0;
         sort_desc(idx, w, n);
         split(w, n, r, out);
-        for (int i = 0; i < n; i++) { tiles[ntile].r = out[i]; tiles[ntile].ai = (uint8_t)idx[i]; ntile++; }
+        for (int i = 0; i < n; i++) { tiles[ntile].r = out[i]; tiles[ntile].ai = (uint16_t)idx[i]; ntile++; }
     }
     if (U.heat_sel >= ntile) U.heat_sel = ntile ? ntile - 1 : 0;
 }
@@ -282,7 +283,12 @@ void scr_heat(void) {
         gfx_box(r.x, r.y, r.w - 1, r.h - 1, C_HI);
         if (r.w > 4 && r.h > 4) gfx_box(r.x + 1, r.y + 1, r.w - 3, r.h - 3, C_HI);
         if (r.w > 6 && r.h > 6) gfx_box(r.x + 2, r.y + 2, r.w - 5, r.h - 5, C_BG);
-        const Asset *a = &G.a[tiles[U.heat_sel].ai];
+        /* the mouse: the tile under it is outlined and described below */
+        int hov = -1;
+        if (ui_hover(0, ROWY(2), SCR_W, ROWY(R_END - 1) - ROWY(2))) hov = heat_tile_at(ui_mx, ui_my);
+        if (hov >= 0 && hov != U.heat_sel) { Rect h = tiles[hov].r; gfx_box(h.x, h.y, h.w - 1, h.h - 1, C_FG); }
+        int show = hov >= 0 ? hov : U.heat_sel;
+        const Asset *a = &G.a[tiles[show].ai];
         char cap[32], p[16], pr[24];
         fmt_pct(p, hm_value(a)); fmt_price(pr, a->price);
         gfx_textf(0, R_END - 1, asset_color(a), -1, "%-5s", a->tk);
@@ -299,6 +305,21 @@ void scr_heat(void) {
             gfx_textf(40, R_END - 1, C_DIM, -1, "cap %s", cap);
         }
     } else gfx_text(2, 10, "Nothing to show.", C_DIM, -1);
+}
+
+int heat_tile_at(int x, int y) {
+    for (int t = 0; t < ntile; t++) {
+        Rect r = tiles[t].r;
+        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return t;
+    }
+    return -1;
+}
+/* a click picks a tile; a click on the picked one opens it */
+int heat_click(int x, int y) {
+    int t = heat_tile_at(x, y);
+    if (t < 0) return 0;
+    if (t == U.heat_sel) ui_goto_asset(tiles[t].ai); else U.heat_sel = t;
+    return 1;
 }
 
 static void hm_move(int dx, int dy) {

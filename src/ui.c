@@ -1,5 +1,6 @@
 /* UI core: frame loop, real-time clock, header, shared drawing helpers. */
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <math.h>
@@ -200,6 +201,29 @@ void draw_chart(int x, int y, int w, int h, int ai, int days, int candles) {
     fmt_price(b1, hi - pad); fmt_price(b2, lo + pad);
     gfx_text_px(x + 2, y + 1, b1, C_DIM, C_BG);
     gfx_text_px(x + 2, y + h - CH, b2, C_DIM, C_BG);
+    /* the mouse over it: a line on that day and its numbers in a box */
+    if (ui_hover(x, y, w, h) && w > 3) {
+        int k = (ui_mx - x - 1) * n / (w - 3);
+        if (k < 0) k = 0;
+        if (k > n - 1) k = n - 1;
+        float o, hh, ll, c; bar_at(ai, k, n, &o, &hh, &ll, &c);
+        int back = n - 1 - k;
+        float pc = 0;
+        if (k > 0) { float po, ph, pl, pcl; bar_at(ai, k - 1, n, &po, &ph, &pl, &pcl); pc = pcl > 0 ? c / pcl - 1 : 0; }
+        int cx = x + 1 + (int)(((long)k * (w - 3) + (long)(w - 3) / 2) / n);
+        for (int yy = y + 1; yy < y + h - 1; yy += 3) gfx_pixel(cx, yy, C_LIGHT);
+        gfx_fill(cx - 1, YOF(c) - 1, 3, 3, C_FG);
+        char d[24], p1[16], p2[16], t[64];
+        if (back == 0) strcpy(d, "Today"); else fmt_date(d, G.day - back, -1);
+        fmt_price(p1, c); fmt_pct(p2, pc);
+        int tl = snprintf(t, sizeof t, "%s  %s ", d, p1);
+        int bw = (tl + (int)strlen(p2)) * CW + 4;
+        int bx = cx + 6; if (bx + bw > x + w) bx = cx - 6 - bw; if (bx < x) bx = x;
+        int by = y + CH + 2;
+        gfx_fill(bx, by, bw, CH + 2, C_BG); gfx_box(bx, by, bw, CH + 2, C_DIM);
+        gfx_text_px(bx + 2, by + 1, t, C_FG, -1);
+        gfx_text_px(bx + 2 + tl * CW, by + 1, p2, pct_color(pc), -1);
+    }
 #undef YOF
 }
 
@@ -287,6 +311,19 @@ static void hub_key(int h) {
     else ui_msg(C_DIM, "That page is off in Settings");
 }
 
+int ui_mx = -1, ui_my = -1, ui_drag_x0 = -1;
+typedef struct { short x, y, w, h; } Zone;
+static Zone zones[32];
+static int nzones;
+int ui_hover(int x, int y, int w, int h) {
+    if (nzones < 32) zones[nzones++] = (Zone){ (short)x, (short)y, (short)w, (short)h };
+    return ui_mx >= x && ui_mx < x + w && ui_my >= y && ui_my < y + h;
+}
+static int in_zone(int x, int y) {
+    for (int i = 0; i < nzones; i++)
+        if (x >= zones[i].x && x < zones[i].x + zones[i].w && y >= zones[i].y && y < zones[i].y + zones[i].h) return 1;
+    return 0;
+}
 typedef struct { short c0, c1, row; int id; HitFn cb; } Hit;
 static Hit hits[400];
 static int nhits;
@@ -548,7 +585,7 @@ static void draw_footer(void) {
         "Up/Dn Ent:load S:save D:delete N:new",
     };
     const char *h = U.screen < NUM_SCR ? hints[U.screen]
-                  : U.screen == SCR_CHART ? "</>:day [ ]:range V:candle M:avg Esc"
+                  : U.screen == SCR_CHART ? (WIDE ? "</>:day [ ]:range V:candle M:avg P:save PNG  Mouse: hover a day, wheel or drag to zoom  Esc" : "</>:day [ ]:range V:candle M:avg P:png Esc")
                   : U.screen == SCR_OPTIONS ? "Up/Dn </>:call/put [ ]:expiry Ent:how many"
                   : U.screen == SCR_HEAT ? "Arrows Ent:open V:colour T:view B/S"
                   : U.screen == SCR_DERIV ? "Up/Dn [ ]:lot B:buy S:sell X:close F4"
@@ -594,7 +631,7 @@ static int wide_screen(int s) {
 }
 static void draw(void) {
     gfx_use_full(wide_screen(U.screen));
-    gfx_nsel = 0; tab_n = 0; nhits = 0;
+    gfx_nsel = 0; tab_n = 0; nhits = 0; nzones = 0;
     gfx_clear(C_BG);
     gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
@@ -840,9 +877,26 @@ static GRect *sel_at(int x) {
 static int has_header(void) {
     return U.screen != SCR_MENU && U.screen != SCR_NEWGAME && U.screen != SCR_SCEN && U.screen != SCR_EDIT && U.screen != SCR_SETTINGS;
 }
+static int m_down, m_dx, m_dy;
 static void mouse_event(int m, int x, int y) {
-    mclick.on = 0;
     int typing = U.t_on || U.cmd_on || U.op_entry;
+    if (m == M_MOVE || m == M_LEAVE) {
+        int was = in_zone(ui_mx, ui_my);
+        if (m == M_LEAVE) { ui_mx = ui_my = -1; m_down = 0; ui_drag_x0 = -1; }
+        else { ui_mx = x; ui_my = y; }
+        if (m_down && ui_drag_x0 < 0 && abs(x - m_dx) > 4 && chart_mouse_in(m_dx, m_dy)) ui_drag_x0 = m_dx;
+        if (was || in_zone(ui_mx, ui_my) || ui_drag_x0 >= 0) U.dirty = 1;
+        return;
+    }
+    if (m == M_LEFT_UP) {
+        if (ui_drag_x0 >= 0) { chart_mouse_drag(ui_drag_x0, x); U.dirty = 1; }
+        m_down = 0; ui_drag_x0 = -1;
+        return;
+    }
+    mclick.on = 0;
+    if (!typing && (m == M_WHEEL_UP || m == M_WHEEL_DOWN) && chart_mouse_in(ui_mx, ui_my)) {
+        chart_mouse_wheel(m == M_WHEEL_UP); U.dirty = 1; return;
+    }
     if (m == M_WHEEL_UP || m == M_WHEEL_DOWN) {
         if (!typing) feed_key(m == M_WHEEL_UP ? K_UP : K_DOWN);
         return;
@@ -867,6 +921,8 @@ static void mouse_event(int m, int x, int y) {
         return;
     }
     if (typing) return;   /* a click never sends or types anything into an open entry */
+    if (chart_mouse_in(x, y)) { m_down = 1; m_dx = x; m_dy = y; return; }   /* the hover moved the cursor; a drag zooms */
+    if (U.screen == SCR_HEAT && heat_click(x, y)) { U.dirty = 1; return; }
     for (int i = nhits - 1; i >= 0; i--) {
         int c = x / CW, ry = ROWY(hits[i].row);
         if (c >= hits[i].c0 && c < hits[i].c1 && y >= ry && y < ry + CH) { hits[i].cb(hits[i].id); U.dirty = 1; return; }
@@ -893,7 +949,10 @@ static void mouse_step(void) {
 void ui_frame(void) {
     int k, got = 0, mx, my;
     while ((k = plat_key()) >= 0) { got = 1; mclick.on = 0; feed_key(k); }
-    if ((k = plat_mouse(&mx, &my)) >= 0) { got = 1; mouse_event(k, mx, my); }   /* one a frame */
+    while ((k = plat_mouse(&mx, &my)) >= 0) {   /* moves all at once, anything else one a frame */
+        got = 1; mouse_event(k, mx, my);
+        if (k != M_MOVE) break;
+    }
     if (mclick.on && !U.dirty) { mouse_step(); got = 1; }
     {   /* colour-blind chart colours apply while the chart is on screen */
         static int cb_on = 0;

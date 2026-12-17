@@ -132,6 +132,13 @@ static int run_script(const char *fn) {
         }
         else if (!strcmp(line, "save")) printf("save %d: %d\n", atoi(arg), save_game(atoi(arg)));
         else if (!strcmp(line, "load")) { printf("load %d: %d\n", atoi(arg), load_game(atoi(arg))); U.have_game = 1; U.screen = SCR_MARKET; U.dirty = 1; ui_frame(); }
+        else if (!strcmp(line, "move") || !strcmp(line, "drag")) {
+            /* move X Y (frame pixels): hover; drag X0 Y0 X1 Y1: press, move, release */
+            int a = 0, b = 0, c = 0, d = 0; sscanf(arg, "%d %d %d %d", &a, &b, &c, &d);
+            if (line[0] == 'm') push_mouse(M_MOVE, a, b);
+            else { push_mouse(M_MOVE, a, b); push_mouse(M_LEFT, a, b); push_mouse(M_MOVE, (a + c) / 2, d); push_mouse(M_MOVE, c, d); push_mouse(M_LEFT_UP, c, d); }
+            for (int i = 0; i < 30; i++) { vclock += 5; ui_frame(); }
+        }
         else if (!strcmp(line, "click") || !strcmp(line, "rclick") || !strcmp(line, "wheel")) {
             /* click COL ROW (a text cell), rclick, wheel up|down; then frames for the selection to walk */
             int c = 0, r = 0; sscanf(arg, "%d %d", &c, &r);

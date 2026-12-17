@@ -364,14 +364,64 @@ static float ma_at(int ai, int back, int len) {
     return (float)(s / len);
 }
 
+/* a bar by days back: 0 = today's live bar */
+static void cbar(int ai, int back, float *o, float *h, float *l, float *c) {
+    const Asset *a = &G.a[ai];
+    if (back <= 0) { *o = a->open; *h = a->hi; *l = a->lo; *c = a->price; return; }
+    int idx = (G.hist_pos - back + HIST * 4) % HIST;
+    *o = bar_open(a, idx); *h = bar_hi(a, idx); *l = bar_lo(a, idx); *c = bar_close(a, idx);
+}
+static struct { int x, y, w, h, n, off, ai; } cplot;   /* the big chart's plot, for the mouse */
+int chart_export_png(void) {
+    if (cplot.n < 2) { ui_msg(C_DN, "Nothing to export yet"); return 0; }
+    char name[48];
+    const Asset *a = &G.a[cplot.ai];
+    snprintf(name, sizeof name, "chart-%s-day%ld.png", a->tk, (long)G.day + 1);
+    /* the whole chart: the title row, the price and volume panes and the day's numbers */
+    int y0 = ROWY(2), y1 = ROWY(R_END);
+    int ok = gfx_png(name, 0, y0, SCR_W, y1 - y0, 2);
+    ui_msg(ok ? C_UP : C_DN, ok ? "Saved %s in the save folder" : "Could not write %s", name);
+    return ok;
+}
+int chart_mouse_in(int x, int y) {
+    return U.screen == SCR_CHART && cplot.n >= 2 && x >= cplot.x && x < cplot.x + cplot.w && y >= cplot.y && y < cplot.y + cplot.h;
+}
+static int back_at(int px) {   /* days back from today under a pixel column */
+    int k = (px - cplot.x) * cplot.n / cplot.w;
+    if (k < 0) k = 0;
+    if (k > cplot.n - 1) k = cplot.n - 1;
+    return cplot.n - 1 - k + cplot.off;
+}
+void chart_mouse_wheel(int up) {
+    int avail = bars_available(cplot.ai), span = cplot.n - 1, pivot = back_at(ui_mx);
+    int ns = up ? span * 3 / 4 : span * 4 / 3 + 1;
+    if (ns < 10) ns = 10;
+    if (ns >= avail) { U.ch_span = 0; U.ch_off = 0; return; }   /* all of it: back to the ranges */
+    /* keep the day under the mouse where it is */
+    double f = (double)(ui_mx - cplot.x) / cplot.w;
+    int off = pivot - (int)((1 - f) * ns + 0.5);
+    if (off < 0) off = 0;
+    if (off + ns > avail) off = avail - ns;
+    U.ch_span = ns; U.ch_off = off;
+}
+void chart_mouse_drag(int x0, int x1) {
+    int b0 = back_at(x0), b1 = back_at(x1);
+    int lo = b0 < b1 ? b0 : b1, hi = b0 < b1 ? b1 : b0;
+    if (hi - lo < 5) return;
+    U.ch_span = hi - lo; U.ch_off = lo; U.ch_cursor = 0;
+}
+
 void scr_chart(void) {
     int ai = U.cur;
     const Asset *a = &G.a[ai];
     char b1[24], b2[24];
     int avail = bars_available(ai);
-    int n = CH_RANGES[U.ch_range];
-    if (n > avail) n = avail;
-    n += 1;                                    /* plus today's live bar */
+    int off = U.ch_span ? U.ch_off : 0;        /* a mouse zoom ends this many days back */
+    if (off > avail - 2) off = avail - 2 > 0 ? avail - 2 : 0;
+    int n = U.ch_span ? U.ch_span : CH_RANGES[U.ch_range];
+    if (n > avail - off) n = avail - off;
+    if (n < 1) n = 1;
+    n += 1;                                    /* plus the bar at the right edge */
     if (U.ch_cursor > n - 1) U.ch_cursor = n - 1;
     if (U.ch_cursor < 0) U.ch_cursor = 0;
 
@@ -381,7 +431,8 @@ void scr_chart(void) {
     gfx_textf(6, 2, C_FG, -1, "%.20s", a->name);
     gfx_text(28, 2, b1, C_FG, -1);
     gfx_text(29 + (int)strlen(b1), 2, b2, pct_color(dc), -1);
-    if (n - 1 >= 365) gfx_text(COLS - 7, 2, " 1y", C_DIM, -1); else gfx_textf(COLS - 7, 2, C_DIM, -1, "%3dd", n - 1);
+    if (U.ch_span) gfx_textf(COLS - 32, 2, C_HI, -1, "zoom %dd, %dd back  Esc: reset", n - 1, off);
+    else if (n - 1 >= 365) gfx_text(COLS - 7, 2, " 1y", C_DIM, -1); else gfx_textf(COLS - 7, 2, C_DIM, -1, "%3dd", n - 1);
 
     /* price on top, volume under it, three lines of the day under the cursor */
     int ib = R_END - 3;                        /* the info lines: 21 on the PicoCalc */
@@ -390,15 +441,22 @@ void scr_chart(void) {
     int vy = ROWY(ib - vrows), vh = vrows * CH - 2;
     gfx_fill(x, y, w, h, C_PANEL);
     gfx_fill(x, vy, w, vh, C_PANEL);
+    cplot.x = x + 2; cplot.y = y; cplot.w = w - 4; cplot.h = vy + vh - y; cplot.n = n; cplot.off = off; cplot.ai = ai;
+    /* the mouse over the chart moves the cursor to its day */
+    if (n >= 2 && ui_hover(x, y, w, vy + vh - y) && ui_mx >= x + 2) {
+        int k = (ui_mx - x - 2) * n / (w - 4);
+        if (k > n - 1) k = n - 1;
+        U.ch_cursor = n - 1 - k;
+    }
     if (CFG.boxed) { gfx_box(x, y, w, h, C_DARK); gfx_box(x, vy, w, vh, C_DARK); }
     if (n < 2) { gfx_text_px(8, y + 8, "New listing: the chart fills in day by day.", C_DIM, -1); }
     else {
         float lo = 1e30f, hi = -1e30f, vmax = 1e-9f;
         for (int k = 0; k < n; k++) {
-            float o, hh, ll, c; bar_at(ai, k, n, &o, &hh, &ll, &c);
+            float o, hh, ll, c; cbar(ai, n - 1 - k + off, &o, &hh, &ll, &c);
             if (ll < lo) lo = ll;
             if (hh > hi) hi = hh;
-            float v = vol_back(ai, n - 1 - k); if (v > vmax) vmax = v;
+            float v = vol_back(ai, n - 1 - k + off); if (v > vmax) vmax = v;
         }
         if (hi <= lo) { hi = lo * 1.01f + 1e-6f; lo *= 0.99f; }
         float pad = (hi - lo) * 0.05f; hi += pad; lo -= pad;
@@ -410,7 +468,7 @@ void scr_chart(void) {
         int ma_len[2] = { 20, 50 }, ma_col[2] = { C_HI, CFG.chart_pal == 2 ? C_LIGHT : C_MAG };
         int mpx[2] = { -1, -1 }, mpy[2] = { 0, 0 };
         for (int k = 0; k < n; k++) {
-            float o, hh, ll, c; bar_at(ai, k, n, &o, &hh, &ll, &c);
+            float o, hh, ll, c; cbar(ai, n - 1 - k + off, &o, &hh, &ll, &c);
             int x0 = x + 2 + (int)((long)k * plot_w / n);
             int x1 = x + 2 + (int)((long)(k + 1) * plot_w / n) - 1;
             int cx = (x0 + x1) / 2;
@@ -432,13 +490,13 @@ void scr_chart(void) {
                 lastx = cx; lasty = cy;
             }
             /* volume */
-            float v = vol_back(ai, n - 1 - k);
+            float v = vol_back(ai, n - 1 - k + off);
             int vhgt = (int)(v / vmax * (vh - 3));
             if (vhgt > 0) gfx_fill(x0 + (x1 - x0 > 2), vy + vh - 1 - vhgt, x1 - x0 > 2 ? x1 - x0 - 1 : 1, vhgt, col == C_UP ? C_UPBG : C_DNBG);
             if (vhgt > 0 && x1 - x0 <= 2) gfx_pixel(cx, vy + vh - 1 - vhgt, col);
             /* moving averages */
             if (U.ch_ma) for (int m = 0; m < 2; m++) {
-                float mv = ma_at(ai, n - 1 - k, ma_len[m]);
+                float mv = ma_at(ai, n - 1 - k + off, ma_len[m]);
                 if (mv <= 0 || mv < lo || mv > hi) { mpx[m] = -1; continue; }
                 int my = YP(mv);
                 if (mpx[m] >= 0) gfx_line(mpx[m], mpy[m], cx, my, ma_col[m]);
@@ -449,13 +507,21 @@ void scr_chart(void) {
         gfx_text_px(x + 3, y + 2, b1, C_DIM, -1);
         gfx_text_px(x + 3, y + h - CH - 1, b2, C_DIM, -1);
         gfx_text_px(x + 3, vy + 1, "vol", C_DIM, -1);
+        /* a drag in progress: the span it will zoom to */
+        if (ui_drag_x0 >= 0 && ui_mx >= 0) {
+            int a0 = ui_drag_x0 < ui_mx ? ui_drag_x0 : ui_mx, a1 = ui_drag_x0 < ui_mx ? ui_mx : ui_drag_x0;
+            if (a0 < x + 2) a0 = x + 2;
+            if (a1 > x + w - 2) a1 = x + w - 2;
+            for (int yy = y + 1; yy < vy + vh - 1; yy += 2) for (int xx = a0 + ((yy / 2) & 1); xx < a1; xx += 2) gfx_pixel(xx, yy, C_HI);
+            gfx_fill(a0, y + 1, 1, vy + vh - y - 2, C_HI); gfx_fill(a1, y + 1, 1, vy + vh - y - 2, C_HI);
+        }
 #undef YP
     }
 
     /* cursor readout */
-    int back = U.ch_cursor;
+    int back = U.ch_cursor + off;
     if (n >= 2) {
-        float o, hh, ll, c; bar_at(ai, n - 1 - back, n, &o, &hh, &ll, &c);
+        float o, hh, ll, c; cbar(ai, back, &o, &hh, &ll, &c);
         char d[24];
         if (back == 0) strcpy(d, "Today"); else fmt_date(d, G.day - back, -1);
         float prev = close_back(ai, back + 1);
@@ -486,12 +552,14 @@ int key_chart(int k) {
     if (k == K_PGDN) { U.ch_cursor -= 10; if (U.ch_cursor < 0) U.ch_cursor = 0; return 1; }
     if (k == K_HOME) { U.ch_cursor = 9999; return 1; }
     if (k == K_END) { U.ch_cursor = 0; return 1; }
-    if (k == '[') { if (U.ch_range > 0) U.ch_range--; return 1; }
-    if (k == ']') { if (U.ch_range < 3) U.ch_range++; return 1; }
+    if (k == '[') { U.ch_span = U.ch_off = 0; if (U.ch_range > 0) U.ch_range--; return 1; }
+    if (k == ']') { U.ch_span = U.ch_off = 0; if (U.ch_range < 3) U.ch_range++; return 1; }
+    if (k == 'p' || k == 'P') { chart_export_png(); return 1; }
+    if (k == K_ESC && U.ch_span) { U.ch_span = U.ch_off = 0; return 1; }
     if (k == 'v' || k == 'V') { U.candles = !U.candles; return 1; }
     if (k == 'm' || k == 'M') { U.ch_ma = !U.ch_ma; return 1; }
-    if (k == K_UP) { step_asset(-1, 0); return 1; }
-    if (k == K_DOWN) { step_asset(1, 0); return 1; }
+    if (k == K_UP) { step_asset(-1, 0); U.ch_span = U.ch_off = 0; return 1; }
+    if (k == K_DOWN) { step_asset(1, 0); U.ch_span = U.ch_off = 0; return 1; }
     if (k == K_ESC || k == 'g' || k == 'G' || k == K_BS) { U.screen = SCR_ASSET; return 1; }
     (void)side;
     return 0;

@@ -59,6 +59,14 @@ Microsoft as a false positive at https://www.microsoft.com/wdsi/filesubmission.
 - **Click a row** in any list (stocks, portfolio, orders, banks, menus...) to
   select it; click the selected row again to open it (Enter).
 - **Scroll wheel** moves up and down, one step a notch. **Right click** is Esc.
+- **Charts:** hover a chart to see that day's date, close and change. On the
+  big chart (2, then Chart) the hover moves the day cursor; the **wheel zooms**
+  around the mouse and **dragging** across it zooms to that span. Esc or
+  `[` `]` goes back to the normal ranges.
+- **Heatmap:** hovering a tile outlines it and shows its numbers on the info
+  line; a click picks it, a second click opens the stock.
+- **P on the big chart** saves it as a PNG (`chart-TICKER-dayN.png`, twice
+  the screen's size) in the `PicoMarket` save folder.
 - In Settings and Help a click picks the item directly; a second click on a
   setting changes it.
 - A click never types into an open entry (a quantity, the ticket or the

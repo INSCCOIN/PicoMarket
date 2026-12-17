@@ -17,7 +17,7 @@
 #include "../../src/ui.h"
 #include "../../src/settings.h"
 #include "view.h"
-#define WIN_BUILD "8"                 /* shown in the title bar: which exe is running */
+#define WIN_BUILD "9"                 /* shown in the title bar: which exe is running */
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) { return (uint32_t)GetTickCount(); }
@@ -83,14 +83,16 @@ int plat_key(void) {
 /* ---------- the mouse ---------- */
 static int mq[32][3], mh, mt;
 static void mpush(int m, int x, int y) {
-    if (m >= M_WHEEL_UP && mh != mt && mq[(mt + 31) % 32][0] == m) return;   /* one wheel step a frame at most */
+    int last = (mt + 31) % 32;
+    if ((m == M_WHEEL_UP || m == M_WHEEL_DOWN) && mh != mt && mq[last][0] == m) return;   /* one wheel step a frame at most */
+    if (m == M_MOVE && mh != mt && mq[last][0] == M_MOVE) { mq[last][1] = x; mq[last][2] = y; return; }   /* only the latest move */
     int n = (mt + 1) % 32; if (n != mh) { mq[mt][0] = m; mq[mt][1] = x; mq[mt][2] = y; mt = n; } }
 int plat_mouse(int *x, int *y) {
     pump();
     if (mh == mt) return -1;
     int *e = mq[mh]; mh = (mh + 1) % 32; *x = e[1]; *y = e[2]; return e[0];
 }
-static int wheel_acc;
+static int wheel_acc, mouse_tracking;
 
 static int vk_map(WPARAM vk) {
     switch (vk) {
@@ -127,6 +129,29 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: {
             int x, y;
             if (view_hit((short)LOWORD(lp), (short)HIWORD(lp), &x, &y)) mpush(msg == WM_LBUTTONDOWN ? M_LEFT : M_RIGHT, x, y);
+            if (msg == WM_LBUTTONDOWN) SetCapture(h);   /* a drag keeps going outside the window */
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            int x = 0, y = 0;
+            ReleaseCapture();
+            if (!view_hit((short)LOWORD(lp), (short)HIWORD(lp), &x, &y)) { x = -1; y = -1; }
+            mpush(M_LEFT_UP, x, y);
+            return 0;
+        }
+        case WM_MOUSEMOVE: {
+            if (!mouse_tracking) {
+                TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 };
+                mouse_tracking = TrackMouseEvent(&t);
+            }
+            int x, y;
+            if (view_hit((short)LOWORD(lp), (short)HIWORD(lp), &x, &y)) mpush(M_MOVE, x, y);
+            else mpush(M_LEAVE, 0, 0);
+            return 0;
+        }
+        case WM_MOUSELEAVE: {
+            mpush(M_LEAVE, 0, 0);
+            mouse_tracking = 0;
             return 0;
         }
         case WM_MOUSEWHEEL:

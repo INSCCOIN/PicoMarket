@@ -70,6 +70,11 @@ static inline void put(int x, int y, int c) {
     else       *p = (*p & 0x0F) | ((c & 15) << 4);
 }
 
+int gfx_get(int x, int y) {   /* the colour index at a frame pixel (outside any view) */
+    if ((unsigned)x >= (unsigned)fbw || (unsigned)y >= (unsigned)fbh) return 0;
+    uint8_t b = fb[y * (fbw / 2) + (x >> 1)];
+    return (x & 1) ? b & 15 : b >> 4;
+}
 void gfx_pixel(int x, int y, int c) {
     if ((unsigned)x < (unsigned)SCR_W && (unsigned)y < (unsigned)SCR_H) put(x, y, c);
 }

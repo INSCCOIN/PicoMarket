@@ -64,6 +64,7 @@ typedef struct {
     int confirm_slot, confirm_key;
     /* full-screen chart */
     int ch_range, ch_cursor, ch_ma, ch_back;
+    int ch_span, ch_off;      /* a mouse zoom: days shown and days back from today at the right edge; 0 = the range */
     /* options chain */
     int op_exp, op_row, op_put, op_qty;
     int op_typed, op_entry;   /* op_entry: typing a quantity (Enter started it) */
@@ -105,6 +106,15 @@ void scr_help(void);
 void book_side(int col, int row, int ai, int asks);
 void detail_pane(int ai, int c0, int r0, int r1);   /* one asset: chart, book, news (wide screens) */   /* four levels a side, 21 columns */
 /* a clickable span drawn this frame: a left click on it calls cb(id, already) */
+/* the mouse over the frame: frame pixels, -1 when it is outside; drag_x0 is
+ * where a left-button drag started (-1 when none) */
+extern int ui_mx, ui_my, ui_drag_x0;
+int ui_hover(int x, int y, int w, int h);   /* 1 when the mouse is in the box; the box is watched for redraws */
+void chart_mouse_wheel(int up);            /* the big chart: zoom in or out around the mouse */
+void chart_mouse_drag(int x0, int x1);     /* the big chart: zoom to the dragged span */
+int  chart_mouse_in(int x, int y);
+int  heat_click(int x, int y);             /* the heatmap: 1 when a tile took the click */
+int  chart_export_png(void);               /* the big chart to a PNG file next to the saves */
 typedef void (*HitFn)(int id);
 void ui_hit(int c0, int row, int w, int id, HitFn cb);
 void fund_lines(int ai, int c0, int r0, int r1);   /* an asset's fundamentals, a line each */
