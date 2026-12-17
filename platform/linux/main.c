@@ -25,6 +25,7 @@
 #include <linux/kd.h>
 #include "../../src/ui.h"
 #include "../../src/font6x12.h"
+#include "../../src/settings.h"
 
 /* ---------- time ---------- */
 uint32_t plat_ms(void) {
@@ -111,7 +112,32 @@ static void sp_mover(int x0, int row, const Asset *a, double d) {
     snprintf(t, sizeof t, "%+6.1f%%", d * 100); sp_text(x0, 6, row, t, pc(d));
 }
 
-static void side_left(int x0) {   /* the market */
+/* the n biggest movers today: down = 1 for fallers; crypto = 1 only coins */
+static int top_movers(int *L, int max, int down, int crypto) {
+    int n = 0;
+    for (int k = 0; k < max; k++) {
+        int best = -1; double bv = 0;
+        for (int i = 0; i < G.nassets; i++) {
+            const Asset *a = &G.a[i];
+            if (a->delisted || asset_hidden(a) || a->bond || a->prev_close <= 0) continue;
+            if (crypto && !a->crypto) continue;
+            int used = 0; for (int j = 0; j < n; j++) used |= L[j] == i;
+            if (used) continue;
+            double d = a->price / a->prev_close - 1;
+            if ((down ? -d : d) > bv) { bv = down ? -d : d; best = i; }
+        }
+        if (best < 0) break;
+        L[n++] = best;
+    }
+    return n;
+}
+static double day_chg(const Asset *a) { return a->prev_close > 0 ? a->price / a->prev_close - 1 : 0; }
+static void sp_title(int x0, int row, const char *t, int c) { sp_band(x0, row, C_PANEL); sp_text(x0, 0, row, t, c); }
+static void sp_pct(int x0, int row, const char *lbl, double v, int c) {
+    char b[24]; snprintf(b, sizeof b, "%-6s%6.2f%%", lbl, v * 100); sp_text(x0, 0, row, b, c);
+}
+
+static void side_market(int x0) {   /* the index, the day's movers, the economy */
     char b[32];
     sp_band(x0, 0, C_PANEL); sp_text(x0, 0, 0, "MARKET", C_HI);
     if (G.idx_base > 0) {
@@ -121,24 +147,7 @@ static void side_left(int x0) {   /* the market */
         snprintf(b, sizeof b, "PX %.0f", px); sp_text(x0, 0, 1, b, C_FG);
         snprintf(b, sizeof b, "%+.2f%%", d * 100); sp_text(x0, 0, 2, b, pc(d));
     }
-    /* the day's biggest moves, up and down */
-    int up[6], dn[6], nu = 0, nd = 0;
-    for (int pass = 0; pass < 2; pass++) {
-        int *L = pass ? dn : up, *n = pass ? &nd : &nu;
-        for (int k = 0; k < 6; k++) {
-            int best = -1; double bv = 0;
-            for (int i = 0; i < G.nassets; i++) {
-                const Asset *a = &G.a[i];
-                if (a->delisted || asset_hidden(a) || a->bond || a->prev_close <= 0) continue;
-                int used = 0; for (int j = 0; j < *n; j++) used |= L[j] == i;
-                if (used) continue;
-                double d = a->price / a->prev_close - 1;
-                if ((pass ? -d : d) > bv) { bv = pass ? -d : d; best = i; }
-            }
-            if (best < 0) break;
-            L[(*n)++] = best;
-        }
-    }
+    int up[6], dn[6], nu = top_movers(up, 6, 0, 0), nd = top_movers(dn, 6, 1, 0);
     sp_band(x0, 4, C_PANEL); sp_text(x0, 0, 4, "UP TODAY", C_UP);
     for (int k = 0; k < nu; k++) sp_mover(x0, 5 + k, &G.a[up[k]], G.a[up[k]].price / G.a[up[k]].prev_close - 1);
     if (!nu) sp_text(x0, 0, 5, "none", C_DARK);
@@ -153,7 +162,7 @@ static void side_left(int x0) {   /* the market */
     snprintf(b, sizeof b, "10y  %.2f%%", G.m.y10 * 100); sp_text(x0, 0, 23, b, C_DIM);
 }
 
-static void side_right(int x0) {   /* you */
+static void side_you(int x0) {   /* your money, holdings and bank */
     char b[32], m[24];
     const Account *me = &G.acc[0];
     double eq = equity_of(0), day = eq - me->eq_prev;
@@ -196,21 +205,126 @@ static void side_right(int x0) {   /* you */
     }
 }
 
+static void side_movers(int x0) {
+    int up[11], dn[11], nu = top_movers(up, 11, 0, 0), nd = top_movers(dn, 11, 1, 0);
+    sp_title(x0, 0, "UP TODAY", C_UP);
+    for (int k = 0; k < nu; k++) sp_mover(x0, 1 + k, &G.a[up[k]], day_chg(&G.a[up[k]]));
+    if (!nu) sp_text(x0, 0, 1, "none", C_DARK);
+    sp_title(x0, 12, "DOWN TODAY", C_DN);
+    for (int k = 0; k < nd; k++) sp_mover(x0, 13 + k, &G.a[dn[k]], day_chg(&G.a[dn[k]]));
+    if (!nd) sp_text(x0, 0, 13, "none", C_DARK);
+}
+
+static void side_holdings(int x0) {
+    sp_title(x0, 0, "HOLDINGS", C_HI);
+    int used[24], n = 0;
+    for (int k = 0; k < 24; k++) {
+        int best = -1; double bv = 0;
+        for (int i = 0; i < G.nassets; i++) {
+            if (!G.ppos[i]) continue;
+            int u = 0; for (int j = 0; j < n; j++) u |= used[j] == i;
+            if (u) continue;
+            double v = fabs((double)G.ppos[i] * G.a[i].price);
+            if (v > bv) { bv = v; best = i; }
+        }
+        if (best < 0) break;
+        used[n++] = best;
+    }
+    for (int k = 0; k < n; k++) {
+        const Asset *a = &G.a[used[k]]; float avg = G.pavg[used[k]];
+        sp_mover(x0, 1 + k, a, avg > 0 ? (a->price / avg - 1) * (G.ppos[used[k]] > 0 ? 1 : -1) : 0);
+    }
+    if (!n) { sp_text(x0, 0, 1, "nothing yet", C_DARK); sp_text(x0, 0, 2, "B buys", C_DARK); }
+}
+
+static void side_watch(int x0) {   /* the watchlist: price and day change */
+    sp_title(x0, 0, "WATCHLIST", C_HI);
+    int row = 1;
+    for (int k = 0; k < G.nwatch && row < 24; k++) {
+        const Asset *a = &G.a[G.watch[k]];
+        if (a->delisted) continue;
+        char b[16];
+        sp_mover(x0, row++, a, day_chg(a));
+        snprintf(b, sizeof b, "%12.*f", a->price >= 1000 ? 0 : a->price >= 10 ? 2 : 4, a->price);
+        sp_text(x0, 0, row++, b, C_DIM);
+    }
+    if (row == 1) { sp_text(x0, 0, 1, "empty", C_DARK); sp_text(x0, 0, 2, "W on a stock", C_DARK); sp_text(x0, 0, 3, "adds it", C_DARK); }
+}
+
+static void side_crypto(int x0) {
+    char b[24];
+    sp_title(x0, 0, "CRYPTO", C_CYAN);
+    if (G.cidx_base > 0) {
+        double px = 1000.0 * index_value(1) / G.cidx_base;
+        snprintf(b, sizeof b, "index %.0f", px); sp_text(x0, 0, 1, b, C_FG);
+    }
+    sp_text(x0, 0, 2, G.m.c_bull ? "bull market" : "bear market", G.m.c_bull ? C_UP : C_DN);
+    int row = 4, any = 0;
+    sp_title(x0, 3, "COINS TODAY", C_HI);
+    for (int i = 0; i < G.nassets && row < 25; i++) {
+        const Asset *a = &G.a[i];
+        if (!a->crypto || a->delisted || asset_hidden(a)) continue;
+        sp_mover(x0, row++, a, day_chg(a)); any = 1;
+    }
+    if (!any) sp_text(x0, 0, 4, CFG.f_crypto ? "no coins" : "crypto off", C_DARK);
+}
+
+static void side_economy(int x0) {
+    char b[24];
+    static const char *PH[] = { "expansion", "peak", "contraction", "trough", "recovery" };
+    sp_title(x0, 0, "ECONOMY", C_HI);
+    if (G.m.phase < 5) sp_text(x0, 0, 1, PH[G.m.phase], C_FG);
+    snprintf(b, sizeof b, "%d days left", G.m.phase_left); sp_text(x0, 0, 2, b, C_DIM);
+    sp_pct(x0, 4, "GDP", G.m.gdp, G.m.gdp >= 0 ? C_UP : C_DN);
+    sp_pct(x0, 5, "infl.", G.m.infl, G.m.infl > 0.04f ? C_ORANGE : C_FG);
+    sp_pct(x0, 6, "unemp", G.m.unemp, C_FG);
+    sp_title(x0, 8, "RATES", C_HI);
+    sp_pct(x0, 9, "policy", G.m.rate, C_FG);
+    sp_pct(x0, 10, "2y", G.m.y2, C_FG);
+    sp_pct(x0, 11, "10y", G.m.y10, C_FG);
+    sp_pct(x0, 12, "hy +", G.m.hy, C_DIM);
+    if (G.m.inverted) sp_text(x0, 0, 13, "curve inverted", C_DN);
+    if (G.m.exp_d) { snprintf(b, sizeof b, "next %+.2f%%", G.m.exp_d * 100); sp_text(x0, 0, 14, b, G.m.exp_d > 0 ? C_ORANGE : C_UP); }
+    sp_title(x0, 16, "MOOD", C_HI);
+    snprintf(b, sizeof b, "stocks %+.2f", G.m.sentiment); sp_text(x0, 0, 17, b, G.m.sentiment >= 0 ? C_UP : C_DN);
+    snprintf(b, sizeof b, "crypto %+.2f", G.m.c_sent); sp_text(x0, 0, 18, b, G.m.c_sent >= 0 ? C_UP : C_DN);
+}
+
+static void side_panel(int which, int x0) {
+    switch (which) {
+        case SP_MARKET: side_market(x0); break;
+        case SP_MOVERS: side_movers(x0); break;
+        case SP_YOU: side_you(x0); break;
+        case SP_HOLDINGS: side_holdings(x0); break;
+        case SP_WATCH: side_watch(x0); break;
+        case SP_CRYPTO: side_crypto(x0); break;
+        case SP_ECONOMY: side_economy(x0); break;
+        default: break;
+    }
+}
+
 static void side_draw(void) {
     static uint32_t next;
-    if (!fb || side_w < SP_COLS * CW || (int32_t)(plat_ms() - next) < 0) return;
+    static int last_l = -1, last_r = -1;
+    if (!fb || side_w < SP_COLS * CW) return;
+    /* a change in Settings shows at once; otherwise twice a second */
+    if (CFG.side_left == last_l && CFG.side_right == last_r && (int32_t)(plat_ms() - next) < 0) return;
+    last_l = CFG.side_left; last_r = CFG.side_right;
     next = plat_ms() + 500;
     sp_clear(0); sp_clear(off_x + SCR_W);
-    if (!U.have_game || (U.screen == SCR_MENU || U.screen == SCR_NEWGAME || U.screen == SCR_SETTINGS || U.screen == SCR_SCEN || U.screen == SCR_EDIT)) {
-        sp_text(off_x - side_w + 0, 0, 1, "PicoMarket", C_HI);
-        sp_text(off_x - side_w + 0, 0, 2, "for Linux", C_DIM);
+    if (!U.have_game || (U.screen == SCR_MENU || U.screen == SCR_NEWGAME || U.screen == SCR_SCEN || U.screen == SCR_EDIT)) {
+        sp_text(off_x - side_w, 0, 1, "PicoMarket", C_HI);
+        sp_text(off_x - side_w, 0, 2, "for Linux", C_DIM);
         return;
     }
-    side_left(off_x - side_w);
-    side_right(off_x + SCR_W);
+    side_panel(CFG.side_left, off_x - side_w);
+    side_panel(CFG.side_right, off_x + SCR_W);
     /* thin rules between the panels and the game */
     int bp = fb_bpp / 8; uint32_t v = pack(PALETTE[C_DARK]);
-    for (int y = 0; y < fb_h; y++) { put(fb + (size_t)y * fb_stride + (off_x - 1) * bp, v); put(fb + (size_t)y * fb_stride + (off_x + SCR_W) * bp, v); }
+    for (int y = 0; y < fb_h; y++) {
+        if (CFG.side_left != SP_OFF) put(fb + (size_t)y * fb_stride + (off_x - 1) * bp, v);
+        if (CFG.side_right != SP_OFF) put(fb + (size_t)y * fb_stride + (off_x + SCR_W) * bp, v);
+    }
 }
 
 static int tty_graphics;
@@ -240,6 +354,7 @@ static int fb_open(void) {
     off_x = (fb_w - SCR_W) / 2; off_y = (fb_h - SCR_H) / 2;
     if (off_y < 0) off_y = 0;   /* a short screen: the top stays (header first) */
     side_w = off_x;
+    plat_side_panels = side_w >= SP_COLS * CW;   /* Settings offers the panels */
     /* the console's text cursor and messages stay off the picture */
     if (!test && ioctl(STDIN_FILENO, KDSETMODE, KD_GRAPHICS) == 0) tty_graphics = 1;
     return 1;

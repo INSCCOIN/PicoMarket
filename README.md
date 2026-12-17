@@ -27,15 +27,28 @@ program for small Linux devices with a **480x320** screen.
   80 pixels each side for the side panels. Other sizes work too: the game
   is centred and the panels appear when the margins are wide enough
   (at least 78 pixels).
-- **The side panels** update about twice a second, in the theme's colours:
-  - **Left, the market:** the PX index and its day change; **Up today** and
-    **Down today**, the six biggest gainers and losers (bonds left out);
-    **Economy**, the phase of the cycle, the policy rate and the 10-year
+- **The side panels** update about twice a second, in the theme's colours.
+  Choose what each shows in **Settings > Side panels** (the last section;
+  it only appears when the screen has room). The choices:
+  - **Market** (left by default): the PX index and its day change, the six
+    biggest gainers and losers, the economic phase, policy rate and 10-year
     yield.
-  - **Right, you:** net worth, today's change, cash and total return;
-    **Holdings**, up to 14 of your biggest positions with their P&L;
-    **Bank**, your deposits and debt (when you have any).
-  - On the main menu and setup screens they show only the name.
+  - **You** (right by default): net worth, today's change, cash, total
+    return, up to 14 of your biggest holdings with their P&L, and your bank
+    deposits and debt.
+  - **Movers:** the 11 biggest gainers and 11 biggest losers today.
+  - **Holdings:** up to 24 of your positions, biggest first, with their P&L.
+  - **Watchlist:** each watched asset with its day change and price.
+  - **Crypto:** the crypto index, bull or bear market, and every coin's day
+    change.
+  - **Economy:** the cycle phase and days left, GDP, inflation,
+    unemployment, policy rate, 2y and 10y yields, the high-yield spread, an
+    inverted curve, the next expected rate move and market mood.
+  - **Off:** leaves that margin blank.
+
+  Changes show at once, so you can watch them while in Settings. They are
+  saved in `settings.config` as `side_left` and `side_right`. On the main
+  menu the panels show only the name.
 - **The keyboard** is read from the terminal the program is started in, so
   any keyboard on the device works.
 - **Saves** go to a `PicoMarket/` folder next to the program, with the same

@@ -33,6 +33,7 @@ static const char *const L_NUMS[] = { "1,234,567.89", "1.23M" };
 static const char *const L_PDEC[] = { "Auto", "0", "1", "2", "3", "4", "6" };
 static const char *const L_DATE[] = { "Mon 3 Y1", "Day 45", "Hidden" };
 static const char *const L_REP[] = { "Off", "Slow", "Normal", "Fast" };
+static const char *const L_SIDE[] = { "Market", "Movers", "You", "Holdings", "Watchlist", "Crypto", "Economy", "Off" };
 static const char *const L_CSV[] = { "Every day", "Every week", "Every month", "Only on save" };
 
 #define HEAD(t)            { V_HEAD, t, 0, 0, 0, 0, 0, 0, 0, 0 }
@@ -88,8 +89,12 @@ static const SItem SITEMS[] = {
     LST("Arrow key repeat", key_repeat, L_REP),
     HEAD("SD CARD"),
     ACT("SD card & save files...", A_SDCARD), ACT("Restore defaults", A_DEFAULTS), ACT("Save settings & back", A_BACK),
+    /* only where the screen has room for them: keep these three last */
+    HEAD("SIDE PANELS  (the screen's margins)"),
+    LST("Left panel", side_left, L_SIDE), LST("Right panel", side_right, L_SIDE),
 };
-#define NSI (int)(sizeof SITEMS / sizeof SITEMS[0])
+#define NSI_ALL (int)(sizeof SITEMS / sizeof SITEMS[0])
+#define NSI (plat_side_panels ? NSI_ALL : NSI_ALL - 3)
 #define SET_ROWS 20
 
 static void item_val(const SItem *it, char *val) {

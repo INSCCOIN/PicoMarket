@@ -136,6 +136,7 @@ void settings_defaults(void) {
     CFG.f_options = CFG.f_crypto = CFG.f_short = CFG.f_advorders = 1;
     CFG.f_ipo = CFG.f_bankrupt = CFG.f_takeover = CFG.f_news = CFG.f_earnings = CFG.f_leaders = CFG.f_splits = CFG.f_bonds = CFG.f_etfs = CFG.f_tips = CFG.f_futures = CFG.fut_roll = 1;
     CFG.f_tax = 0; CFG.tax_rate = 20; CFG.tax_lt_rate = 10; CFG.tax_lt_days = 252; CFG.tax_when = 0; CFG.tax_income = 1;
+    CFG.side_left = SP_MARKET; CFG.side_right = SP_YOU;
     CFG.fees = FEE_PCT; CFG.start_cash = 3; CFG.custom_cash = 100000; CFG.drip = 0; CFG.chart_pal = 0; CFG.explain = 1; CFG.cpu_speed = 1; CFG.cpu_dynamic = 0; CFG.font = 0; CFG.volatility = VOL_NORMAL;
     CFG.money_dec = 2; CFG.price_dec = 0; CFG.date_fmt = DATE_MONTH;
     CFG.hdr_date = CFG.hdr_speed = CFG.hdr_equity = CFG.hdr_return = 1;
@@ -167,6 +168,7 @@ void settings_apply(void) {
     CFG.tax_lt_days = clampi(CFG.tax_lt_days, 0, 2520); CFG.tax_when = clampi(CFG.tax_when, 0, 1);
     CFG.cpu_speed = clampi(CFG.cpu_speed, 0, NUM_CPU - 1);
     CFG.chart_pal = clampi(CFG.chart_pal, 0, 2);
+    CFG.side_left = clampi(CFG.side_left, 0, NUM_SIDE - 1); CFG.side_right = clampi(CFG.side_right, 0, NUM_SIDE - 1);
     CFG.custom_cash = clampi(CFG.custom_cash, CUSTOM_CASH_MIN, CUSTOM_CASH_MAX);
     CFG.volatility = clampi(CFG.volatility, 0, 2);
     CFG.money_dec = clampi(CFG.money_dec, 0, 2);
@@ -209,6 +211,8 @@ static const char *const CPUK[] = { "125", "150", "200", "250", "276", "300" };
 static const char *const FONTK[] = { "spleen", "tamzen", "gohu", "crisp" };
 static const char *const DRIPK[] = { "off", "stocks", "bonds", "all" };
 static const char *const CHARTK[] = { "standard", "hollow", "colourblind" };
+static const char *const SIDEK[] = { "market", "movers", "you", "holdings", "watchlist", "crypto", "economy", "off" };
+int plat_side_panels;
 static const char *const PDECK[] = { "auto", "0", "1", "2", "3", "4", "6" };
 
 /* one line per setting: key, comment (printed above it), value */
@@ -230,6 +234,8 @@ static const Key KEYS[] = {
     B("bold_text", 0, bold),
     E("chart_colours", "chart_colours: standard, hollow (hollow up candles) or colourblind (blue/orange, hollow up)", chart_pal, CHARTK),
     E("tab_bar", "tab_bar: top or bottom", tabs_bottom, TABPOS),
+    E("side_left", "side panels on wide screens: market movers you holdings watchlist crypto economy off", side_left, SIDEK),
+    E("side_right", 0, side_right, SIDEK),
     E("panels", "panels: plain or boxed", boxed, PANELS),
     E("numbers", "numbers: full (1,234,567.89) or short (1.23M)", short_nums, NUMK),
     N("money_decimals", "money_decimals: 0-2", money_dec, 0, 0),

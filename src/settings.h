@@ -52,7 +52,11 @@ typedef struct {
     int key_repeat;      /* 0 off, 1 slow, 2 normal, 3 fast */
     /* trade journal: PicoMarket/trades.csv and networth.csv */
     int csv_on, csv_trades, csv_options, csv_networth, csv_events, csv_every;
+    /* side panels, on screens wider than the game (the Linux build) */
+    int side_left, side_right;
 } Settings;
+enum { SP_MARKET, SP_MOVERS, SP_YOU, SP_HOLDINGS, SP_WATCH, SP_CRYPTO, SP_ECONOMY, SP_OFF, NUM_SIDE };
+extern int plat_side_panels;   /* set by a platform with room for side panels */
 
 extern const double START_CASH[NUM_START_CASH];
 void   chart_colours(int on);    /* swap in the colour-blind chart colours (chart screen only) */
