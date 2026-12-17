@@ -653,6 +653,23 @@ static int selftest(void) {
               "bank amounts: 1.5k 2T 1qa deposit, 500 and 1.5t withdraw, 5x refused (%.0f %.0f %.0f %.0f %.0f %.0f)", d1, d2, d3, w1, w2, bad);
     }
 
+    /* buy and sell quantities take short numbers too */
+    {
+        new_world(9, 4); G.acc[0].cash = 1e12; CFG.fees = FEE_NONE;
+        int ai = 0; while (G.a[ai].crypto || G.a[ai].bond || G.a[ai].etf) ai++;
+        char cmd[64];
+        snprintf(cmd, sizeof cmd, "buy %s 2.5k", G.a[ai].tk); run_command(cmd);
+        for (int i = 0; i < 3; i++) sim_tick();
+        double p1 = G.ppos[ai];
+        snprintf(cmd, sizeof cmd, "sell %s 1K", G.a[ai].tk); run_command(cmd);
+        for (int i = 0; i < 3; i++) sim_tick();
+        double p2 = G.ppos[ai];
+        snprintf(cmd, sizeof cmd, "buy %s 3zz", G.a[ai].tk); run_command(cmd);
+        for (int i = 0; i < 3; i++) sim_tick();
+        CHECK(p1 == 2500 && p2 == 1500 && G.ppos[ai] == 1500, "trade quantities: buy 2.5k, sell 1K, 3zz refused (%.0f %.0f %.0f)", p1, p2, G.ppos[ai]);
+        settings_defaults(); settings_apply();
+    }
+
     /* this round: new admin commands, reinvested dividends, reversed sorts, rate shock */
     {
         new_world(22, 8);

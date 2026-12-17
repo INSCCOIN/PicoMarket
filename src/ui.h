@@ -153,6 +153,7 @@ int  ticket_key(int k);
 void cmd_draw(void);
 int  cmd_key(int k);
 void run_command(const char *line);
+int  money_arg(const char *t, double *v);   /* "5000", "$5,000", "2.5k", "1b", "3t", "1qa": 1 if a number */
 #define NSPEED 15   /* the Windows build tops out at x100 */
 #define SPEED_DEFAULT 4    /* x2 */
 extern const char *const SPEED_TXT[NSPEED];

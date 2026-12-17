@@ -556,7 +556,7 @@ int drv_command(int side, const char *tk, const char *qs) {
     double have = G.d[i].qty, q;
     if (!qs) { U.dsel = i; U.screen = SCR_DERIV; return 1; }
     if (!strcmp(qs, "all") || !strcmp(qs, "ALL")) q = fabs(have);
-    else q = atof(qs);
+    else if (!money_arg(qs, &q)) { ui_msg(C_DN, "'%s' is not a quantity (e.g. 5, 10k, 1m)", qs); return 1; }
     double st = drv_step(i);
     q = floor(q / st + 1e-9) * st;
     if (q <= 0) { ui_msg(C_DN, "%s trades in steps of %g", DRV_TK[i], st); return 1; }

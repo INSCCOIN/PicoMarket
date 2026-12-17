@@ -84,6 +84,8 @@ selected on the Bank screen is used. Amounts take `5000`, `5k`, `1.5m`, `$2,000`
 Amounts can be short: `deposit 1b`, `withdraw 250k`, `borrow 2.5m 10y monthly`,
 `repay 1t`. The suffixes are the ones the screens show: `k`, `m`, `b`, `t`,
 `qa`, `qi`, `sx` (any case); `$` and commas are ignored (`$1,500`).
+Buy and sell quantities take them too: `buy ACME 2.5k`, `sell BTC 1k`, and
+in the trade ticket type `2.5k` in the quantity box.
 | `help CMD` | How to use one command, e.g. `help borrow` |
 
 On the Bank screen (`7`): `←`/`→` choose a bank, `D` deposit, `W` withdraw,

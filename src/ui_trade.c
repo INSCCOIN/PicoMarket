@@ -85,7 +85,7 @@ static float *price_field(void) {
 static void commit_edit(void) {
     if (!U.t_edit) return;
     U.t_edit = 0;
-    float v = (float)atof(U.t_buf);
+    double dv; float v = money_arg(U.t_buf, &dv) ? (float)dv : (float)atof(U.t_buf);
     const Asset *a = &G.a[U.t.asset];
     switch (U.t_field) {
         case TF_QTY: (void)a; U.t.qty = qty_round(0, U.t.asset, U.t.side, v); t_preset = -1; break;
@@ -130,6 +130,12 @@ int ticket_key(int k) {
             int n = (int)strlen(U.t_buf);
             if (n < 14) { U.t_buf[n] = (char)k; U.t_buf[n + 1] = 0; }
         }
+        return 1;
+    }
+    /* short numbers while typing a quantity: 2.5k, 1m, 3b */
+    if (U.t_edit && U.t_field == TF_QTY && k < 128 && k > 0 && strchr("kmbtqaisxKMBTQAISX", k)) {
+        int n = (int)strlen(U.t_buf);
+        if (n && n < 14) { U.t_buf[n] = (char)k; U.t_buf[n + 1] = 0; }
         return 1;
     }
     if (k == K_BS) {
@@ -483,7 +489,6 @@ static int asset_arg(int i) {
     return ai;
 }
 
-static int money_arg(const char *t, double *v);
 
 /* help CMD: the usage line of one command */
 static const char *cmd_usage(const char *c) {
@@ -508,7 +513,7 @@ static void trade_cmd(int side) {
     float qv = 0;
     if (eq(qs, "all") || eq(qs, "max")) all = 1;
     else if (qs[0] == '$') { double d; if (!money_arg(qs, &d)) { ui_msg(C_DN, "'%s' is not an amount", qs); return; } dollars = 1; qv = (float)d; }
-    else qv = (float)atof(qs);
+    else { double d; if (!money_arg(qs, &d) || !(d > 0)) { ui_msg(C_DN, "'%s' is not a quantity (e.g. 50, 2.5k, 1m)", qs); return; } qv = (float)d; }
     for (int i = 3; i < ntok; i++) {
         if ((eq(tok[i], "@") || eq(tok[i], "at") || eq(tok[i], "limit")) && i + 1 < ntok) { o.type = OT_LIMIT; o.price = (float)atof(tok[++i]); }
         else if (tok[i][0] == '@' && tok[i][1]) { o.type = OT_LIMIT; o.price = (float)atof(tok[i] + 1); }
@@ -606,7 +611,7 @@ static int term_months(const char *t) {
 }
 
 /* "5000", "$5,000", "5k", "2.5m", "1b", "3t", "1qa": 1 if it was money */
-static int money_arg(const char *t, double *v) {
+int money_arg(const char *t, double *v) {
     char b[24]; int n = 0;
     if (*t == '$') t++;
     for (; *t && n < 22; t++) if (*t != ',') b[n++] = *t;
