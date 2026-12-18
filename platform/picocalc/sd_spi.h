@@ -9,3 +9,4 @@ uint32_t sd_sectors(void);
 int  sd_read_blocks(uint32_t lba, uint8_t *buf, int n);
 int  sd_write_blocks(uint32_t lba, const uint8_t *buf, int n);
 int  sd_sync(void);
+const char *sd_error(void);   /* why the last sd_init failed, or "ok" */

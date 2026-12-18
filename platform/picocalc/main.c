@@ -210,27 +210,41 @@ void plat_fs_rescan(void) {
     fs_retry_at = 0;
 }
 
+/* Mounting is tried at start-up, on R (rescan) and when saving or loading.
+ * Screens that only look (the menu's autosave line) retry a missing card at
+ * most every 20 s, and a try that finds no card takes well under a second. */
+static char fs_err[64] = "No SD card found";
 int plat_fs_ready(void) {
     if (fs_mounted) return 1;
     uint32_t now = plat_ms();
     if (fs_retry_at && (int32_t)(now - fs_retry_at) < 0) return 0;   /* don't stall every frame */
-    fs_retry_at = now + 3000;
-    if (f_mount(&fs, "", 1) != FR_OK) { sd_deinit(); return 0; }
-    FRESULT r = f_mkdir("PicoMarket");
-    if (r != FR_OK && r != FR_EXIST) { f_unmount(""); sd_deinit(); return 0; }
+    FRESULT r = f_mount(&fs, "", 1);
+    fs_retry_at = plat_ms() + 20000;
+    if (r != FR_OK) {
+        if (!sd_ready()) snprintf(fs_err, sizeof fs_err, "No SD card: %s", sd_error());
+        else if (r == FR_NO_FILESYSTEM) snprintf(fs_err, sizeof fs_err, "SD card not FAT32/exFAT: reformat it");
+        else snprintf(fs_err, sizeof fs_err, "SD card read error (FatFs %d)", (int)r);
+        f_unmount(""); sd_deinit(); return 0;
+    }
+    r = f_mkdir("PicoMarket");
+    if (r != FR_OK && r != FR_EXIST) {
+        snprintf(fs_err, sizeof fs_err, r == FR_WRITE_PROTECTED || r == FR_DENIED ? "SD card is read-only" : "SD card: can't make PicoMarket (FatFs %d)", (int)r);
+        f_unmount(""); sd_deinit(); return 0;
+    }
     f_mkdir("PicoMarket/Challenges");                 /* custom scenarios and challenges */
     fs_mounted = 1;
     DWORD freec; FATFS *pfs;
     float tot = sd_sectors() / 2097152.0f;           /* GB */
+    const char *kind = fs.fs_type == FS_EXFAT ? "exFAT" : fs.fs_type == FS_FAT32 ? "FAT32" : "FAT";
     if (f_getfree("", &freec, &pfs) == FR_OK) {
         float fr = (float)freec * pfs->csize / 2097152.0f;
-        snprintf(fs_desc, sizeof fs_desc, "SD card ready: %.1f GB, %.1f GB free", tot, fr);
-    } else snprintf(fs_desc, sizeof fs_desc, "SD card ready: %.1f GB", tot);
+        snprintf(fs_desc, sizeof fs_desc, "SD card ready: %.1f GB %s, %.1f GB free", tot, kind, fr);
+    } else snprintf(fs_desc, sizeof fs_desc, "SD card ready: %.1f GB %s", tot, kind);
     return 1;
 }
 
 int plat_fs_info(char *buf, int len) {
-    if (!plat_fs_ready()) { snprintf(buf, len, "No SD card found"); return 0; }
+    if (!plat_fs_ready()) { snprintf(buf, len, "%s", fs_err); return 0; }
     snprintf(buf, len, "%s", fs_desc);
     return 1;
 }
@@ -371,7 +385,7 @@ static void kbd_light(uint8_t v) {
 /* ---------------- step-by-step check (also run before the game) ---------------- */
 static int drow = 1;
 static volatile const char *boot_stage = "start";
-#define BUILD_TAG "V5 build 19"
+#define BUILD_TAG "V5 build 20"
 static const char *as_file, *as_func, *as_expr; static int as_line;
 extern char end, __StackLimit;
 static int heap_used(void) { extern void *_sbrk(int); return (int)((char *)_sbrk(0) - &end); }
