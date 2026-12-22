@@ -1,17 +1,20 @@
 package com.insccoin.picomarket;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.util.Log;
-import android.view.Surface;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
-/** The C game and the one thread it lives on. Everything native runs there. */
+/** The C game and the one thread it lives on. Questions and commands go in, JSON comes back on the UI thread. */
 final class Game implements Runnable {
-    interface Listener { void onStatus(String status); }
-
     static { System.loadLibrary("picomarket"); }
 
     private static Game instance;
@@ -24,71 +27,68 @@ final class Game implements Runnable {
     }
 
     private final LinkedBlockingQueue<Runnable> queue = new LinkedBlockingQueue<>();
-    private volatile Listener listener;
-    private boolean ready, active, resend;      // game thread only
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private volatile Runnable changed;
+    private boolean ready, active;              // game thread only
 
-    void setListener(Listener l) {
-        listener = l;
-        queue.add(() -> resend = true);
+    void init(String dir) { queue.add(() -> { nInit(dir); ready = true; }); }
+    /** Called on the UI thread, at most about four times a second, when the world moved. */
+    void onChange(Runnable r) { changed = r; }
+
+    void ask(String what, Consumer<JSONObject> then) {
+        queue.add(() -> { JSONObject j = parse(what, nGet(what)); ui.post(() -> then.accept(j)); });
     }
-
-    void init(String dir, float density) { queue.add(() -> { nInit(dir, density); ready = true; }); }
-
-    /** Waits: Android may take the surface away as soon as this returns. */
-    void surface(Surface s, int w, int h) { await(() -> nSurface(s, w, h)); }
-
-    void setActive(boolean on) {
-        Runnable r = () -> { active = on; nActive(on); };
-        if (on) queue.add(r); else await(r);    // leaving: the save must finish first
+    void act(String cmd, Consumer<JSONObject> then) {
+        queue.add(() -> { JSONObject j = parse(cmd, nDo(cmd)); ui.post(() -> then.accept(j)); });
     }
-
-    void key(int k) { queue.add(() -> nKey(k)); }
-    void global(int k) { queue.add(() -> nGlobal(k)); }
-    void tab(int k) { queue.add(() -> nTab(k)); }
-    void touch(int act, float x, float y, float span, int ms) { queue.add(() -> nTouch(act, x, y, span, ms)); }
-    void reload() { queue.add(Game::nReload); }
-    /** Runs file work between frames, so it never meets a save half written. */
+    /** File work between frames, so it never meets a save half written. */
     void between(Runnable r) { queue.add(r); }
 
-    private void await(Runnable r) {
+    void setActive(boolean on) {
         CountDownLatch done = new CountDownLatch(1);
-        queue.add(() -> { try { r.run(); } finally { done.countDown(); } });
-        try {
-            if (!done.await(4, TimeUnit.SECONDS)) Log.w("PicoMarket", "the game thread is slow to answer");
+        queue.add(() -> { active = on; nActive(on); done.countDown(); });
+        if (on) return;
+        try {                                   // leaving: the save must finish first
+            if (!done.await(4, TimeUnit.SECONDS)) Log.w("PicoMarket", "saving is taking long");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
     }
 
+    private static JSONObject parse(String what, String s) {
+        try { return new JSONObject(s); }
+        catch (JSONException e) { Log.e("PicoMarket", what, e); return new JSONObject(); }
+    }
+
     @Override public void run() {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+        Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT);
         int rest = 0;
+        long told = 0;
+        boolean news = false;
         while (true) {
             try {
-                Runnable r = ready && active ? queue.poll(rest, TimeUnit.MILLISECONDS) : queue.take();
+                Runnable r = ready && active ? queue.poll(news ? Math.min(rest, 60) : rest, TimeUnit.MILLISECONDS) : queue.take();
                 while (r != null) { r.run(); r = queue.poll(); }
             } catch (InterruptedException e) {
                 continue;
             }
             if (!ready || !active) continue;
-            int v = nFrame();
-            rest = v % 1000;
-            if (v >= 1000 || resend) {
-                resend = false;
-                Listener l = listener;
-                if (l != null) l.onStatus(nStatus());
+            int v = nTick();
+            rest = v % 10000;
+            if (v >= 10000) news = true;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (news && now - told >= 240) {
+                told = now;
+                news = false;
+                Runnable c = changed;
+                if (c != null) ui.post(c);
             }
         }
     }
 
-    private static native void nInit(String dir, float density);
-    private static native void nSurface(Surface s, int w, int h);
-    private static native void nKey(int k);
-    private static native void nGlobal(int k);
-    private static native void nTab(int k);
-    private static native void nTouch(int act, float x, float y, float span, int ms);
+    private static native void nInit(String dir);
     private static native void nActive(boolean on);
-    private static native void nReload();
-    private static native int nFrame();
-    private static native String nStatus();
+    private static native int nTick();
+    private static native String nGet(String what);
+    private static native String nDo(String cmd);
 }

@@ -59,13 +59,6 @@ int is_trade_key(int k, int *side) {
 }
 
 static void scroll_fix(int *sel, int *scroll, int n, int rows) {
-    if (ui_pan) {   /* a finger drag: move the list itself, the selection stays in view */
-        int s = *scroll + ui_pan, max = n > rows ? n - rows : 0;
-        *scroll = s < 0 ? 0 : s > max ? max : s;
-        if (*sel < *scroll) *sel = *scroll;
-        if (*sel >= *scroll + rows) *sel = *scroll + rows - 1;
-        ui_pan = 0;
-    }
     if (*sel >= n) *sel = n - 1;
     if (*sel < 0) *sel = 0;
     if (*sel < *scroll) *scroll = *sel;
@@ -658,10 +651,7 @@ void scr_asset(void) {
     gfx_textf(22, 3, C_DIM, -1, "bid %s  ask %s", b1, b3);
 
     int days = RANGES[U.range];
-    /* upright phone: the spare rows go to a taller chart and the news below */
-    int more = TALL ? R_END - 24 : 0, up = more * 3 / 5;
-    draw_chart(0, ROWY(4), SCR_W, (8 + up) * CH, ai, days, U.candles && days <= 60);
-    if (up) gfx_view(0, up * CH, SCR_W, SCR_H - up * CH);
+    draw_chart(0, ROWY(4), SCR_W, 8 * CH, ai, days, U.candles && days <= 60);
     gfx_textf(0, 12, C_DIM, -1, "O %s", (fmt_price(b1, a->open), b1));
     gfx_textf(12, 12, C_DIM, -1, "H %s", (fmt_price(b1, a->hi), b1));
     gfx_textf(24, 12, C_DIM, -1, "L %s", (fmt_price(b1, a->lo), b1));
@@ -750,11 +740,6 @@ void scr_asset(void) {
     } else gfx_text(0, 22, "No position", C_DIM, -1);
     float si = a->short_int / ((a->crypto ? a->supply : a->shares) * 1e6f);
     gfx_textf(0, 23, C_DIM, -1, "Short int %.2f%%  Vol %s", si * 100, (fmt_qty(b1, a, a->vol_today), b1));
-    if (up) {
-        gfx_view_end();
-        pane_title(24 + up, 0, COLS, "NEWS", C_DIM);
-        news_for(ai, 1, 25 + up, R_END, COLS - 1);
-    }
 }
 
 int key_asset(int k) {
@@ -1118,18 +1103,18 @@ void scr_news(void) {
         if (!n) gfx_text(1, 5, "No news yet.", C_DIM, -1);
         return;
     }
-    for (int k = U.nscroll; k < n && row < R_END; k++) {
+    for (int k = U.nscroll; k < n && row < 24; k++) {
         const News *e = &G.news[idx[k]];
         char d[24]; fmt_date(d, e->day, -1);
         int col = e->tone > 0 ? C_UP : e->tone < 0 ? C_DN : C_FG;
         gfx_textf(0, row, C_DIM, -1, "%s %02d:00", d, 10 + e->hour);
         if (e->asset < G.nassets) gfx_text(18, row, G.a[e->asset].tk, G.a[e->asset].crypto ? C_CYAN : C_HI, -1);
         row++;
-        if (row >= R_END) break;
+        if (row >= 24) break;
         int len = (int)strlen(e->text);
         gfx_text(1, row, e->text, col, -1);
         row++;
-        if (len > COLS - 1 && row < R_END) { gfx_text(3, row, e->text + COLS - 1, col, -1); row++; }
+        if (len > COLS - 1 && row < 24) { gfx_text(3, row, e->text + COLS - 1, col, -1); row++; }
     }
     if (!n) gfx_text(1, 4, "No news yet.", C_DIM, -1);
 }
@@ -1329,7 +1314,7 @@ void scr_brokers(void) {
     gfx_rows(3, 1, C_PANEL);
     gfx_text(0, 3, " #  NAME                 STRATEGY    EQUITY   RETURN", C_DIM, C_PANEL);
     static int scroll;
-    int rows = WIDE ? R_END - 5 : R_END - 12, lw = WIDE ? 74 : COLS;
+    int rows = WIDE ? R_END - 5 : 12, lw = WIDE ? 74 : COLS;
     if (WIDE) { hl_span(3, 0, lw, C_PANEL); gfx_text(0, 3, " #  NAME                 STRATEGY    EQUITY   RETURN    TODAY  TRADES", C_DIM, -1); }
     scroll_fix(&U.bsel, &scroll, n, rows);
     for (int r = 0; r < rows && scroll + r < n; r++) {
@@ -1391,9 +1376,8 @@ void scr_brokers(void) {
     /* holdings of the selected broker */
     if (n) {
         int w = list[U.bsel]; const Account *b = &G.acc[w];
-        int hr = 4 + rows;
-        gfx_rows(hr, 1, C_PANEL);
-        gfx_textf(0, hr, C_DIM, C_PANEL, " TOP HOLDINGS: %.24s  trades %lu", b->name, (unsigned long)b->trades);
+        gfx_rows(16, 1, C_PANEL);
+        gfx_textf(0, 16, C_DIM, C_PANEL, " TOP HOLDINGS: %.24s  trades %lu", b->name, (unsigned long)b->trades);
         static uint8_t used[MAX_ASSETS]; memset(used, 0, sizeof used);
         for (int r = 0; r < 7; r++) {
             int best = -1; double bv = 0;
@@ -1401,15 +1385,15 @@ void scr_brokers(void) {
                 double v = fabs((double)pos_of(w, i) * G.a[i].price);
                 if (!used[i] && v > bv) { bv = v; best = i; }
             }
-            if (best < 0) { if (r == 0) gfx_text(1, hr + 1, "All cash", C_DIM, -1); break; }
+            if (best < 0) { if (r == 0) gfx_text(1, 17, "All cash", C_DIM, -1); break; }
             used[best] = 1;
             char v[20], q[16]; fmt_money(v, (double)pos_of(w, best) * G.a[best].price);
             fmt_qty(q, &G.a[best], pos_of(w, best));
-            gfx_textf(1, hr + 1 + r, pos_of(w, best) < 0 ? C_DN : C_FG, -1, "%-5s %12s %14s", G.a[best].tk, q, v);
+            gfx_textf(1, 17 + r, pos_of(w, best) < 0 ? C_DN : C_FG, -1, "%-5s %12s %14s", G.a[best].tk, q, v);
         }
         char c[20]; fmt_money(c, b->cash);
-        gfx_textf(36, hr + 1, C_DIM, -1, "cash");
-        gfx_textf(36, hr + 2, C_FG, -1, "%s", c);
+        gfx_textf(36, 17, C_DIM, -1, "cash");
+        gfx_textf(36, 18, C_FG, -1, "%s", c);
     }
 }
 
@@ -1437,7 +1421,7 @@ static void eco_yields(void) {
     gfx_text(14, 7, "2Y", C_ORANGE, C_PANEL); gfx_text(17, 7, "10Y", C_CYAN, C_PANEL);
     gfx_text(21, 7, "inverted", C_DN, C_DNBG);
     gfx_textf(31, 7, C_DIM, C_PANEL, "%d days", G.hist_n);
-    int n = G.hist_n, x = 4 * CW, y = ROWY(8), w = (WIDE ? 55 * CW : SCR_W) - x - 2, h = (WIDE || TALL ? R_END - (WIDE ? 8 : 13) : 11) * CH;
+    int n = G.hist_n, x = 4 * CW, y = ROWY(8), w = (WIDE ? 55 * CW : SCR_W) - x - 2, h = (WIDE ? R_END - 8 : 11) * CH;
     gfx_fill(x, y, w, h, C_PANEL);
     if (n < 2) return;
     int lo = 1 << 30, hi = -(1 << 30);
@@ -1513,7 +1497,7 @@ static void eco_calendar(void) {
     for (int i = 1; i < n; i++) { CalEv t = ev[i]; int j = i - 1; while (j >= 0 && ev[j].d > t.d) { ev[j + 1] = ev[j]; j--; } ev[j + 1] = t; }
     gfx_rows(7, 1, C_PANEL);
     gfx_textf(0, 7, C_DIM, C_PANEL, " CALENDAR  next %d trading days  (%d events)", span, n);
-    const int rows = WIDE ? R_END - 8 : R_END - 13;
+    const int rows = WIDE ? R_END - 8 : 11;
     if (U.cal_scroll > n - rows) U.cal_scroll = n - rows > 0 ? n - rows : 0;
     for (int r = 0; r < rows && U.cal_scroll + r < n; r++) {
         const CalEv *e = &ev[U.cal_scroll + r];
@@ -1615,13 +1599,13 @@ void scr_macro(void) {
     }
     if (!CFG.f_crypto) {
         gfx_text(0, 19, "Stock index", C_DIM, -1);
-        draw_series(0, ROWY(20), COLS * CW, (R_END - 20) * CH - 2, G.idx_hist, NULL, 199, C_HI);
+        draw_series(0, ROWY(20), 53 * CW, 4 * CH - 2, G.idx_hist, NULL, 199, C_HI);
         return;
     }
     gfx_text(0, 19, "Stock index", C_DIM, -1);
     gfx_text(27, 19, "Crypto index", C_DIM, -1);
-    draw_series(0, ROWY(20), 26 * CW, (R_END - 20) * CH - 2, G.idx_hist, NULL, 199, C_HI);
-    draw_series(27 * CW, ROWY(20), (COLS - 27) * CW, (R_END - 20) * CH - 2, G.cidx_hist, NULL, 199, C_CYAN);
+    draw_series(0, ROWY(20), 26 * CW, 4 * CH - 2, G.idx_hist, NULL, 199, C_HI);
+    draw_series(27 * CW, ROWY(20), 26 * CW, 4 * CH - 2, G.cidx_hist, NULL, 199, C_CYAN);
 }
 int key_macro(int k) {
     if (k == 'v' || k == 'V') { U.eco_view = (U.eco_view + 1) % 3; U.cal_scroll = 0; return 1; }
@@ -2104,7 +2088,6 @@ int key_help(int k) {
 static const char *MENU[] = { "Continue (autosave)", "New game", "Scenarios & challenges", "Load game", "Settings", "Help" };
 #define NMENU 6
 
-static void menu_pick(int i) { U.menu_sel = i; key_menu(K_ENTER); }   /* one click or tap opens it */
 void scr_menu(void) {
     /* the hero: title band fading into the background */
     int hero = ROWY(8);
@@ -2150,7 +2133,6 @@ void scr_menu(void) {
             gfx_fill(cx + 4, y - 1, 3, CH + 1, C_HI);
             gfx_text_px(cx + cw - 16, y, ">", C_HI, -1);
         }
-        if (!dis) ui_hit(cx / CW + 1, row, cw / CW - 1, i, menu_pick);
         gfx_text_px(cx + 14, y, MENU[i], dis ? C_DARK : sel ? C_HI : C_FG, -1);
         if (i == 0 && has_auto) {
             char m[20]; fmt_money(m, e);            /* what the autosave is worth */
@@ -2163,9 +2145,7 @@ void scr_menu(void) {
     else if (has_auto) { char m[48]; snprintf(m, sizeof m, "Autosave: day %ld", (long)d + 1); gfx_text((COLS - (int)strlen(m)) / 2, 23, m, C_DIM, -1); }
     gfx_fill(0, ROWY(25) - 3, SCR_W, 1, C_DARK);
     draw_keys(1, 25, "Up/Dn:move Ent:select");
-#ifdef PM_TOUCH
-    gfx_text(36, 25, "for Android", C_DIM, -1);
-#elif defined __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN__
     gfx_text(36, 25, "in your browser", C_DIM, -1);
 #else
     gfx_text(36, 25, "for Windows", C_DIM, -1);
@@ -2185,7 +2165,7 @@ int key_menu(int k) {
                 cpu_boost(); int r = load_game(0);
                 if (r > 0) {
                     U.have_game = 1; U.screen = SCR_MARKET; U.running = 0;
-                    ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Autosave was edited outside the game" : "Welcome back. " CLOCK_KEY " to start the clock.");
+                    ui_msg(r == 2 ? C_ORANGE : C_UP, r == 2 ? "Autosave was edited outside the game" : "Welcome back. Space to start the clock.");
                 } else ui_msg(C_DN, "Could not read autosave.txt");
             }
             break;
@@ -2270,7 +2250,7 @@ int key_newgame(int k) {
         U.have_game = 1;
         U.screen = SCR_MARKET; U.msel = U.mscroll = 0; U.cur = 0;
         U.running = 0; U.speed = CFG.speed; U.custom_ms = 0;
-        ui_msg(C_HI, "New world ready. Press " CLOCK_KEY " to start the clock.");
+        ui_msg(C_HI, "New world ready. Press Space to start the clock.");
     }
     return 1;
 }

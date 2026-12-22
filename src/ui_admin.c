@@ -460,3 +460,22 @@ int key_admin(int k) {
     }
     return 1;   /* keep hub keys and the rest from firing while typing */
 }
+
+#ifdef PM_NATIVE
+/* the sandbox commands for an app that draws its own */
+int adx_groups(void) { return NAG_ADMIN; }
+const char *adx_group(int g, int *n) { *n = ADMIN_G[g].n; return ADMIN_G[g].name; }
+const char *adx_cmd(int g, int i) {                    /* NULL = needs typing */
+    const ACmd *c = &ADMIN_G[g].c[i];
+    return !strcmp(c->name, "rename") || !strcmp(c->name, "day") || !strcmp(c->name, "log") || strstr(c->desc, "fund's") || strstr(c->desc, "Remove a fund") ? NULL : c->desc;
+}
+void adx_pick(int g, int i) { a_player = 0; a_grp = g; a_cmd = i; load_cmd();
+    for (int f = 0; f < a_nargs; f++) if (strchr(cur_cmd()->arg[a_arg[f]], '#') && !strncmp(cur_cmd()->arg[a_arg[f]], "#Coin", 5) && !(U.cur < G.nassets && G.a[U.cur].crypto)) value_step(f, 1); }
+int adx_arg(int f, char *label, int len, const char **val) {   /* 0 = no more, 2 = not settable without typing */
+    if (f >= a_nargs) return 0;
+    arg_label(cur_cmd()->arg[a_arg[f]], label, len); *val = a_val[a_arg[f]];
+    return steppable(cur_cmd()->arg[a_arg[f]]) ? 1 : 2;
+}
+void adx_step(int f, int d) { if (f >= 0 && f < a_nargs) value_step(f, d); }
+void adx_run(void) { char c[96]; build(c, sizeof c); run_command(c); }
+#endif

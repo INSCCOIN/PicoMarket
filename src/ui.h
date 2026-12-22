@@ -3,13 +3,6 @@
 #include "gfx.h"
 #include "platform.h"
 #include "settings.h"
-#ifdef PM_TOUCH
-#define CLOCK_KEY "Play"               /* what starts the clock: a button on phones */
-#define SAVED_WHERE "saved on this phone"
-#else
-#define CLOCK_KEY "Space"
-#define SAVED_WHERE "saved next to the program"
-#endif
 
 /* the tabs, on keys 1..9 and 0 */
 enum { SCR_MARKET, SCR_ASSET, SCR_PORT, SCR_ORDERS, SCR_BANK, SCR_NEWS,
@@ -178,15 +171,3 @@ void cpu_boost(void);       /* heavy work ahead: run at the selected CPU speed f
 /* main entry points for platforms */
 void ui_init(void);
 void ui_frame(void);
-
-/* touch screens (the Android build) */
-extern int ui_pan;                  /* rows a finger dragged a list by; the list takes it when it draws */
-void ui_touch_pan(int rows);        /* > 0 = further down the list */
-int  ui_touch_snap(int *x, int *y, int r);   /* move a tap to the nearest button within r pixels; 1 = moved */
-int  ui_touch_chart(int x, int y);  /* the big chart is there: drags move its cursor, pinches zoom */
-int  ui_touch_busy(void);           /* still walking the selection to the tapped row */
-void ui_touch_tab(int hub_key);     /* '1'..'7', '0': that tab, leaving any open entry */
-void ui_touch_global(int k);        /* a clock, save, help or menu key, whatever is open */
-void ui_touch_buttons(char *out, int len);   /* the keys this screen offers: "code<TAB>label" lines */
-int  ui_touch_hub(void);            /* the open tab's key, or 0 on the title screens */
-int  ui_touch_typing(void);         /* 1 = letters go into a line of text now */

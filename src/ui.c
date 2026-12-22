@@ -507,11 +507,8 @@ static int is_key_word(const char *w, int n) {
     for (int i = 0; i < n; i++) if (w[i] >= 'a' && w[i] <= 'z') return 0;
     return 1;
 }
-static char hint_line[480];              /* every hint drawn this frame, for the touch buttons */
-static int hint_n;
 void draw_keys(int col, int row, const char *s) {
     int y = ROWY(row);
-    { int l = (int)strlen(s); if (hint_n + l + 2 < (int)sizeof hint_line) { memcpy(hint_line + hint_n, s, (size_t)l); hint_n += l; hint_line[hint_n++] = '\n'; hint_line[hint_n] = 0; } }
     while (*s && col < COLS) {
         if (*s == ' ') { s++; col++; continue; }
         int n = 0; while (s[n] && s[n] != ' ') n++;
@@ -554,7 +551,7 @@ static int sb_item(int c, const char *label, const char *val, int vc) {
 static int msg_sticky(void) { return !U.running && (U.msg_col == C_ORANGE || U.msg_col == C_DN) && !U.msg_seen; }
 /* the first-game tour: five steps, each done by doing it */
 static const char *const TOUR[] = {
-    "TOUR 1/5: " CLOCK_KEY " starts the clock (+/- speed)",
+    "TOUR 1/5: Space starts the clock (+/- speed)",
     "TOUR 2/5: pick a stock, Enter, then B to buy",
     "TOUR 3/5: press 4 for World: news and economy",
     "TOUR 4/5: press 7 for the Banks: save, borrow",
@@ -641,10 +638,9 @@ static void draw_footer(void) {
     draw_keys(0, R_KEYS, h);
     /* the right end: the clock, and on wide screens what else needs a key */
     const char *rk = WIDE ? "F12:actions F1:help F2:next day F5:save M:menu Spc +-" : "Spc +-";
-    int k0 = nkcap, h0 = hint_n;
+    int k0 = nkcap;
     draw_keys(COLS - (int)strlen(rk) - (WIDE ? 1 : 0), R_KEYS, rk);
     for (int i = k0; i < nkcap; i++) kcap[i].key |= KC_GLOBAL;
-    hint_n = h0; hint_line[h0] = 0;   /* the clock keys have buttons of their own */
 }
 
 /* ---------- main loop ---------- */
@@ -683,7 +679,7 @@ static int wide_screen(int s) {
 }
 static void draw(void) {
     gfx_use_full(wide_screen(U.screen));
-    gfx_nsel = 0; tab_n = 0; nhits = 0; nzones = 0; nkcap = 0; hint_n = 0; hint_line[0] = 0;
+    gfx_nsel = 0; tab_n = 0; nhits = 0; nzones = 0; nkcap = 0;
     gfx_clear(C_BG);
     gfx_tabs_bottom = 0;
     if (U.screen == SCR_MENU) { scr_menu(); gfx_flush(0); return; }
@@ -713,7 +709,7 @@ static void draw(void) {
         case SCR_BANK: scr_bank(); break;
     }
     draw_footer();
-    if (U.t_on) { nhits = 0; hint_n = 0; ticket_draw(); }   /* the ticket is on top: only its clicks count */
+    if (U.t_on) { nhits = 0; ticket_draw(); }   /* the ticket is on top: only its clicks count */
     gfx_flush(0);
 }
 
@@ -920,6 +916,7 @@ static void feed_key(int k) {
  * a row of a list moves the selection there, one step a frame, and a click on
  * the row already selected is Enter. */
 static struct { int on, x, y, last_d, steps; } mclick;
+
 static GRect *sel_at(int x) {
     GRect *best = NULL;
     for (int i = 0; i < gfx_nsel; i++)
@@ -1062,117 +1059,4 @@ void ui_frame(void) {
     if (U.msg[0] && now > U.msg_until && !msg_sticky()) { U.msg[0] = 0; U.dirty = 1; }
     if (U.dirty) { U.dirty = 0; draw(); }
     else if (!got) plat_idle();
-}
-
-/* ---------- touch ----------
- * A tap is a mouse click, moved to the nearest button first because a finger
- * covers several text cells. Drags pan lists. The platform also shows real
- * buttons for the keys on the hint lines, which it asks for here. */
-int ui_pan;
-void ui_touch_pan(int rows) {
-    if (!rows || U.t_on || U.cmd_on || U.op_entry) return;
-    mclick.on = 0;
-    int k = rows < 0 ? K_UP : K_DOWN, n = abs(rows);
-    if (U.screen == SCR_MARKET || U.screen == SCR_BROKERS || U.screen == SCR_PORT) {
-        ui_pan = rows; draw();
-        if (!ui_pan) return;            /* the list took it */
-        ui_pan = 0;
-        if (U.screen != SCR_PORT) return;
-    }
-    if (U.screen == SCR_HEAT || U.screen == SCR_CHART || U.screen == SCR_ASSET) return;
-    if (U.screen == SCR_NEWGAME || U.screen == SCR_MENU) return;
-    for (int i = 0; i < n && i < 40; i++) feed_key(k);
-    U.dirty = 1;
-}
-static int box_dist(int x, int y, int x0, int y0, int x1, int y1) {   /* squared; 0 inside */
-    int dx = x < x0 ? x0 - x : x >= x1 ? x - x1 + 1 : 0, dy = y < y0 ? y0 - y : y >= y1 ? y - y1 + 1 : 0;
-    return dx * dx + dy * dy;
-}
-int ui_touch_snap(int *x, int *y, int r) {
-    int best = r * r + 1, bx = *x, by = *y;
-#define TRY(X0, Y0, X1, Y1) do { int d_ = box_dist(*x, *y, X0, Y0, X1, Y1); \
-        if (d_ < best) { best = d_; bx = ((X0) + (X1)) / 2; by = ((Y0) + (Y1)) / 2; } } while (0)
-    for (int i = 0; i < nkcap; i++) TRY(kcap[i].x0, kcap[i].y, kcap[i].x1, kcap[i].y + CH);
-    for (int i = 0; i < nhits; i++) TRY(hits[i].x0, hits[i].y, hits[i].x1, hits[i].y + CH);
-    if (has_header()) for (int i = 0; i < tab_n; i++) TRY(tab_hit[i].c0 * CW, ROWY(1), tab_hit[i].c1 * CW, ROWY(1) + CH);
-#undef TRY
-    if (best == 0 || best > r * r) return 0;       /* already on one, or none near */
-    if (U.screen == SCR_HEAT && *y > ROWY(4) && *y < ROWY(R_END) - CH) return 0;   /* tiles are targets themselves */
-    if (chart_mouse_in(*x, *y)) return 0;
-    *x = bx; *y = by;
-    return 1;
-}
-int ui_touch_chart(int x, int y) { return U.screen == SCR_CHART && !U.t_on && !U.cmd_on && chart_mouse_in(x, y); }
-int ui_touch_busy(void) { return mclick.on; }
-void ui_touch_global(int k) {
-    if (!in_game_screen() && U.screen != SCR_ADMIN) return;
-    if (k == 'm' || k == K_F12 || k == K_F1) { U.t_on = U.cmd_on = 0; U.op_entry = 0; }
-    global_key(k); handle_events(); U.dirty = 1;
-}
-void ui_touch_tab(int key) {
-    if (!in_game_screen() && U.screen != SCR_ADMIN) return;
-    U.t_on = U.cmd_on = 0; U.op_entry = U.op_typed = 0; mclick.on = 0;
-    for (int h = 0; h < NHUBS; h++) if (HUBS[h].key == key) hub_key(h);
-    U.dirty = 1;
-}
-int ui_touch_hub(void) {
-    int h = hub_of(NULL);
-    return h >= 0 ? HUBS[h].key : in_game_screen() || U.screen == SCR_ADMIN ? '?' : 0;
-}
-int ui_touch_typing(void) {
-    return U.cmd_on || (U.screen == SCR_EDIT && scen_typing());
-}
-/* "Ent:open B/S/H/C T:filter" -> 10 open, 98 Buy, 115 Sell ... Keys that have
- * their own fixed button (arrows, Enter without a label, Esc, Space) are left out. */
-void ui_touch_buttons(char *out, int len) {
-    int n = 0, last = -1;                    /* last: where the label being built ends */
-    int seen[40], ns = 0;
-    out[0] = 0;
-    const char *s = hint_line;
-    if (U.cmd_on) return;
-    while (*s) {
-        if (*s == ' ' || *s == '\n') { if (*s == '\n') last = -1; s++; continue; }
-        int w = 0; while (s[w] && s[w] != ' ' && s[w] != '\n') w++;
-        int k = 0; while (k < w && s[k] != ':') k++;
-        int keyw = k < w ? k : is_key_word(s, w) ? w : 0;
-        const char *lab = s + k + 1; int ll = k < w ? w - k - 1 : 0;
-        if (!keyw) {                          /* a word of the label before it */
-            if (last >= 0 && n + w + 2 < len && !(w == 1 && s[0] == '/')) { memcpy(out + n, " ", 1); memcpy(out + n + 1, s, (size_t)w); n += w + 1; out[n] = 0; }
-            s += w; continue;
-        }
-        last = -1;
-        for (int i = 0; i < keyw; ) {
-            int j = i; while (j < keyw && !(s[j] == '/' && j > i)) j++;
-            int code = key_named(s + i, j - i), multi = i > 0 || j < keyw, l1 = ll;
-            const char *lb = lab;
-            char nm[2] = { s[i], 0 };
-            i = j + 1;
-            if (code == K_UP || code == K_DOWN || code == K_LEFT || code == K_RIGHT || code == K_ESC || code == ' ' || !code) continue;
-            if (code == K_ENTER && (!ll || (ll == 4 && !strncmp(lab, "done", 4)))) continue;
-            int dup = 0; for (int q = 0; q < ns; q++) dup |= seen[q] == code;
-            if (dup || ns == 40) continue;
-            seen[ns++] = code;
-            if (!ll || multi || code == ']') {
-                const char *t = code == 'b' ? "Buy" : code == 's' ? "Sell" : code == 'h' ? "Short" : code == 'c' ? "Cover"
-                              : code == 'v' ? "View" : code == 'w' ? "Watch" : code == 'x' ? "Close"
-                              : code == '[' ? "[ Prev" : code == ']' ? "] Next" : code == K_PGUP ? "Page up" : code == K_PGDN ? "Page down"
-                              : code == K_F4 ? "Futures off" : nm;
-                if (code == K_F4) continue;
-                /* "[ ]:range" is a pair: both get the name, with an arrow each way */
-                static char pair[2][28];
-                const char *pl = code == ']' ? (ll ? lab : NULL) : code == '[' && !strncmp(s + w, " ]:", 3) ? s + w + 3 : NULL;
-                if (pl) {
-                    int pn = (int)strcspn(pl, " \n"), hi = code == ']';
-                    snprintf(pair[hi], sizeof pair[hi], hi ? "%.*s >" : "< %.*s", pn > 20 ? 20 : pn, pl);
-                    t = pair[hi];
-                }
-                l1 = (int)strlen(t);
-                lb = t;
-            }
-            if (n + l1 + 12 >= len) return;
-            n += snprintf(out + n, (size_t)(len - n), "%s%d\t%.*s", n ? "\n" : "", code, l1, lb);
-            last = !ll || multi || code == ']' ? -1 : n;
-        }
-        s += w;
-    }
 }

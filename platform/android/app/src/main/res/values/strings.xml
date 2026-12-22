@@ -1,15 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PicoMarket</string>
-    <string name="game_screen">PicoMarket game screen</string>
-    <string name="files_title">Saved games</string>
-    <string name="files_export">Back up everything to a zip</string>
-    <string name="files_import">Import a backup, save or scenario</string>
-    <string name="files_import_go">Import</string>
-    <string name="files_replace">Import %1$s? Files with the same names on this phone are replaced.</string>
-    <string name="files_exported">Backed up %1$d files</string>
-    <string name="files_imported">Imported %1$d files</string>
-    <string name="files_failed">That did not work: %1$s</string>
-    <string name="files_unknown">Not a PicoMarket file. Saves are named save1.txt to save8.txt or autosave.txt.</string>
-    <string name="files_none">No file picker on this device</string>
+    <string name="chart">Price chart. Slide a finger along it to read a day.</string>
+    <string name="heatmap">Heatmap of the market</string>
+    <string name="close">Close</string>
 </resources>

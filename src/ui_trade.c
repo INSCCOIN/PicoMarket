@@ -225,12 +225,10 @@ void ticket_draw(void) {
 }
 static void ticket_draw_320(void) {
     const Asset *a = &G.a[U.t.asset];
-    /* an upright phone gets a row of space around every field, for fingers */
-    const int st = TALL ? 2 : 1, end = TALL ? 36 : 24;
-    const int L = 0, LW = TALL ? 26 : COLS > 53 ? COLS - 40 : 26, c0 = LW + 1, w = COLS - c0;   /* left pane, ticket pane */
+    const int L = 0, LW = COLS > 53 ? COLS - 40 : 26, c0 = LW + 1, w = COLS - c0;   /* left pane, ticket pane */
     int col = is_buy(U.t.side) ? C_UP : C_DN;
     char b1[24], b2[24], b3[24];
-    gfx_fill(0, ROWY(2), SCR_W, ROWY(end) - ROWY(2), C_BG);
+    gfx_fill(0, ROWY(2), SCR_W, ROWY(24) - ROWY(2), C_BG);
 
     /* ---- left: the market ---- */
     float dc = a->prev_close > 0 ? a->price / a->prev_close - 1 : 0;
@@ -254,8 +252,8 @@ static void ticket_draw_320(void) {
 
     /* ---- right: the ticket ---- */
     int px = c0 * CW - 4;
-    gfx_fill(px, ROWY(2), SCR_W - px, ROWY(end) - ROWY(2), C_PANEL);
-    gfx_fill(px, ROWY(2), 2, ROWY(end) - ROWY(2), col);
+    gfx_fill(px, ROWY(2), SCR_W - px, ROWY(24) - ROWY(2), C_PANEL);
+    gfx_fill(px, ROWY(2), 2, ROWY(24) - ROWY(2), col);
     gfx_fill(px + 2, ROWY(2), SCR_W - px - 2, CH + 2, col == C_UP ? C_UPBG : C_DNBG);
     gfx_round(c0 * CW, ROWY(2), (int)strlen(SIDE_NAME[U.t.side]) * CW + 3, CH - 1, col);
     gfx_text_px(c0 * CW + 2, ROWY(2), SIDE_NAME[U.t.side], C_BG, -1);
@@ -319,10 +317,10 @@ static void ticket_draw_320(void) {
                 gfx_text(COLS - 1, row, ">", sel ? C_HI : C_DARK, bg);
             }
         }
-        row += st;
+        row++;
     }
     /* what the order does to you, before you send it */
-    row += TALL ? 1 : 2;
+    row += 2;
     gfx_fill(c0 * CW, ROWY(row) - 3, w * CW - 4, 1, C_DARK);
     float q = U.t.qty;
     float avg = 0, touch = is_buy(U.t.side) ? ask_of(a) : bid_of(a);
@@ -348,10 +346,9 @@ static void ticket_draw_320(void) {
     gfx_text(c0, row, "Cash after", C_DIM, -1);
     gfx_text(c0 + 11, row++, b3, after < 0 ? C_DN : C_FG, -1);
     fmt_qty(b1, a, max_qty());
-    if (row < end) gfx_textf(c0, row++, C_DIM, -1, "Max %s", b1);
-    gfx_rows(end, TALL ? 2 : 1, C_BG);
-    if (!TALL) gfx_rows(25, 1, C_BG);
-    draw_keys(0, end + 1, "Up/Dn </> +-:qty Ent:send Esc:cancel");
+    if (row < 24) gfx_textf(c0, row++, C_DIM, -1, "Max %s", b1);
+    gfx_rows(25, 1, C_BG);
+    draw_keys(0, 25, "Up/Dn </> +-:qty Ent:send Esc:cancel");
 }
 
 /* ================= command line ================= */
@@ -1223,7 +1220,7 @@ void run_command(const char *line_in) {
         o.seed = ntok > 1 ? (uint32_t)strtoul(tok[1], NULL, 10) : hash32(plat_ms());
         world_new(&o);
         U.running = 0; U.screen = SCR_MARKET;
-        ui_msg(C_HI, "New world #%lu. " CLOCK_KEY " to start.", (unsigned long)o.seed);
+        ui_msg(C_HI, "New world #%lu. Space to start.", (unsigned long)o.seed);
     }
     else if (eq(c, "tour")) {
         CFG.tour = !CFG.tour; U.tour_step = 0; U.tour_saved = 0; settings_save();

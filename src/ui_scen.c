@@ -62,7 +62,7 @@ static void started(void) {
     U.have_game = 1;
     U.screen = SCR_GOAL; U.msel = U.mscroll = 0; U.cur = 0;
     U.running = 0; U.speed = CFG.speed; U.custom_ms = 0;
-    ui_msg(C_HI, CLOCK_KEY " starts the clock. F6 shows this goal again.");
+    ui_msg(C_HI, "Space starts the clock. F6 shows this goal again.");
 }
 
 void scen_open(void) {
@@ -530,7 +530,7 @@ void scr_goal(void) {
     gfx_textf(0, r + 5, C_DIM, -1, "Lowest net worth so far: %s", m);
 
     if (s->state == SS_RUNNING) {
-        gfx_text(0, 22, CLOCK_KEY " runs the clock. Esc back to the market.", C_DIM, -1);
+        gfx_text(0, 22, "Space runs the clock. Esc back to the market.", C_DIM, -1);
         gfx_text(0, 23, "S: save this as one of your own.", C_DIM, -1);
         return;
     }
@@ -560,3 +560,29 @@ int key_goal(int k) {
     }
     return 0;
 }
+
+#ifdef PM_NATIVE
+/* the scenario editor for an app that draws its own */
+int scx_count(void) { return NUM_EF; }
+void scx_open(const Custom *c, int is_file) {
+    Custom n; if (!c) { custom_default(&n); c = &n; }
+    editor_open(c, is_file, SCR_MENU);
+    if (!is_file) {                                    /* a free name, so nothing has to be typed */
+        for (int k = 1; k <= MAX_CUSTOM + 1; k++) { snprintf(ED.name, sizeof ED.name, "My scenario %d", k); ED.type = CT_SCEN; if (!custom_exists(&ED)) { ED.type = CT_CHAL; int e = custom_exists(&ED); ED.type = c->type; if (!e) break; } }
+    }
+}
+int scx_row(int f, const char **label, char *val, int len, const char **hint) {
+    if (f == F_DESC || f >= H_DONE || hidden(f)) return -2;
+    *label = LABEL[f]; *hint = HINT[f]; val[0] = 0;
+    if (is_header(f)) return 0;
+    field_text(f, val, len);
+    if (f >= F_NOSHORT && f <= F_NOFUT) return 2 + (val[0] == 'y');
+    if (f == F_NAME) { *label = "Name"; *hint = ""; return 4; }
+    if (f == F_SEED) *hint = "Same seed and settings, same world.";
+    if (f == F_CASH || f == F_TARGET) *hint = "";
+    return 1;
+}
+void scx_step(int f, int d) { change(f, d); }
+const Custom *scx_def(void) { return &ED; }
+int scx_save(void) { ed_confirm = 1; editor_save(); return !ed_dirty; }
+#endif

@@ -1,8 +1,6 @@
-/* PicoMarket on Android: the Windows build's picture (view.c) in a
- * SurfaceView. Everything here runs on the one game thread that Game.java
- * owns, except the audio callback. */
+/* PicoMarket on Android: time, sound and files for the game (api.c). It all
+ * runs on the one game thread that Game.java owns, except the audio callback. */
 #include <jni.h>
-#include <android/native_window_jni.h>
 #include <aaudio/AAudio.h>
 #include <stdatomic.h>
 #include <dirent.h>
@@ -16,8 +14,7 @@
 #include <unistd.h>
 #include "../../../../../../src/ui.h"
 #include "../../../../../../src/settings.h"
-#include "../../../../../windows/view.h"
-#include "touch.h"
+#include "api.h"
 
 /* ---------- time: stops while the app is in the background ---------- */
 static uint32_t gone_ms, stop_at; static int stopped;
@@ -31,38 +28,13 @@ static void clock_run(int on) {
     else if (on && stopped) { gone_ms += mono() - stop_at; stopped = 0; }
 }
 
-/* ---------- the screen ---------- */
-static ANativeWindow *win;
-static int win_w, win_h;                   /* the buffer size asked for */
-static void present(void) {
-    if (!win || !bb) return;
-    if (win_w != cw_ || win_h != ch_) {
-        if (ANativeWindow_setBuffersGeometry(win, cw_, ch_, WINDOW_FORMAT_RGBX_8888) != 0) return;
-        win_w = cw_; win_h = ch_;
-    }
-    ANativeWindow_Buffer b;
-    if (ANativeWindow_lock(win, &b, NULL) != 0) return;   /* try again next frame */
-    int w = b.width < cw_ ? b.width : cw_, h = b.height < ch_ ? b.height : ch_;
-    for (int y = 0; y < h; y++) {
-        const uint32_t *s = bb + (size_t)y * cw_;
-        uint32_t *d = (uint32_t *)b.bits + (size_t)y * b.stride;
-        for (int x = 0; x < w; x++) {
-            uint32_t v = s[x];
-            d[x] = 0xFF000000u | (v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF);
-        }
-    }
-    ANativeWindow_unlockAndPost(win);
-    need_present = 0;
-}
-void plat_lcd_done(void) { view_frame(); }
-
-/* ---------- keys ---------- */
-static int kq[256], kh, kt;
-int plat_key(void) {
-    if (kh == kt) return -1;
-    int k = kq[kh]; kh = (kh + 1) % 256; return k;
-}
-void plat_idle(void) {}                    /* Game.java sleeps between frames */
+/* ---------- the old handheld's screen and keys: not used ---------- */
+void plat_lcd_row(int y, const uint8_t *row4) { (void)y; (void)row4; }
+void plat_lcd_done(void) {}
+void plat_palette_changed(void) {}
+int  plat_key(void) { return -1; }
+int  plat_mouse(int *x, int *y) { (void)x; (void)y; return -1; }
+void plat_idle(void) {}
 
 /* ---------- the rest of the hardware ---------- */
 int plat_battery(void) { return -1; }      /* the phone shows its own */
@@ -187,73 +159,34 @@ int plat_dir(const char *sub, int (*cb)(const char *name, void *ctx), void *ctx)
 /* ---------- what Game.java calls ---------- */
 #define FN(name) JNICALL Java_com_insccoin_picomarket_Game_##name
 static int started;
-static char status[2048];
 
-JNIEXPORT void FN(nInit)(JNIEnv *env, jclass c, jstring dir, jfloat density) {
+JNIEXPORT void FN(nInit)(JNIEnv *env, jclass c, jstring dir) {
     (void)c;
-    touch_setup(density);
-    view_px = (int)(density + 0.5f); if (view_px < 1) view_px = 1;
     if (started) return;                   /* the activity came back; the game never left */
     started = 1;
     const char *d = (*env)->GetStringUTFChars(env, dir, NULL);
     if (d) { snprintf(root, sizeof root, "%s", d); (*env)->ReleaseStringUTFChars(env, dir, d); }
-    ui_init();
-    plat_palette_changed();
+    api_init();
 }
-JNIEXPORT void FN(nSurface)(JNIEnv *env, jclass c, jobject surface, jint w, jint h) {
-    (void)c;
-    if (win) { ANativeWindow_release(win); win = NULL; }
-    win_w = win_h = 0;
-    if (!surface || w < 1 || h < 1) return;
-    win = ANativeWindow_fromSurface(env, surface);
-    if (w != ww_ || h != wh_) view_resize(w, h);
-    view_redraw(); U.dirty = 1; need_present = 1;
-}
-JNIEXPORT void FN(nKey)(JNIEnv *env, jclass c, jint k) {
+/* returns how long to rest, in ms; +10000 when something changed */
+JNIEXPORT jint FN(nTick)(JNIEnv *env, jclass c) {
     (void)env; (void)c;
-    int n = (kt + 1) % 256; if (n != kh) { kq[kt] = k; kt = n; }
+    int changed = api_tick();
+    sound_rest();
+    return api_rest() + (changed ? 10000 : 0);
 }
-JNIEXPORT void FN(nGlobal)(JNIEnv *env, jclass c, jint k) { (void)env; (void)c; ui_touch_global(k); }
-JNIEXPORT void FN(nTab)(JNIEnv *env, jclass c, jint k) { (void)env; (void)c; ui_touch_tab(k); }
-JNIEXPORT void FN(nTouch)(JNIEnv *env, jclass c, jint act, jfloat x, jfloat y, jfloat span, jint ms) {
-    (void)env; (void)c; touch_event(act, x, y, span, (uint32_t)ms);
+static jstring ask(JNIEnv *env, jstring q, const char *(*f)(const char *)) {
+    const char *s = (*env)->GetStringUTFChars(env, q, NULL);
+    if (!s) return NULL;
+    jstring r = (*env)->NewStringUTF(env, f(s));
+    (*env)->ReleaseStringUTFChars(env, q, s);
+    return r;
 }
-/* going to the background: save, then stop the clock; and back */
+JNIEXPORT jstring FN(nGet)(JNIEnv *env, jclass c, jstring q) { (void)c; return ask(env, q, api_get); }
+JNIEXPORT jstring FN(nDo)(JNIEnv *env, jclass c, jstring q) { (void)c; return ask(env, q, api_do); }
+/* to the background: save, then stop the clock; and back */
 JNIEXPORT void FN(nActive)(JNIEnv *env, jclass c, jboolean on) {
     (void)env; (void)c;
-    if (!on) {
-        /* Help and Saves on the title menu make a throwaway world: an untouched
-         * day-one game must never replace a real autosave */
-        int touched = G.day > 0 || G.hour > 0 || G.acc[0].trades > 0;
-        if (started && U.have_game && G.magic && touched && !stopped) ui_save(0);
-        settings_save();
-        au_close();
-    }
+    if (!on && started && !stopped) { api_leave(); au_close(); }
     clock_run(on);
-    U.dirty = 1;
 }
-JNIEXPORT void FN(nReload)(JNIEnv *env, jclass c) {   /* files were imported */
-    (void)env; (void)c;
-    settings_load(); settings_apply(); U.dirty = 1;
-    ui_msg(C_UP, "Files imported");
-}
-/* one frame. Returns how long to rest, in ms; +1000 when the status changed. */
-JNIEXPORT jint FN(nFrame)(JNIEnv *env, jclass c) {
-    (void)env; (void)c;
-    int moving = touch_frame(mono());
-    ui_frame();
-    for (int i = 0; i < 400 && ui_touch_busy(); i++) ui_frame();   /* the selection jumps to the tapped row */
-    if (need_present) present();
-    sound_rest();
-    static char now[2048];
-    int n = snprintf(now, sizeof now, "%d|%d|%d|%d", ui_touch_hub(), U.running, ui_touch_typing(), U.screen == SCR_MENU);
-    static const uint8_t COL[] = { C_BG, C_PANEL, C_FG, C_DIM, C_HI, C_DARK, C_UP, C_DN };
-    for (unsigned i = 0; i < sizeof COL; i++) n += snprintf(now + n, sizeof now - (size_t)n, "|%06X", (unsigned)PALETTE[COL[i]] & 0xFFFFFF);
-    n += snprintf(now + n, sizeof now - (size_t)n, "\n");
-    ui_touch_buttons(now + n, (int)sizeof now - n);
-    int changed = strcmp(now, status) != 0;
-    if (changed) strcpy(status, now);
-    int rest = moving || need_present || touch_pending() ? 4 : U.running && in_game_screen() ? (speed_ms() ? 12 : 1) : 40;
-    return rest + (changed ? 1000 : 0);
-}
-JNIEXPORT jstring FN(nStatus)(JNIEnv *env, jclass c) { (void)c; return (*env)->NewStringUTF(env, status); }

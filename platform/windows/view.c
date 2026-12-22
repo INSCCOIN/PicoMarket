@@ -23,7 +23,6 @@ static int fw_, fh_, fs_, fx, fy;     /* the frame now on show: size, scale, top
  * are fractional, drawn at the next whole scale and shrunk smoothly to the
  * window when it is shown (see blit in main.c). */
 int ww_, wh_;                         /* the window; cw_ x ch_ is the buffer drawn into */
-int view_px;                          /* screen pixels per game pixel at Normal; 0 = pick from the window's height */
 static int applied_size = -1;
 void view_resize(int w, int h) {
     static const float F[5] = { 0.6f, 0.8f, 1.0f, 1.25f, 1.6f };
@@ -34,7 +33,7 @@ void view_resize(int w, int h) {
     applied_size = ts;
     /* Normal: about 45 text rows: 2x at 1080p, 3x at 1440p and 4K-ish, 1x
      * below 720p, and never a grid past 1280x800 (a bigger pixel then) */
-    int px = view_px > 0 ? view_px : h / 500; if (px < 1) px = 1;
+    int px = h / 500; if (px < 1) px = 1;
     while (px > 1 && (w / px < 320 || h / px < 320)) px--;
     while (w / px > 1280 || h / px > 800) px++;
     float s = px * F[ts];
@@ -92,7 +91,6 @@ int view_hit(int wx, int wy, int *x, int *y) {
     if (wx < fx || wy < fy || gx >= fw_ || gy >= fh_) return 0;
     *x = gx; *y = gy; return 1;
 }
-float view_scale(void) { return fs_ > 0 && cw_ > 0 ? (float)fs_ * ww_ / cw_ : 1; }   /* window pixels per game pixel, now */
 void view_redraw(void) { fw_ = 0; gfx_invalidate(); }
 void view_frame(void) {
     /* the text size setting changed: lay out again */

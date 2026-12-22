@@ -14,7 +14,6 @@ extern int scr_w, scr_h;
 #define COLS (scr_w / CW)
 #define ROWS ((scr_h - 4) / CH)
 #define WIDE (COLS >= 100)
-#define TALL (!WIDE && ROWS >= 36)   /* a phone held upright: narrow, with rows to spare */
 #define R_STAT (ROWS - 2)        /* the status bar */
 #define R_KEYS (ROWS - 1)        /* the key hints */
 #define R_END  (ROWS - 2)        /* content rows end before this (was 24) */      /* room for a second pane beside the main one */

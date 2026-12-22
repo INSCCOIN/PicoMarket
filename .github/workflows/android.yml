@@ -24,3 +24,48 @@ jobs:
           name: PicoMarket-Android
           path: platform/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  # boots a phone, taps through every screen and keeps the screenshots
+  tour:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: PicoMarket-Android }
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r app-release.apk
+            mkdir -p shots
+            python3 platform/android/test/tour.py shots
+      - name: Screenshots, small, in the log
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import glob, io, base64
+          from PIL import Image
+          f = sorted(glob.glob('shots/*.png'))
+          for k in range(0, len(f), 5):
+              ims = [Image.open(x).convert('RGB') for x in f[k:k+5]]
+              ims = [i.resize((int(i.width * 800 / i.height), 800)) for i in ims]
+              s = Image.new('RGB', (sum(i.width + 8 for i in ims), 800), 'white'); x = 0
+              for i in ims: s.paste(i, (x, 0)); x += i.width + 8
+              b = io.BytesIO(); s.save(b, 'JPEG', quality=72)
+              t = base64.b64encode(b.getvalue()).decode()
+              for j in range(0, len(t), 4000): print('SHOT%02d:%s' % (k // 5, t[j:j+4000]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots }
