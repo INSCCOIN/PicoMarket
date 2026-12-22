@@ -696,6 +696,7 @@ const char *api_do(const char *cmd) {
     else if (!strcmp(n, "set")) setx_step(i, j);
     else if (!strcmp(n, "setsave")) { settings_apply(); settings_save(); }
     else if (!strcmp(n, "defaults")) { settings_defaults(); CFG.tour = 0; settings_apply(); settings_save(); say(1, "Settings are back to normal"); }
+    else if (!strcmp(n, "keep")) api_leave();
     else if (!strcmp(n, "reload")) { settings_load(); settings_apply(); records_load(); }
     else if (!U.have_game) say(0, "Start a game first");
     else if (!strcmp(n, "run")) { U.running = i; U.next_tick = plat_ms() + speed_ms(); }

@@ -117,6 +117,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); build(); }
     @Override protected void onStart() { super.onStart(); game.setActive(true); }
+    @Override protected void onPause() { game.keep(); super.onPause(); }
     @Override protected void onStop() { game.setActive(false); super.onStop(); }
     @Override protected void onDestroy() { game.onChange(null); super.onDestroy(); }
 

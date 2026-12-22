@@ -45,9 +45,15 @@ final class Game implements Runnable {
     void between(Runnable r) { queue.add(r); }
 
     void setActive(boolean on) {
+        Runnable r = () -> { active = on; nActive(on); };
+        if (on) queue.add(r); else await(r);
+    }
+    /** The app lost the front: save at once, because it may be killed before Android says it stopped. */
+    void keep() { await(() -> { if (ready && active) nDo("keep"); }); }
+
+    private void await(Runnable r) {
         CountDownLatch done = new CountDownLatch(1);
-        queue.add(() -> { active = on; nActive(on); done.countDown(); });
-        if (on) return;
+        queue.add(() -> { r.run(); done.countDown(); });
         try {                                   // leaving: the save must finish first
             if (!done.await(4, TimeUnit.SECONDS)) Log.w("PicoMarket", "saving is taking long");
         } catch (InterruptedException e) {
