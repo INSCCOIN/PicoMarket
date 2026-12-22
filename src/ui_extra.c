@@ -93,7 +93,7 @@ static const SItem SITEMS[] = {
 };
 #define NSI_ALL (int)(sizeof SITEMS / sizeof SITEMS[0])
 #define NSI (plat_side_panels ? NSI_ALL : NSI_ALL - 3)
-#define SET_ROWS 20
+#define SET_ROWS (ROWS - 6)
 
 static void item_val(const SItem *it, char *val) {
     val[0] = 0;
@@ -151,7 +151,11 @@ static void scr_sdcard(void) {
     char info[64];
     int ok = plat_fs_info(info, sizeof info);
     gfx_text(0, 2, info, ok ? C_UP : C_DN, -1);
+#ifdef PM_TOUCH
+    gfx_text(0, 3, "Kept in the app. The Files button backs them up.", C_DIM, -1);
+#else
     gfx_text(0, 3, "Files live in the PicoMarket folder next to the program.", C_DIM, -1);
+#endif
     gfx_rows(5, 1, C_PANEL);
     gfx_text(0, 5, " FILE           DAY    EQUITY", C_DIM, C_PANEL);
     for (int s = 0; s < NUM_SAVE_SLOTS; s++) {
@@ -202,7 +206,7 @@ static void set_click(int id) {
     else { U.set_sel = id; U.set_confirm = 0; }
 }
 static void scr_settings_wide(void) {
-    ui_title("SETTINGS", plat_fs_ready() ? "saved next to the program" : "not saved: no folder", plat_fs_ready() ? C_LIGHT : C_ORANGE);
+    ui_title("SETTINGS", plat_fs_ready() ? SAVED_WHERE : "not saved: no folder", plat_fs_ready() ? C_LIGHT : C_ORANGE);
     if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
     int top = 2, bot = ROWS - 4;               /* item rows top..bot-1 */
     int ncol = COLS >= 150 ? 3 : 2, cw = COLS / ncol;
@@ -258,7 +262,7 @@ static void scr_settings_wide(void) {
 void scr_settings(void) {
     if (U.set_sd) { scr_sdcard(); return; }
     if (WIDE && ROWS >= 30) { scr_settings_wide(); return; }
-    ui_title("SETTINGS", plat_fs_ready() ? "saved next to the program" : "can't save settings", plat_fs_ready() ? C_LIGHT : C_ORANGE);
+    ui_title("SETTINGS", plat_fs_ready() ? SAVED_WHERE : "can't save settings", plat_fs_ready() ? C_LIGHT : C_ORANGE);
     if (SITEMS[U.set_sel].kind == V_HEAD) U.set_sel++;
     int cur = U.set_sel;
     if (cur < U.set_scroll + 1) U.set_scroll = cur - 1 < 0 ? 0 : cur - 1;
@@ -283,20 +287,20 @@ void scr_settings(void) {
         if (val[0]) gfx_textf(vc, row, sel ? C_HI : C_LIGHT, bg, sel && it->kind != V_ACT ? "< %s >" : "  %s", val);
     }
     /* scroll bar */
-    int th = SET_ROWS * SET_ROWS / NSI, ty = U.set_scroll * (SET_ROWS - th) / (NSI - SET_ROWS > 0 ? NSI - SET_ROWS : 1);
+    int th = SET_ROWS < NSI ? SET_ROWS * SET_ROWS / NSI : SET_ROWS, ty = U.set_scroll * (SET_ROWS - th) / (NSI - SET_ROWS > 0 ? NSI - SET_ROWS : 1);
     gfx_fill(SCR_W - 3, ROWY(2), 2, SET_ROWS * CH, C_DARK);
     gfx_fill(SCR_W - 3, ROWY(2) + ty * CH, 2, th * CH, C_DIM);
     /* a small sample so colour and number changes are visible at once */
-    gfx_rows(23, 1, C_PANEL);
+    gfx_rows(ROWS - 3, 1, C_PANEL);
     char m[24], p[16], d[32]; fmt_money(m, 1234567.891); fmt_price(p, 42.4242f); fmt_date(d, 45, -1);
-    gfx_textf(0, 23, C_FG, C_PANEL, " %s", m);
-    gfx_text(15, 23, p, C_LIGHT, C_PANEL);
-    gfx_text(24, 23, "+2.41%", C_UP, C_PANEL);
-    gfx_text(31, 23, "-1.07%", C_DN, C_PANEL);
-    gfx_text(38, 23, "NOVA", C_HI, C_PANEL);
-    gfx_text(43, 23, d, C_DIM, C_PANEL);
-    if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, 24, U.msg, U.msg_col, -1);
-    draw_keys(0, 25, "Up/Dn:pick </>:change PgUp/PgDn Esc:save");
+    gfx_textf(0, ROWS - 3, C_FG, C_PANEL, " %s", m);
+    gfx_text(15, ROWS - 3, p, C_LIGHT, C_PANEL);
+    gfx_text(24, ROWS - 3, "+2.41%", C_UP, C_PANEL);
+    gfx_text(31, ROWS - 3, "-1.07%", C_DN, C_PANEL);
+    gfx_text(38, ROWS - 3, "NOVA", C_HI, C_PANEL);
+    gfx_text(43, ROWS - 3, d, C_DIM, C_PANEL);
+    if (U.msg[0] && plat_ms() < U.msg_until) gfx_text(0, ROWS - 2, U.msg, U.msg_col, -1);
+    draw_keys(0, ROWS - 1, "Up/Dn:pick </>:change PgUp/PgDn Esc:save");
 }
 
 static void leave_settings(void) {
@@ -432,7 +436,8 @@ void scr_chart(void) {
     gfx_textf(6, 2, C_FG, -1, "%.20s", a->name);
     gfx_text(28, 2, b1, C_FG, -1);
     gfx_text(29 + (int)strlen(b1), 2, b2, pct_color(dc), -1);
-    if (U.ch_span) gfx_textf(COLS - 32, 2, C_HI, -1, "zoom %dd, %dd back  Esc: reset", n - 1, off);
+    if (U.ch_span && !WIDE) gfx_textf(COLS - 9, 2, C_HI, C_BG, "zoom %3dd", n - 1);
+    else if (U.ch_span) gfx_textf(COLS - 32, 2, C_HI, -1, "zoom %dd, %dd back  Esc: reset", n - 1, off);
     else if (n - 1 >= 365) gfx_text(COLS - 7, 2, " 1y", C_DIM, -1); else gfx_textf(COLS - 7, 2, C_DIM, -1, "%3dd", n - 1);
 
     /* price on top, volume under it, three lines of the day under the cursor */

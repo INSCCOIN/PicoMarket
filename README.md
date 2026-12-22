@@ -10,6 +10,7 @@
 > | [V5-Test](https://github.com/insccoin/picomarket/tree/V5-Test) | **Interface redesign** for the PicoCalc. |
 > | [Linux](https://github.com/insccoin/picomarket/tree/Linux) | **Linux version** for 480x320 framebuffer screens. |
 > | [Windows](https://github.com/insccoin/picomarket/tree/Windows) | **Windows version**, built from Linux: up to 1000 stocks, 500 coins and 500 funds, a year of charts, 1080p and full screen. |
+> | **Android** | **Phone version** for Android 11 to 17, in [`platform/android`](platform/android/README.md). |
 > | **Web** (this branch) | **Browser version**: the Windows version built with Emscripten. |
 
 ![PicoMarket for Windows at 1920x1080](docs/screens/windows_1080p.png)

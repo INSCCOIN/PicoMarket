@@ -62,7 +62,7 @@ static void started(void) {
     U.have_game = 1;
     U.screen = SCR_GOAL; U.msel = U.mscroll = 0; U.cur = 0;
     U.running = 0; U.speed = CFG.speed; U.custom_ms = 0;
-    ui_msg(C_HI, "Space starts the clock. F6 shows this goal again.");
+    ui_msg(C_HI, CLOCK_KEY " starts the clock. F6 shows this goal again.");
 }
 
 void scen_open(void) {
@@ -530,7 +530,7 @@ void scr_goal(void) {
     gfx_textf(0, r + 5, C_DIM, -1, "Lowest net worth so far: %s", m);
 
     if (s->state == SS_RUNNING) {
-        gfx_text(0, 22, "Space runs the clock. Esc back to the market.", C_DIM, -1);
+        gfx_text(0, 22, CLOCK_KEY " runs the clock. Esc back to the market.", C_DIM, -1);
         gfx_text(0, 23, "S: save this as one of your own.", C_DIM, -1);
         return;
     }

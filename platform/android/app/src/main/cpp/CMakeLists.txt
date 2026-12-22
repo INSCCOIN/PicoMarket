@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.22)
+project(picomarket C)
+set(ROOT ${CMAKE_CURRENT_LIST_DIR}/../../../../../..)
+file(GLOB GAME CONFIGURE_DEPENDS ${ROOT}/src/*.c)
+add_library(picomarket SHARED main.c touch.c ${ROOT}/platform/windows/view.c ${GAME})
+set_target_properties(picomarket PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+target_compile_definitions(picomarket PRIVATE PM_TOUCH=1)
+# char is unsigned on ARM and signed on the PC builds the game is tested on
+target_compile_options(picomarket PRIVATE -O2 -fsigned-char -Wall -Wno-unused-parameter)
+target_link_libraries(picomarket android aaudio log m)
