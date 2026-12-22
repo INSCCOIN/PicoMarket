@@ -253,7 +253,7 @@ final class Charts {
             this.pick = pick; tiles.clear(); groups.clear();
             for (int i = 0; rows != null && i < rows.length(); i++) {
                 JSONArray a = rows.optJSONArray(i); T t = new T();
-                t.id = a.optInt(0); t.tk = a.optString(1); t.v = a.optDouble(2); t.w = Math.pow(Math.max(1e-6, a.optDouble(3)), 0.6); t.sec = a.optString(4); t.mine = a.optInt(5) == 1;
+                t.id = a.optInt(0); t.tk = a.optString(1); t.v = a.optDouble(2); if (Math.abs(t.v) < 0.00005) t.v = 0; t.w = Math.pow(Math.max(1e-6, a.optDouble(3)), 0.6); t.sec = a.optString(4); t.mine = a.optInt(5) == 1;
                 tiles.add(t);
                 T g = null; for (T x : groups) if (x.sec.equals(t.sec)) g = x;
                 if (g == null) { g = new T(); g.sec = t.sec; groups.add(g); }

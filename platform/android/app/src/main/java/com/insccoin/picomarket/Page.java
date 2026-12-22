@@ -38,7 +38,19 @@ abstract class Page {
 
     final View view() {
         if (root != null) return root;
-        LinearLayout l = new LinearLayout(a);
+        LinearLayout l = new LinearLayout(a) {
+            /** In a sheet the middle scrolls, so the button below it never leaves the screen. */
+            @Override protected void onMeasure(int w, int h) {
+                if (isSheet() && MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED && getChildCount() == 3) {
+                    int any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                    View s = getChildAt(1);
+                    top.measure(w, any); foot.measure(w, any);
+                    s.measure(w, MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(h) - top.getMeasuredHeight() - foot.getMeasuredHeight()), MeasureSpec.AT_MOST));
+                    s.getLayoutParams().height = s.getMeasuredHeight();
+                }
+                super.onMeasure(w, h);
+            }
+        };
         l.setOrientation(LinearLayout.VERTICAL);
         top = new FrameLayout(a); body = new FrameLayout(a); foot = new FrameLayout(a);
         l.addView(top, new LinearLayout.LayoutParams(-1, -2));

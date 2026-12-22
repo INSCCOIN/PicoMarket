@@ -28,7 +28,7 @@ final class PortfolioPage extends Page {
                 N.row(key(Ui.cyan, "Cash", p.optString("cash")), key(Ui.up, "Invested", p.optString("long"))).top(14), N.row(key(Ui.dn, "Sold short", p.optString("short")), key(Ui.mag, bank < 0 ? "Bank debt" : "In the bank", p.optString("bank"))).top(12)));
         JSONArray a1 = p.optJSONArray("pos"), o = p.optJSONArray("opts"), d = p.optJSONArray("drv");
         int k = len(a1) + len(o) + len(d);
-        if (k == 0) return c.add(Ui.empty("You own nothing yet", "Find something in the Market and tap Buy. A market fund like MKT is a calm first step."), N.col(Ui.button("Go to the market", Ui.hi, () -> a.go(0))).pad(20, 0));
+        if (k == 0) return c.add(Ui.empty("You own nothing right now", "Find something in the Market and tap Buy. A market fund like MKT is a calm first step."), N.col(Ui.button("Go to the market", Ui.hi, () -> a.go(0))).pad(20, 0));
         if (len(a1) > 0) {
             c.add(Ui.section("Holdings"));
             N l = N.col().bg(Ui.panel, 16).margin(12, 10, 12, 0);

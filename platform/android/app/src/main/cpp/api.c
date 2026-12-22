@@ -236,6 +236,7 @@ static void q_asset(int i) {
         int asks = !s;
         float L = lvl_size(a), st = lvl_step(a), touch = asks ? ask_of(a) : bid_of(a);
         float tick = tick_round(a, touch * 1.0001f) - tick_round(a, touch); if (tick <= 0) tick = touch * 0.0001f;
+        if (!a->crypto) tick = fmaxf(tick, touch >= 1 ? 0.01f : 0.0001f);   /* a cent apart, or levels look the same */
         float inc = touch * st; if (inc < tick) inc = tick;
         float per = L * inc / (touch * st);
         for (int k = 0; k < 4; k++) {
