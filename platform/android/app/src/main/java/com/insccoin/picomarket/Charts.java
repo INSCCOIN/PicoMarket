@@ -170,7 +170,7 @@ final class Charts {
             if (avg > lo && avg < hi) {
                 p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Ui.dp(1.2f)); p.setColor(Ui.hi); p.setPathEffect(new DashPathEffect(new float[] { Ui.dp(6), Ui.dp(5) }, 0));
                 float y = y(avg, lo, hi, ph); c.drawLine(0, y, w, y, p); p.setPathEffect(null);
-                p.setStyle(Paint.Style.FILL); p.setTextSize(Ui.dp(11)); c.drawText("Your average", Ui.dp(4), y - Ui.dp(4), p);
+                p.setStyle(Paint.Style.FILL); p.setTextSize(Ui.dp(11)); float tw = p.measureText("Your average"); p.setColor(Ui.bg); c.drawRoundRect(Ui.dp(2), y - Ui.dp(8), Ui.dp(10) + tw, y + Ui.dp(8), Ui.dp(4), Ui.dp(4), p); p.setColor(Ui.hi); c.drawText("Your average", Ui.dp(6), y + Ui.dp(4), p);
             }
             for (int k = 0; marks != null && k < marks.length(); k++) {
                 JSONArray m = marks.optJSONArray(k); int i = m.optInt(0) - a; if (i < 0 || i >= n) continue;

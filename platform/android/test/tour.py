@@ -4,7 +4,7 @@ OUT = sys.argv[1]; bad = []; n = 0
 def sh(*a, **k): return subprocess.run(('adb',) + a, capture_output=True, timeout=90, **k)
 def nodes():
     for _ in range(6):
-        sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml')
+        sh('shell', 'rm', '-f', '/sdcard/u.xml'); sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml')
         x = sh('exec-out', 'cat', '/sdcard/u.xml').stdout.decode('utf8', 'replace')
         try: r = ET.fromstring(x)
         except ET.ParseError: time.sleep(.5); continue
@@ -38,7 +38,7 @@ def alive():
     return True
 sh('logcat', '-c'); sh('shell', 'am', 'start', '-W', '-n', 'com.insccoin.picomarket/.MainActivity'); time.sleep(4)
 see('New game'); shot('home')
-tap('New game'); shot('newgame'); tap('Start', last=True, wait=2); see('Market'); shot('market')
+tap('New game', wait=2); see('Companies'); shot('newgame'); tap('Start', last=True, wait=2); see('Market'); shot('market')
 tap('Show as a heatmap'); shot('heat'); tap('Show as a list')
 at(500, 900, 1.5); see('Order book' if find('Order book') else 'Buy'); shot('asset')
 sh('shell', 'input', 'motionevent', 'DOWN', '300', '1000'); time.sleep(.3); sh('shell', 'input', 'motionevent', 'MOVE', '600', '1005'); time.sleep(.5); shot('scrub'); sh('shell', 'input', 'motionevent', 'UP', '600', '1005'); time.sleep(.5)
@@ -46,22 +46,20 @@ swipe(500, 1700, 500, 700); shot('asset_down')
 tap('Buy', last=True, wait=1.2); shot('buy')
 s = find('Amount'); b = s[2] if s else [100, 1200, 900, 1300]
 swipe(b[0] + 120, (b[1] + b[3]) // 2, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2); shot('buy_dragged')
-tap('Limit'); tap('Protect this trade'); swipe(540, 1500, 540, 900); shot('limit'); tap('Now'); tap('Buy ', last=True, wait=1.2); shot('bought'); 
-tap('Back'); tap('Portfolio'); see('Holdings'); time.sleep(3); shot('portfolio')
-tap('Play', wait=2); tap('Clock and speed', wait=1); shot('clock'); tap('1 month', wait=4); back(); shot('month')
+tap('Limit', wait=1.2); shot('limit'); tap('Protect this trade'); swipe(540, 1500, 540, 900); tap('Stop-loss'); shot('protect'); swipe(540, 900, 540, 1600); tap('Now'); tap('Buy ', last=True, wait=1.2); shot('bought'); 
+tap('Portfolio'); see('Holdings'); time.sleep(3); shot('portfolio')
+tap('Clock and speed', wait=1.5); shot('clock'); tap('1 month', wait=4); back(); shot('month'); p = find('Play')[2]; at(p[0] + 60, p[1] + 60, 8); shot('running'); at(p[0] + 60, p[1] + 60, 2)
 tap('World', wait=1); shot('news'); tap('Economy'); shot('economy'); tap('Rivals'); shot('rivals')
 tap('Bank', wait=1); shot('bank'); at(500, 1300, 1); shot('desk'); tap('Borrow'); shot('borrow'); back()
-tap('More'); shot('more'); tap('Futures and currencies'); shot('futures'); at(500, 1000, 1); shot('ticket'); back(); tap('Back')
-tap('More'); tap('Settings'); shot('settings'); tap('Back'); tap('Sandbox'); tap('Every stock falls', wait=1); shot('sandbox'); tap('Back')
+tap('More'); shot('more'); tap('Futures and currencies'); shot('futures'); at(500, 1000, 1); shot('ticket'); back(); tap('Back'); tap('Settings'); shot('settings'); tap('Back'); tap('Sandbox'); tap('Every stock falls', wait=1); shot('sandbox'); tap('Back')
 tap('Saved games'); tap('Save here', wait=1.5); shot('saves'); tap('Back')
 tap('Portfolio'); tap('Insight'); shot('insight'); tap('Activity'); shot('activity')
 sh('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'); sh('shell', 'settings', 'put', 'system', 'user_rotation', '1'); time.sleep(3); tap('Market'); shot('landscape'); sh('shell', 'settings', 'put', 'system', 'user_rotation', '0'); time.sleep(3)
 sh('shell', 'input', 'keyevent', '3'); time.sleep(2); sh('shell', 'am', 'kill', 'com.insccoin.picomarket'); time.sleep(1); sh('shell', 'am', 'start', '-W', '-n', 'com.insccoin.picomarket/.MainActivity'); time.sleep(4)
 see('Continue'); shot('continue'); tap('Continue', wait=2); see('Market')
-tap('Market'); at(500, 900, 1.5); tap('Options', wait=1); shot('options'); at(500, 1100, 1); shot('option_buy'); back()
-tap('Back'); tap('Back'); back(); shot('leave'); tap('Save and leave', wait=2); tap('Scenarios and challenges', wait=1); shot('scenarios'); tap('Play', wait=2); shot('scenario_on')
+tap('Market'); at(500, 900, 1.5); see('LUMP' if find('LUMP') else 'Quote' if find('Quote') else 'Buy'); swipe(500, 1700, 500, 1100); tap('Options', wait=1.5); shot('options'); at(500, 1300, 1); shot('option_buy'); back(); back(); back(); back(); shot('leave'); tap('Save and leave', wait=2); tap('Scenarios and challenges', wait=1); shot('scenarios'); tap('Play', wait=2); shot('scenario_on')
 alive()
 log = sh('logcat', '-d', '-v', 'brief').stdout.decode('utf8', 'replace')
-crash = [l for l in log.splitlines() if 'AndroidRuntime' in l or 'F DEBUG' in l or 'F/DEBUG' in l or '/PicoMarket' in l and l[0] in 'EF']
+crash = [l for l in log.splitlines() if 'E/AndroidRuntime' in l or 'F DEBUG' in l or 'F/DEBUG' in l or '/PicoMarket' in l and l[0] in 'EF']
 if crash: bad.append('crash or error in the log'); print('\n'.join(crash[:80]))
 print('PROBLEMS:' if bad else 'NO PROBLEMS', *bad, sep='\n  ')

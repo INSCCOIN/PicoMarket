@@ -37,7 +37,7 @@ final class Ui {
     static int kind(int k) { return k == 1 ? cyan : k == 3 ? mag : k == 2 ? warn : hi; }
 
     static String money(double v) { return cur + String.format(Locale.US, "%,.0f", v); }
-    static String pct(double v) { return String.format(Locale.US, Math.abs(v) >= 9.995 ? "%+.0f%%" : "%+.2f%%", v * 100); }
+    static String pct(double v) { if (Math.abs(v) < 0.00005) return "0.00%"; return String.format(Locale.US, Math.abs(v) >= 9.995 ? "%+.0f%%" : "%+.2f%%", v * 100); }
     static String rate(double v) { return String.format(Locale.US, "%.2f%%", v * 100); }
     static String signed(String amount, double v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + amount; }
     static String days(int d) { return d <= 0 ? "Today" : d == 1 ? "Tomorrow" : "In " + d + " days"; }

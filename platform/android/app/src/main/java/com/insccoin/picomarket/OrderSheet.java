@@ -54,7 +54,7 @@ final class OrderSheet extends Sheets.Base {
             if (q > m) q = m;
             a.later(this);               // the estimate was for nothing: ask again
         }
-        if (type == 1 || type == 2) if (price <= 0) price = p * (type == 1 ? (up() ? 0.99 : 1.01) : (up() ? 1.05 : 0.95));
+        if (type == 1 || type == 2) if (price <= 0) { price = p * (type == 1 ? (up() ? 0.99 : 1.01) : (up() ? 1.05 : 0.95)); a.later(this); }
         N c = N.col(N.row(N.col(N.text(amend > 0 ? "Change order" : SIDES[side] + " " + x.optString("tk"), 22, Ui.fg).bold(), Ui.small(x.optString("name") + "  " + e.optString("ps")).lines(1).top(4)).flex(1), Ui.pill(Ui.pct(e.optDouble("dc")), e.optDouble("dc"))).margin(20, 0, 20, 14));
 
         /* how much */
@@ -70,13 +70,13 @@ final class OrderSheet extends Sheets.Base {
         /* what kind */
         List<String> names = new ArrayList<>(List.of("Now", "Limit"));
         if (a.allows("adv")) names.addAll(List.of("Stop", "Trailing", "Split"));
-        c.add(Ui.segments(names.toArray(new String[0]), type, i -> { type = i; price = 0; refresh(); redraw(); }).margin(16, 16, 16, 0));
+        c.add(Ui.segments(names.toArray(new String[0]), type, i -> { type = i; price = 0; refresh(); }).margin(16, 16, 16, 0));
         String[] what = { "Trades right away at the best prices in the book.", up() ? "Waits until the price falls to your limit." : "Waits until the price rises to your limit.",
                 up() ? "Buys once the price climbs to your trigger." : "Sells once the price drops to your trigger.", up() ? "Follows the price down, and buys when it turns up by this much." : "Follows the price up, and sells when it drops back by this much.", "Splits the order over several hours, to move the price less." };
         c.add(Ui.small(what[type]).margin(20, 8, 20, 0));
         if (type == 1 || type == 2) {
             double off = price / p - 1;
-            c.add(N.row(Ui.step("minus", "Lower price", () -> { price *= 0.9975; refresh(); }), N.col(N.text(e.optDouble("px") > 0 ? e.optString("pxs") : "", 24, Ui.fg).bold().center(), N.text(Ui.pct(off) + " from now", Ui.S, Ui.dim).center().top(3)).flex(1), Ui.step("plus", "Higher price", () -> { price *= 1.0025; refresh(); })).margin(16, 10, 16, 0));
+            c.add(N.row(Ui.step("minus", "Lower price", () -> { price *= 0.9975; refresh(); }), N.col(N.text(e.optDouble("px") > 0 ? e.optString("pxs") : "\u2026", 24, Ui.fg).bold().center(), N.text(Ui.pct(off) + " from now", Ui.S, Ui.dim).center().top(3)).flex(1), Ui.step("plus", "Higher price", () -> { price *= 1.0025; refresh(); })).margin(16, 10, 16, 0));
             c.add(Ui.slider((float) ((off + 0.3) / 0.6), Ui.hi, "Price", f -> { price = p * (0.7 + 0.6 * f); refresh(); }).margin(14, 0, 14, 0));
             if (type == 1) c.add(toggle("Keep until cancelled", gtc ? "Stays until it fills or you cancel it" : "Ends at today's close", gtc, () -> { gtc = !gtc; redraw(); }));
         }

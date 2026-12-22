@@ -1,41 +1,30 @@
 # PicoMarket for Android
 
-The Web/Windows version of the game in a native app. Targets Android 17
+A native touch app around the game's market engine. Targets Android 17
 (API 37), runs on Android 11 and up. No permissions, no network, no libraries.
 
 ## Build
 
-- **On GitHub:** push this branch as `Android`. `.github/workflows/android.yml`
-  builds it; the APK is under Actions > the run > Artifacts.
+- **On GitHub:** push the `Android` branch. `.github/workflows/android.yml`
+  builds the APK (Actions > the run > Artifacts), then boots an emulator and
+  taps through every screen (`test/tour.py`); its screenshots are kept too.
 - **Android Studio:** open `platform/android`, let it sync, press Run.
-- **Command line:** `./gradlew assembleRelease` in this folder (JDK 17 and the
-  Android SDK), then `app/build/outputs/apk/release/app-release.apk`.
+- **Command line:** `./gradlew assembleRelease` (JDK 17 and the Android SDK).
 
 `test.keystore` signs every build with the same key, so updates install over
 each other and keep your saves. It is public: make a private key before
 publishing on Google Play.
 
-## Touch
-
-| Gesture | What it does |
-|---|---|
-| Tap | Presses the nearest button, or selects a row |
-| Double tap | Opens the row (OK does too) |
-| Drag, flick | Scrolls a list |
-| Drag on the big chart | Moves the day cursor |
-| Pinch on the big chart | Zooms |
-| Back | Esc; leaves the app from the title screen |
-
-The buttons are the tabs (tap again for the next sub-page), the keys the open
-screen offers, the arrows, and the clock. **Abc** opens the keyboard, **Files**
-backs up or imports saves. Hardware keyboards and mice work.
-
 ## How it fits together
 
-- `src/` is shared with every other version. `PM_TOUCH` picks the phone wording;
-  the `ui_touch_*` functions at the end of `ui.c` serve the touch layer.
-- `platform/windows/view.c` scales the picture. Upright phones get about 60
-  columns by 46 rows; `TALL` in `gfx.h` marks those layouts.
-- `cpp/touch.c` turns fingers into clicks and scrolling. `cpp/main.c` is the
-  screen, sound and saves. Both run on the one thread in `Game.java`.
-- Leaving the app saves the game to the autosave slot and stops the clock.
+- `src/` is the shared game. The app never draws its handheld screens; small
+  `PM_NATIVE` hooks expose the settings, scenario editor and sandbox lists.
+- `cpp/api.c` is the whole game without a screen: questions such as
+  `market 0 1 0` or `asset 5` answer in JSON, commands such as `order ...` act.
+  `cpp/main.c` adds time, sound and save files.
+- `Game.java` runs all of that on one thread and tells the screen when the
+  world moved, about four times a second.
+- `N.java` describes a piece of screen; it changes only the views that differ,
+  so scrolling and dragging go on undisturbed. `Page.java` is a screen: what it
+  asks, how it draws. `Ui.java` has the shared parts, `Charts.java` the charts.
+- Leaving the app saves to the autosave slot and stops the clock.

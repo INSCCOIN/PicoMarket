@@ -77,6 +77,7 @@ abstract class Page {
         if (body.getParent() != null) put(draw(), body);
         put(foot(), foot);
         drawn();
+        a.titled(this);
     }
     private static void put(N n, FrameLayout f) { if (n == null) f.removeAllViews(); else n.show(f); }
     /** New colours: throw the old views away. */

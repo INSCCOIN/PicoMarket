@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private int tab, seq = -1;
     private final List<Page> stack = new ArrayList<>();
     private boolean backTaken, asking, moreNews;
+    private int low;                             // the gesture bar's height
     private Object backCallback;
     private final Runnable hideToast = () -> toast.animate().alpha(0).setDuration(180).withEndAction(() -> toast.setVisibility(View.GONE));
 
@@ -67,7 +68,9 @@ public final class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v, in) -> {
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             frame.setPadding(i.left, i.top, i.right, i.bottom);
-            over.setPadding(i.left, i.top, i.right, i.bottom);
+            over.setPadding(i.left, i.top, i.right, 0);
+            low = i.bottom;
+            if (sheetView != null) sheetView.setPadding(0, 0, 0, low);
             return WindowInsets.CONSUMED;
         });
         game.onChange(this::news);
@@ -180,9 +183,14 @@ public final class MainActivity extends Activity {
     }
     void asset(int i) { push(new AssetPage(this, i)); }
 
+    /** A page learned its own name from the game's answer. */
+    void titled(Page p) { if (!stack.isEmpty() && page() == p && !p.title().equals(shownTitle)) bars(); }
+    private String shownTitle = "";
+
     private void bars() {
         Page p = page();
         N c = N.col();
+        shownTitle = p.title();
         if (playing()) c.add(money());
         if (!stack.isEmpty()) c.add(N.row(Ui.iconButton("back", Ui.fg, "Back", this::pop), N.text(p.title(), 20, Ui.fg).bold().lines(1).flex(1).left(4)).pad(6, 2));
         c.show(barHost);
@@ -243,6 +251,7 @@ public final class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setColor(Ui.bg); float r = Ui.dp(24); g.setCornerRadii(new float[] { r, r, r, r, 0, 0, 0, 0 }); g.setStroke(Ui.dp(1), Ui.line);
         box.setBackground(g);
+        box.setPadding(0, 0, 0, low);
         FrameLayout grip = new FrameLayout(this);
         N.col(N.col().width(40).height(4).bg(Ui.line, 2)).center().pad(0, 10).show(grip);
         box.addView(grip, new LinearLayout.LayoutParams(-1, -2));

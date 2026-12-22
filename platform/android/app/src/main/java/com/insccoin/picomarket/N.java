@@ -92,7 +92,7 @@ final class N {
         View v = patch(host.getContext(), old);
         if (v != old) {
             host.removeAllViews();
-            host.addView(v, new ViewGroup.LayoutParams(FILL, WRAP));
+            host.addView(v, new ViewGroup.LayoutParams(FILL, h));
         }
     }
 
@@ -123,7 +123,7 @@ final class N {
         } else {
             ViewGroup g = (ViewGroup) v;
             if (type != HSCROLL) {
-                int gr = grav >= 0 ? grav : type == ROW ? Gravity.CENTER_VERTICAL : Gravity.TOP;
+                int gr = grav >= 0 ? grav : hugs() ? Gravity.END : type == ROW ? Gravity.CENTER_VERTICAL : Gravity.TOP;
                 if (old == null || (old.grav >= 0 ? old.grav : gr) != gr || old.grav != grav) ((LinearLayout) g).setGravity(gr);
             }
             for (int i = 0; i < kids.size(); i++) {
@@ -132,8 +132,8 @@ final class N {
                 View now = kid.patch(c, had);
                 if (now != had) {
                     if (had != null) g.removeViewAt(i);
-                    g.addView(now, i, kid.params(type));
-                } else if (!kid.sameParams((N) now.getTag(R.id.laid))) now.setLayoutParams(kid.params(type));
+                    g.addView(now, i, kid.params(type, hugs()));
+                } else if (!kid.sameParams((N) now.getTag(R.id.laid))) now.setLayoutParams(kid.params(type, hugs()));
                 now.setTag(R.id.laid, kid);
             }
             while (g.getChildCount() > kids.size()) g.removeViewAt(g.getChildCount() - 1);
@@ -141,12 +141,13 @@ final class N {
         return v;
     }
 
+    private boolean hugs() { return type == COL && w == WRAP; }
     private boolean sameParams(N o) {
         return o != null && o.w == w && o.h == h && o.weight == weight && o.ml == ml && o.mt == mt && o.mr == mr && o.mb == mb;
     }
-    private ViewGroup.LayoutParams params(int parent) {
+    private ViewGroup.LayoutParams params(int parent, boolean hug) {
         if (parent == HSCROLL) return new HorizontalScrollView.LayoutParams(WRAP, WRAP);
-        int ww = w != Integer.MIN_VALUE ? w : parent == COL ? FILL : WRAP, hh = h;
+        int ww = w != Integer.MIN_VALUE ? w : parent == COL && !hug ? FILL : WRAP, hh = h;
         if (weight > 0) { if (parent == ROW) ww = 0; else hh = 0; }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ww, hh, weight);
         p.setMargins(ml, mt, mr, mb);
